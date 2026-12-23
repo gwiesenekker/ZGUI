@@ -6,7 +6,7 @@ ZGUI changes, newest first, starting from the GWDGUI 3.4 baseline.
 
 ### Automatic private tournament instances — 2026-12-23
 
-Commit: pending.
+Commit: `d5c266f`.
 
 - Authorization: “I waive it!” for Claude's requested stage-one checkpoint,
   after the named automatic-instance scope was explained. Continue the approved
