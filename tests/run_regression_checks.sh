@@ -102,6 +102,11 @@ for check in "${CHECKS[@]}"; do
   run_check "$check"
 done
 
+echo "==> engine_instances_check (private copies when symbolic links are unavailable)"
+fpc -B -dZGUI_TEST_COPY_DATA -Fu"$ROOT_DIR" -FU"$OUT_DIR" -FE"$OUT_DIR" \
+  "$ROOT_DIR/tests/engine_instances_check.pas" > "$OUT_DIR/instances-copy.compile.log" 2>&1
+"$OUT_DIR/engine_instances_check"
+
 echo "==> atomic_file_check (filesystem without hard links)"
 fpc -B -dGWDGUI_TEST_NO_HARDLINK -Fu"$ROOT_DIR" -FU"$OUT_DIR" -FE"$OUT_DIR" \
   "$ROOT_DIR/tests/atomic_file_check.pas" > "$OUT_DIR/atomic_file_no_link.compile.log" 2>&1

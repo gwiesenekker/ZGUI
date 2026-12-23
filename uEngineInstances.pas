@@ -1,7 +1,7 @@
 unit uEngineInstances;
 {$mode objfpc}{$H+}
 interface
-uses Classes,SysUtils,Contnrs,SyncObjs,fpjson,uEngineRegistry,uEngineLaunchLease;
+uses {$IFDEF MSWINDOWS}Windows,{$ENDIF}Classes,SysUtils,Contnrs,SyncObjs,fpjson,uEngineRegistry,uEngineLaunchLease;
 const DefaultInstanceBudgetMiB = 1024;
 procedure SetInstanceBudgetMiB(Value:Integer);
 type
@@ -32,14 +32,13 @@ function EngineInstanceCacheDirectory:string;
 function ClearIdleEngineInstanceCache:Integer;
 implementation
 uses uEngineInstallation,uEngineReadOnlyData,uEngineParamsJson,SHA1
- {$IFDEF UNIX},BaseUnix,Unix{$ENDIF}{$IFDEF LINUX},Linux{$ENDIF}
- {$IFDEF MSWINDOWS},Windows{$ENDIF};
+ {$IFDEF UNIX},BaseUnix,Unix{$ENDIF}{$IFDEF LINUX},Linux{$ENDIF};
 const MarkerText='ZGUI engine instance workspace v1';
 type
  TInstanceTemplate=class
   Parent:TExternalEngineDefinition;
   Key,Source,Directory,Generation:string;
-  ReadOnlyPaths:TStringList;
+  ReadOnlyPaths,SharedPaths:TStringList;
   Demand,Multiplicity:Integer;
   Params:TEngineParamArray;
   Bytes:Int64;
@@ -166,12 +165,16 @@ begin
  inherited Create;Parent:=TExternalEngineDefinition.Create;Parent.Assign(Definition);
  Key:=EngineIdentityKey(Definition);
  if Definition.ExePath<>'' then Source:=ExcludeTrailingPathDelimiter(PhysicalPath(ExtractFilePath(ExpandFileName(Definition.ExePath))));
- Demand:=Needed;ReadOnlyPaths:=TStringList.Create;
+ Demand:=Needed;
+ ReadOnlyPaths:=TStringList.Create;
+ ReadOnlyPaths.CaseSensitive:=FileNameCaseSensitive;
+ SharedPaths:=TStringList.Create;
+ SharedPaths.CaseSensitive:=FileNameCaseSensitive;
  Data:=ParseEngineReadOnlyData(Definition.ReadOnlyDataJson);
  try for I:=0 to Data.Count-1 do ReadOnlyPaths.Add(Data.Items[I].AsString);finally Data.Free;end;
 end;
 destructor TInstanceTemplate.Destroy;
-begin Parent.Free;ReadOnlyPaths.Free;inherited;end;
+begin Parent.Free;SharedPaths.Free;ReadOnlyPaths.Free;inherited;end;
 destructor TInstanceSlot.Destroy;
 begin Definition.Free;inherited;end;
 function TemplateOrder(A,B:Pointer):Integer;
@@ -212,14 +215,41 @@ end;
 type TThreadAccess=class(TThread);
 procedure CheckCancel(Worker:TThread);
 begin if TThreadAccess(Worker).Terminated then raise EAbort.Create('Instance preparation cancelled');end;
-function SharedItem(Template:TInstanceTemplate;const Relative:string):Boolean;
-var I:Integer;
+{$IFDEF MSWINDOWS}
+function NativeSymbolicLink(LinkName,TargetName:PWideChar;Flags:DWORD):Byte;stdcall;
+ external 'kernel32' name 'CreateSymbolicLinkW';
+{$ENDIF}
+
+function TryLinkData(const Target,LinkName:string):Boolean;
+{$IFDEF MSWINDOWS}
+const DirectoryLink=1;AllowUnprivileged=2;
+var Flags:DWORD;LinkWide,TargetWide:UnicodeString;
+{$ENDIF}
 begin
- Result:=False;
- {$IFDEF UNIX}
- for I:=0 to Template.ReadOnlyPaths.Count-1 do if Relative=Template.ReadOnlyPaths[I] then Exit(True);
+ {$IFDEF ZGUI_TEST_COPY_DATA}
+ Exit(False);
  {$ENDIF}
+ {$IFDEF MSWINDOWS}
+ LinkWide:=UTF8Decode(LinkName);
+ TargetWide:=UTF8Decode(Target);
+ Flags:=0;
+ if DirectoryExists(Target) then Flags:=DirectoryLink;
+ Result:=NativeSymbolicLink(PWideChar(LinkWide),PWideChar(TargetWide),Flags or AllowUnprivileged)<>0;
+ // Older Windows versions and privileged callers can use the original flags.
+ if not Result then
+  Result:=NativeSymbolicLink(PWideChar(LinkWide),PWideChar(TargetWide),Flags)<>0;
+ {$ELSE}
+ Result:=fpSymlink(PChar(Target),PChar(LinkName))=0;
+ {$ENDIF}
+ if Result and IsLink(LinkName) and
+    (InstallationPathKey(LinkName)=InstallationPathKey(Target)) then Exit;
+ // A failed or unusable link must never be followed by a copy into its target.
+ if IsLink(LinkName) then RemoveTree(LinkName);
+ if IsLink(LinkName) or FileExists(LinkName) or DirectoryExists(LinkName) then
+  raise EInOutError.Create('Cannot prepare private data path: '+LinkName);
+ Result:=False;
 end;
+
 procedure ReadOnlyManifest(const Source,Relative:string;Worker:TThread;Manifest:TStrings);
 var Entry:TSearchRec;
 begin
@@ -236,7 +266,8 @@ begin
  until FindNext(Entry)<>0;finally FindClose(Entry);end;
 end;
 procedure Walk(Template:TInstanceTemplate;const Source,Dest,Relative:string;Worker:TThread;
- Data:TPreparedInstances;CopyFiles:Boolean;var Bytes:Int64;Manifest:TStrings);
+ Data:TPreparedInstances;CopyFiles:Boolean;var Bytes:Int64;Manifest:TStrings;
+ const OnlyEntry:string='';CopyLimit:Int64=-1);
 var Entry:TSearchRec;FromName,ToName,Rel:string;Input,Output:TFileStream;
  Buffer:array[0..65535] of Byte;N:LongInt;
  {$IFDEF UNIX}Info:Stat;{$ENDIF}
@@ -244,27 +275,36 @@ begin
  CheckCancel(Worker);
  {$IFDEF UNIX}if fpAccess(PChar(Source),R_OK or X_OK)<>0 then raise EInOutError.Create('Cannot read engine directory: '+Source);{$ENDIF}
  if CopyFiles and not ForceDirectories(Dest) then raise EInOutError.Create('Cannot create '+Dest);
- if FindFirst(IncludeTrailingPathDelimiter(Source)+'*',faAnyFile,Entry)<>0 then Exit;
+ if (Template<>nil) and (CopyLimit<0) then CopyLimit:=Template.Bytes;
+ if OnlyEntry<>'' then begin
+  if FindFirst(IncludeTrailingPathDelimiter(Source)+OnlyEntry,faAnyFile,Entry)<>0 then
+   raise EInOutError.Create('Cannot access declared data: '+OnlyEntry);
+ end else if FindFirst(IncludeTrailingPathDelimiter(Source)+'*',faAnyFile,Entry)<>0 then Exit;
  try repeat
   CheckCancel(Worker);if (Entry.Name='.') or (Entry.Name='..') then Continue;
   Rel:=Entry.Name;if Relative<>'' then Rel:=Relative+'/'+Rel;
   FromName:=IncludeTrailingPathDelimiter(Source)+Entry.Name;ToName:=IncludeTrailingPathDelimiter(Dest)+Entry.Name;
-  if SharedItem(Template,Rel) then begin
-   if IsLink(Template.Source+DirectorySeparator+Rel) then raise EConvertError.Create('Read-only source entries must not be links: '+Rel);
-   if Manifest<>nil then begin Manifest.Add(Rel+':shared');ReadOnlyManifest(Template.Source+DirectorySeparator+Rel,Rel,Worker,Manifest);end;
-   {$IFDEF UNIX}if CopyFiles and (fpSymlink(PChar(Template.Source+DirectorySeparator+Rel),PChar(ToName))<>0) then
-    raise EInOutError.Create('Cannot link declared read-only data '+Rel);{$ENDIF}
+  // Declared data goes directly into game directories. Keep the template
+  // free of links, so subsequent growth cannot traverse a template link.
+  if (Template<>nil) and (Template.ReadOnlyPaths.IndexOf(Rel)>=0) then begin
+   if IsLink(FromName) then raise EConvertError.Create('Read-only source entries must not be links: '+Rel);
+   if Manifest<>nil then begin
+    Template.SharedPaths.Add(Rel);
+    Manifest.Add(Rel+':shared');
+    ReadOnlyManifest(FromName,Rel,Worker,Manifest);
+   end;
    Continue;
   end;
   if IsLink(FromName) then raise EConvertError.Create('Undeclared links are not supported in engine instances: '+Rel);
-  if (Entry.Attr and faDirectory)<>0 then Walk(Template,FromName,ToName,Rel,Worker,Data,CopyFiles,Bytes,Manifest)
+  if (Entry.Attr and faDirectory)<>0 then
+   Walk(Template,FromName,ToName,Rel,Worker,Data,CopyFiles,Bytes,Manifest,'',CopyLimit)
   else begin
    {$IFDEF UNIX}
    if (fpLStat(PChar(FromName),Info)<>0) or not FPS_ISREG(Info.st_mode) then raise EConvertError.Create('Unsupported engine data file: '+Rel);
    {$ENDIF}
    if (Entry.Size<0) or (Entry.Size>High(Int64)-Bytes) then
     raise EInOutError.Create('Engine file sizes exceed the supported range');
-   if CopyFiles and (Entry.Size>Template.Bytes-Bytes) then
+   if CopyFiles and (Entry.Size>CopyLimit-Bytes) then
     raise EInOutError.Create('Engine source grew after size preflight: '+FromName);
    Inc(Bytes,Entry.Size);
    if Manifest<>nil then Manifest.Add(Rel+':'+IntToStr(Entry.Size)+':'+IntToStr(Entry.Time));
@@ -281,7 +321,7 @@ begin
    finally Input.Free;end;
    {$IFDEF UNIX}if fpChmod(PChar(ToName),Info.st_mode and &777)<>0 then raise EInOutError.Create('Cannot preserve engine file permissions');{$ENDIF}
   end;
- until FindNext(Entry)<>0;finally FindClose(Entry);end;
+ until (OnlyEntry<>'') or (FindNext(Entry)<>0);finally FindClose(Entry);end;
 end;
 function Inside(const Path,Directory:string):Boolean;
 var A,B:string;
@@ -307,9 +347,20 @@ begin
  SaveEngineDefinitionParams(Slot.Definition,Params);
 end;
 procedure TPreparedInstances.Prepare(Capacity:Integer;Worker:TThread);
+type
+ TDataCopy=record
+  SourceDir,DestDir,Entry:string;
+  Size:Int64;
+ end;
 var I,J,Existing,Needed,K:Integer;Template:TInstanceTemplate;Slot:TInstanceSlot;
  Leases:array of TEngineLaunchLease;Manifest:TStringList;Bytes,Estimate:Int64;
  Directory,Full,Ini,Config:string;Acquired,CopyLocked:Boolean;
+ Copies:array of TDataCopy;
+ CopyItem:TDataCopy;
+ function SlotDirectory(EngineIndex,SlotIndex:Integer):string;
+ begin
+  Result:=Root+DirectorySeparator+'engine-'+IntToStr(EngineIndex)+'-'+IntToStr(SlotIndex);
+ end;
  procedure Status(const Text:string);
  begin Lock.Acquire;try Detail:=Text;finally Lock.Release;end;end;
  procedure IncludeCopies(Size:Int64;Count:Integer);
@@ -318,6 +369,31 @@ var I,J,Existing,Needed,K:Integer;Template:TInstanceTemplate;Slot:TInstanceSlot;
   if Size>(High(Int64)-Estimate) div Count then
    raise EInOutError.Create('Engine copy estimate exceeds the supported range');
   Inc(Estimate,Size*Count);
+ end;
+ procedure PrepareData(const Destination:string);
+ var Index:Integer;Relative,Target,LinkName:string;Item:TDataCopy;
+ begin
+  for Index:=0 to Template.SharedPaths.Count-1 do begin
+   CheckCancel(Worker);
+   Relative:=StringReplace(Template.SharedPaths[Index],'/',DirectorySeparator,[rfReplaceAll]);
+   Target:=IncludeTrailingPathDelimiter(Template.Source)+Relative;
+   LinkName:=IncludeTrailingPathDelimiter(Destination)+Relative;
+   if IsLink(Target) or not (FileExists(Target) or DirectoryExists(Target)) then
+    raise EInOutError.Create('Invalid read-only source: '+Target);
+   if not ForceDirectories(ExtractFileDir(LinkName)) then
+    raise EInOutError.Create('Cannot create data directory for '+LinkName);
+   if TryLinkData(Target,LinkName) then Continue;
+   // A standalone fallback copy includes the entire subtree, even if a
+   // descendant has the same name as another declared root entry.
+   Item.SourceDir:=ExtractFileDir(Target);
+   Item.DestDir:=ExtractFileDir(LinkName);
+   Item.Entry:=ExtractFileName(Target);
+   Item.Size:=0;
+   Walk(nil,Item.SourceDir,Item.DestDir,'',Worker,Self,False,Item.Size,nil,Item.Entry,0);
+   IncludeCopies(Item.Size,1);
+   SetLength(Copies,Length(Copies)+1);
+   Copies[High(Copies)]:=Item;
+  end;
  end;
  procedure Reserve(Amount:Int64);
  begin
@@ -330,7 +406,7 @@ var I,J,Existing,Needed,K:Integer;Template:TInstanceTemplate;Slot:TInstanceSlot;
   finally BudgetLock.Release;end;
  end;
 begin
- CopyLocked:=False;
+ Copies:=nil;CopyLocked:=False;
  try
  ClearIdleEngineInstanceCache;
  SetLength(Leases,Templates.Count);
@@ -397,9 +473,16 @@ begin
    Needed:=Template.Demand;
    if Int64(Capacity)*Template.Multiplicity<Needed then Needed:=Capacity*Template.Multiplicity;
    IncludeCopies(Template.Bytes,Needed-Existing);
+   for K:=Existing to Needed-1 do PrepareData(SlotDirectory(I,K));
   end;
   // Size the entire batch before creating any template or executable copy.
   Reserve(Estimate);Lock.Acquire;try TotalBytes:=DoneBytes+Estimate;finally Lock.Release;end;
+  for CopyItem in Copies do begin
+   Status('Copying read-only data '+CopyItem.Entry);
+   Bytes:=0;
+   Walk(nil,CopyItem.SourceDir,CopyItem.DestDir,'',Worker,Self,True,
+    Bytes,nil,CopyItem.Entry,CopyItem.Size);
+  end;
   for I:=0 to Templates.Count-1 do begin
    Template:=TInstanceTemplate(Templates[I]);if Template.Directory<>'' then Continue;
    Directory:=Root+DirectorySeparator+'template-'+IntToStr(I);
@@ -414,7 +497,7 @@ begin
    if Int64(Capacity)*Template.Multiplicity<Needed then Needed:=Capacity*Template.Multiplicity;
   for K:=Existing to Needed-1 do begin
    CheckCancel(Worker);Status('Preparing '+Template.Parent.IdText+' instance '+IntToStr(K+1)+'/'+IntToStr(Needed));
-   Directory:=Root+DirectorySeparator+'engine-'+IntToStr(I)+'-'+IntToStr(K);
+   Directory:=SlotDirectory(I,K);
    Bytes:=0;Walk(Template,Template.Directory,Directory,'',Worker,Self,True,Bytes,nil);
    Slot:=TInstanceSlot.Create;
    try Slot.Template:=Template;BindSettings(Template,Slot,Directory);

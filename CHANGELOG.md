@@ -4,6 +4,14 @@ ZGUI changes, newest first, starting from the GWDGUI 3.4 baseline.
 
 ## Unreleased
 
+### Windows symbolic links for read-only engine data — 2026-12-24
+
+Commit: pending.
+
+- Concurrent chess and draughts tournaments try symbolic links for each declared file or folder in each private instance, including when concurrency increases. Windows tries unprivileged creation first, then standard permissions. Unavailable links fall back to private copies within the shared copy budget.
+- Both platforms keep declared data out of the frozen template. Executables and writable settings stay private. The manual and editor explain the behaviour.
+- Authorization on 2026-12-24 — “Could you implement symbolic links for gui-readonly-data on Windows, falling back to private copies if necessary? Prior review waived.”
+
 ### Tournament preparation, copy budget and test fixes — 2026-12-23
 
 Commit: `791ea9e`.

@@ -746,7 +746,7 @@ Important GUI parameters include:
 
 | Parameter | Meaning |
 | --- | --- |
-| `gui-readonly-data` | Read-only files/folders declared as a JSON list of paths relative to the engine directory; click to edit the table or JSON. Linux instances link these items; Windows currently copies them. |
+| `gui-readonly-data` | Read-only files/folders declared as a JSON list of paths relative to the engine directory; click to edit the table or JSON. Linux and Windows try symbolic links and use private copies when needed. |
 | `gui-environment` | Private per-registration environment overrides as a JSON object; click its name or value to edit Variables or multi-line JSON |
 | `gui-feature-flags` | GUI compatibility flags as a JSON string; click its name or value to edit checkboxes |
 | `gui-engine-type` | Engine protocol: `hub`, `dxp` or `uci` |
@@ -869,10 +869,17 @@ duplicate or overlapping entries and control characters are rejected. Forward
 slashes work on both systems; backslashes are normalized. The default is `[]`
 for UCI, Hub and DXP: ZGUI never guesses that books or networks are read-only.
 
-This declaration is used when preparing automatic tournament instances. Linux
-links explicitly listed items to the source installation; Windows currently
-uses independent copies, counted in the size preflight. It is not a permission
-change: a symlink is not write protection, and the engine must honor the declaration.
+When preparing tournament instances on Linux or Windows, ZGUI tries to create
+a symbolic link from each instance to each declared file or folder in the
+original installation. The engine must treat the data as read-only. Writing
+through a link changes the original data for every instance.
+
+On Windows, Developer Mode can allow symbolic links without administrator
+privileges. If Windows denies a link or the filesystem cannot support it,
+ZGUI automatically uses a private copy for that item. You can run ZGUI with
+your usual permissions. Only items that need copying count toward the copy
+budget. The same check applies when you increase concurrency during play.
+
 Both editor views reject the executable or a folder containing it when you click **OK**.
 Each instance needs its own executable so it can locate its private configuration. Do not
 list configuration, experience, learning, log or other writable files.
@@ -1534,7 +1541,8 @@ DXP registrations in parallel when their directories/endpoints are free, while
 each DXP registration remains exclusive. `dxp-port=0` is unchanged.
 
 Before copying, ZGUI estimates the space for each private instance plus one
-template per copied engine. All tournaments in this ZGUI session share a
+template per copied engine. Declared data goes directly into each instance
+through a link or a fallback copy. All tournaments in this ZGUI session share a
 **1024 MiB (1 GiB)** default budget. To change it, right-click the engine list
 in **Engines**, choose **Engine instance copy budget...** and enter a positive
 whole number of MiB. ZGUI saves the setting in `prefs.json` as

@@ -1,7 +1,7 @@
 program engine_instances_check;
 {$mode objfpc}{$H+}
 uses {$IFDEF UNIX}cthreads,BaseUnix,{$ENDIF}Classes,SysUtils,fpjson,uEngineInstances,
- uEngineLaunchLease,uEngineRegistry,uEngineParamsJson,uEngineInstallationFixture,
+ uEngineInstallation,uEngineLaunchLease,uEngineRegistry,uEngineParamsJson,uEngineInstallationFixture,
  uChessUciEngine,uDraughtsHubEngine;
 const DefaultBudgetBytes=Int64(DefaultInstanceBudgetMiB)*1048576;
 var Checks:Integer;SavedPrivate,SourceBook:string;
@@ -31,15 +31,40 @@ begin
   SourceA:=InstallEngineFixture(ParamStr(0),'instances-a');SourceB:=InstallEngineFixture(ParamStr(0),'instances-b');
   DirectoryA:=ExtractFilePath(SourceA);DirectoryB:=ExtractFilePath(SourceB);
   DataPath:=DirectoryA+'data';ForceDirectories(DataPath);Text.Text:='immutable';Text.SaveToFile(DataPath+'/book');
-  {$IFDEF UNIX}
+  Text.SaveToFile(DataPath+'/data');
+  ForceDirectories(DirectoryA+'networks');
+  Text.SaveToFile(DirectoryA+'networks/eval file.nnue');
+  {$IF defined(UNIX) and not defined(ZGUI_TEST_COPY_DATA)}
   Stream:=TFileStream.Create(DataPath+'/large-readonly',fmCreate);ByteValue:=0;
   try Stream.Position:=DefaultBudgetBytes*2;Stream.WriteBuffer(ByteValue,1);finally Stream.Free;end;
   {$ENDIF}
-  A:=TExternalEngineDefinition.Create;A.Kind:=eekUci;A.UciId:='Candidate';A.ExePath:=SourceA;A.Arguments:='--peer';A.InitText:='';A.ReadOnlyDataJson:='["data"]';
+  A:=TExternalEngineDefinition.Create;A.Kind:=eekUci;A.UciId:='Candidate';A.ExePath:=SourceA;A.Arguments:='--peer';A.InitText:='';A.ReadOnlyDataJson:='["data","networks/eval file.nnue"]';
   B:=TExternalEngineDefinition.Create;B.Kind:=eekHub;B.HubId:='Baseline';B.ExePath:=SourceB;B.Arguments:='--peer';
   List.Add(A);List.Add(B);OriginalKey:=EngineIdentityKey(A);
+  {$IFDEF ZGUI_TEST_COPY_DATA}
+  BigFile:=DataPath+'/over-budget';
+  Stream:=TFileStream.Create(BigFile,fmCreate);
+  try Stream.Size:=600000;finally Stream.Free;end;
+  SetInstanceBudgetMiB(1);
+  try
+   Prep:=TEngineInstancePreparation.Create(List,[2,2]);Prep.Grow(2);
+   Tick:=GetTickCount64;while not Prep.Ready and (GetTickCount64-Tick<5000) do Sleep(5);
+   Check(Prep.Ready and (Pos('additional bytes',Prep.Error)>0),'Fallback copies count against the budget');
+   Status:=Prep.Status;
+   try Check(Status.Get('done_bytes',Int64(-1))=0,'Fallback rejected before copying');
+   finally Status.Free;end;
+  finally
+   FreeAndNil(Prep);SetInstanceBudgetMiB(DefaultInstanceBudgetMiB);DeleteFile(BigFile);
+  end;
+  {$ENDIF}
   Prep:=TEngineInstancePreparation.Create(List,[8,4],OriginalKey,True);Prep.Grow(2);Wait(Prep);Snapshot:=Prep.Data;
-  Status:=Prep.Status;try Check(Status.Get('total_bytes',Int64(0))<1048576,'Declared large Linux data is not duplicated');finally Status.Free;end;
+  Status:=Prep.Status;
+  try
+   {$IFDEF UNIX}
+   Check(Status.Get('total_bytes',Int64(0))<1048576,'Large linked data is not duplicated');
+   {$ENDIF}
+   Check(Status.Get('total_bytes',Int64(-1))=Status.Get('done_bytes',Int64(0)),'Progress includes exactly the copied bytes');
+  finally Status.Free;end;
   Generations:=Snapshot.Generations;Check(Generations<>'{}','Configuration generations available');
   Check(ClearIdleEngineInstanceCache=0,'Live workspace cannot be cleaned');
   BigFile:=IncludeTrailingPathDelimiter(EngineInstanceCacheDirectory)+'run-orphan-test';
@@ -60,7 +85,23 @@ begin
   Check((EngineIdentityKey(A)=OriginalKey) and (List.Count=2),'Registrations and parent identity unchanged');
   Failed:=False;try One.DefinitionFor(0,B);except on E:EInvalidOperation do Failed:=True;end;Check(Failed,'Wrong logical binding rejected');
   Text.LoadFromFile(ExtractFilePath(PrivateA)+'data/book');Check(Trim(Text.Text)='immutable','Private engine reads declared shared data');
-  {$IFDEF UNIX}Check(fpReadLink(ExtractFilePath(PrivateA)+'data')=ExcludeTrailingPathDelimiter(DataPath),'Declared Linux data is linked, not duplicated');{$ENDIF}
+  Check(FileExists(ExtractFilePath(PrivateA)+'data/data'),'Nested folder content retained');
+  BigFile:=ExtractFilePath(PrivateA)+'networks/eval file.nnue';
+  Text.LoadFromFile(BigFile);Check(Trim(Text.Text)='immutable','Individual declared file readable');
+  {$IFDEF ZGUI_TEST_COPY_DATA}
+  Check(InstallationPathKey(BigFile)<>InstallationPathKey(DirectoryA+'networks/eval file.nnue'),'Private file fallback');
+  Check(InstallationPathKey(ExtractFilePath(PrivateA)+'data/book')<>InstallationPathKey(DataPath+'/book'),'Private folder fallback');
+  Text.Text:='changed';Text.SaveToFile(BigFile);
+  Text.LoadFromFile(DirectoryA+'networks/eval file.nnue');Check(Trim(Text.Text)='immutable','Fallback writes leave original intact');
+  {$ELSE}
+  {$IFDEF UNIX}
+  Check(fpReadLink(ExtractFilePath(PrivateA)+'data')=ExcludeTrailingPathDelimiter(DataPath),'Folder linked');
+  Check(fpReadLink(BigFile)=DirectoryA+'networks/eval file.nnue','Nested file linked');
+  {$ELSE}
+  WriteLn('Windows file linked: ',InstallationPathKey(BigFile)=InstallationPathKey(DirectoryA+'networks/eval file.nnue'));
+  WriteLn('Windows folder linked: ',InstallationPathKey(ExtractFilePath(PrivateA)+'data/book')=InstallationPathKey(DataPath+'/book'));
+  {$ENDIF}
+  {$ENDIF}
   U1:=TUciEngine.Create(One.DefinitionFor(0,A));U2:=TUciEngine.Create(Two.DefinitionFor(0,A));
   H1:=THubEngine.Create(One.DefinitionFor(1,B));H2:=THubEngine.Create(Two.DefinitionFor(1,B));
   Check(U1.LaunchAndInit and U2.LaunchAndInit and H1.LaunchAndInit and H2.LaunchAndInit,'Four actual processes launch together');
@@ -72,6 +113,7 @@ begin
   // Live growth leaves existing plans valid and prepares only additional capacity.
   Prep.Grow(3);Wait(Prep);Check(Snapshot.Generations=Generations,'Growth reuses the same immutable templates');
   One:=Snapshot.AcquirePlan(A,B,A);Three:=Snapshot.AcquirePlan(A,B,A);
+  Check(FileExists(ExtractFilePath(Three.DefinitionFor(0,A).ExePath)+'networks/eval file.nnue'),'New capacity includes declared data');
   Check(Two.DefinitionFor(0,A).ExePath=PrivateB,'Existing game binding survives growth');
   One:=nil;Two:=nil;Three:=nil;Snapshot:=nil;FreeAndNil(Prep);
   SavedPrivate:=PrivateA;SourceBook:=DataPath+'/book';
