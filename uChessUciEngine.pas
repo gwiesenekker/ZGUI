@@ -91,7 +91,7 @@ begin Moves.Free; inherited; end;
 constructor TUciEngine.Create(Definition: TExternalEngineDefinition);
 begin
   inherited Create(EnginePickerDisplayName(Definition,0));
-  FDefinition:=TExternalEngineDefinition.Create; FDefinition.Assign(Definition);
+  FDefinition:=BindLaunchDefinition(Definition);
   FPendingMoves:=TStringList.Create; FPosition:=TChessPosition.Create; FDurationMs:=1000; FStopMs:=1500;
   LoadEngineDefinitionParams(Definition,'uci',FParams);
   FStopMs:=StrToIntDef(EngineParamValue(FParams,'gui-stop-timeout-ms','1500'),1500);
@@ -101,7 +101,7 @@ begin
 end;
 destructor TUciEngine.Destroy;
 begin
-  try Stop; finally FWorker.Free; FPendingMoves.Free; FPosition.Free; FDefinition.Free; inherited; end;
+  try Stop; finally FWorker.Free; FPendingMoves.Free; FPosition.Free; inherited; end;
 end;
 function TUciEngine.ProtocolName: string;
 begin Result:='UCI'; end;
@@ -162,6 +162,7 @@ begin
         if (Line<>'') and (Line<>'debug on') and (Line<>'debug off') and (Line<>'register later') then
           raise EConvertError.Create('UCI initialization accepts only debug on/off or register later; use the option grid for settings');
       end;
+      AcquireLaunchLease;
       FOptions:=nil; FWorker.PrepareLaunch(FDefinition,FParams,Args);
       ChangeState(esLaunching,'starting UCI process');
       FWorker.Process.Start(FDefinition.ExePath,Args,ExtractFilePath(FDefinition.ExePath),FDefinition.EnvironmentJson);
@@ -520,7 +521,7 @@ begin
       end;
       if not Found then raise EConvertError.Create('Unknown UCI button '+C.Text); Ready;
     end;
-    ucShutdown:begin inherited Stop; FSearching:=False; ClearPonder; FWorker.StopProcess; end;
+    ucShutdown:begin inherited Stop; FSearching:=False; ClearPonder; FWorker.StopProcess; ReleaseLaunchLease; end;
   end;
 end;
 procedure TUciEngine.ConfigureOptions(const Params: TEngineParamArray);

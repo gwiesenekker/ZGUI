@@ -518,6 +518,7 @@ begin
       Check(Capture.Game.Lifecycle=rglFinished,'Live-only search cancels cleanly');
     end;
     D:=TExternalEngineDefinition.Create; D.Assign(Engines[0]); D.UciId:='Second game UCI';
+    D.ExePath:=InstallEngineFixture(Exe,'second-game-uci');
     if not RealEngine then begin Engines[0].Arguments:='--fake-uci'; D.Arguments:='--fake-uci'; end;
     Engines.Add(D); SaveExternalEngines(EnginesJsonFileName,Engines);
     Setup.BlackPlayer:=pkRegistered; Setup.BlackEngine:=D; Capture.Game:=F.StartGameFromSetup(Setup); WaitPlies(4);

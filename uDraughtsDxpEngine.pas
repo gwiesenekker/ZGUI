@@ -553,8 +553,7 @@ end;
 constructor TDxpEngine.Create(AEngine: TExternalEngineDefinition);
 begin
   inherited Create(EnginePickerDisplayName(AEngine, 0));
-  FEngine := TExternalEngineDefinition.Create;
-  FEngine.Assign(AEngine);
+  FEngine := BindLaunchDefinition(AEngine);
   LoadEngineParamsFromJson(EngineParamsFileName(FEngine.ExePath), 'dxp', FParams);
   EngineName := FEngine.IdText;
   if EngineName = '' then
@@ -578,7 +577,9 @@ end;
 
 destructor TDxpEngine.Destroy;
 begin
-  Stop;
+  // A definition/parameter error can unwind construction before socket/process
+  // fields exist. Only a constructed worker can have launched this engine.
+  if FWorker<>nil then Stop;
   if FWorkerQueue <> nil then
     FWorkerQueue.Close;
   if FWorker <> nil then
@@ -594,7 +595,6 @@ begin
   FBoard.Free;
   FStdoutLock.Free;
   FExchangedMoves.Free;
-  FEngine.Free;
   inherited Destroy;
 end;
 
@@ -991,6 +991,7 @@ begin
   FStopping := False;
   if FEngine.RegistrationProblem<>'' then begin
     Log(FEngine.RegistrationProblem);ChangeState(esError,FEngine.RegistrationProblem);Exit;end;
+  AcquireLaunchLease;
   CloseSocket;
   TimeWaitCount := TcpTimeWaitCountForPort(FEngine.DxpPort);
   if TimeWaitCount > 0 then
@@ -1445,6 +1446,7 @@ begin
   if FProcess.IsRunning then
     FProcess.Terminate(1000);
   FProcess.Close;
+  ReleaseLaunchLease;
 end;
 
 procedure TDxpEngine.BeginGame(const AStartingFEN: string; ASide: TGameSide;

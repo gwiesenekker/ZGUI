@@ -5,9 +5,12 @@ uses Classes,Forms,uGuiLayout,StdCtrls,Grids,ComCtrls;
 type
  TEngineEnvironmentDialog=class(TGuiLayoutForm)
  private
+  FReadOnlyData:Boolean;
+  FInfo:TLabel;
   FGrid:TStringGrid;
   FJson:TMemo;
   FPages:TPageControl;
+  procedure ConfigureReadOnlyData;
   function TableJson:string;
   procedure FillTable(const AValue:string);
   procedure PageChanging(Sender:TObject;var AllowChange:Boolean);
@@ -19,8 +22,9 @@ type
   constructor Create(AOwner:TComponent);override;
  end;
 function EditEngineEnvironment(Owner:TCustomForm;var Value:string):Boolean;
+function EditEngineReadOnlyData(Owner:TCustomForm;var Value:string):Boolean;
 implementation
-uses SysUtils,Controls,ExtCtrls,Dialogs,Math,fpjson,uEngineEnvironment,uGuiDialogs;
+uses SysUtils,Controls,ExtCtrls,Dialogs,Math,fpjson,uEngineEnvironment,uEngineReadOnlyData,uGuiDialogs;
 constructor TEngineEnvironmentDialog.Create(AOwner:TComponent);
 var Info:TLabel;Buttons,Tools:TPanel;TableTab,JsonTab:TTabSheet;B,CancelButton,AddButton:TButton;H:Integer;
 begin
@@ -30,7 +34,7 @@ begin
  H:=MeasureGuiText('Ag',Font).cy;
  ClientWidth:=Max(620,MeasureGuiText('GWD_LMR_POLICY_LOGIT_THRESHOLD',Font).cx*2+80);
  ClientHeight:=Max(360,H*20);
- Info:=TLabel.Create(Self);Info.Parent:=Self;Info.Align:=alTop;Info.AutoSize:=True;
+ Info:=TLabel.Create(Self);FInfo:=Info;Info.Parent:=Self;Info.Align:=alTop;Info.AutoSize:=True;
  Info.WordWrap:=True;Info.BorderSpacing.Around:=8;
  Info.Caption:='Inherit the current environment and override these variables for this engine only.'+LineEnding+
    'Values are strings. An empty value sets an empty variable; removing a row restores inheritance.';
@@ -55,10 +59,27 @@ begin
  FPages.OnChanging:=@PageChanging;
  EnableAutoLayout;
 end;
-function TEngineEnvironmentDialog.TableJson:string;
-var Obj:TJSONObject;I:Integer;VarName:string;
+procedure TEngineEnvironmentDialog.ConfigureReadOnlyData;
 begin
- FGrid.EditorMode:=False;Obj:=TJSONObject.Create;
+ FReadOnlyData:=True;Caption:='Engine read-only data';
+ FInfo.Caption:='Declare files or folders that this engine never modifies, relative to its installed directory.'+LineEnding+
+  'Use literal paths such as data or networks/eval.nnue. This declaration does not make files read-only; sharing is not enabled yet.';
+ FGrid.ColCount:=1;FGrid.Cells[0,0]:='Relative file or folder';
+ FPages.Pages[0].Caption:='Files and folders';
+end;
+function TEngineEnvironmentDialog.TableJson:string;
+var Items:TJSONArray;Obj:TJSONObject;I:Integer;VarName:string;
+begin
+ FGrid.EditorMode:=False;
+ if FReadOnlyData then begin
+  Items:=TJSONArray.Create;
+  try
+   for I:=1 to FGrid.RowCount-1 do if FGrid.Cells[0,I]<>'' then Items.Add(FGrid.Cells[0,I]);
+   Result:=CanonicalEngineReadOnlyData(Items.AsJSON);
+  finally Items.Free;end;
+  Exit;
+ end;
+ Obj:=TJSONObject.Create;
  try
   for I:=1 to FGrid.RowCount-1 do begin
    VarName:=FGrid.Cells[0,I];
@@ -69,8 +90,17 @@ begin
  finally Obj.Free;end;
 end;
 procedure TEngineEnvironmentDialog.FillTable(const AValue:string);
-var Obj:TJSONObject;I:Integer;
+var Items:TJSONArray;Obj:TJSONObject;I:Integer;
 begin
+ if FReadOnlyData then begin
+  Items:=ParseEngineReadOnlyData(AValue);
+  try
+   FGrid.RowCount:=Max(2,Items.Count+1);FGrid.Rows[1].Clear;
+   for I:=0 to Items.Count-1 do FGrid.Cells[0,I+1]:=Items.Items[I].AsString;
+   FJson.Text:=Items.FormatJSON;
+  finally Items.Free;end;
+  Exit;
+ end;
  Obj:=ParseEngineEnvironment(AValue);
  try
   FGrid.RowCount:=Max(2,Obj.Count+1);FGrid.Rows[1].Clear;
@@ -82,8 +112,8 @@ procedure TEngineEnvironmentDialog.PageChanging(Sender:TObject;var AllowChange:B
 begin
  try
   if FPages.ActivePageIndex=0 then begin FillTable(TableJson);end
-  else FillTable(CanonicalEngineEnvironment(FJson.Text));
- except on E:Exception do begin AllowChange:=False;ShowGuiOkDialog(Self,'Invalid environment',E.Message);end;end;
+  else FillTable(FJson.Text);
+ except on E:Exception do begin AllowChange:=False;ShowGuiOkDialog(Self,Caption,E.Message);end;end;
 end;
 procedure TEngineEnvironmentDialog.AddRow(Sender:TObject);
 begin FGrid.RowCount:=FGrid.RowCount+1;FGrid.Row:=FGrid.RowCount-1;FGrid.SetFocus;end;
@@ -96,9 +126,11 @@ end;
 procedure TEngineEnvironmentDialog.Accept(Sender:TObject);
 begin
  try
-  if FPages.ActivePageIndex=0 then Value:=TableJson else Value:=CanonicalEngineEnvironment(FJson.Text);
+  if FPages.ActivePageIndex=0 then Value:=TableJson
+  else if FReadOnlyData then Value:=CanonicalEngineReadOnlyData(FJson.Text)
+  else Value:=CanonicalEngineEnvironment(FJson.Text);
   ModalResult:=mrOk;
- except on E:Exception do ShowGuiOkDialog(Self,'Invalid environment',E.Message);end;
+ except on E:Exception do ShowGuiOkDialog(Self,Caption,E.Message);end;
 end;
 function EditEngineEnvironment(Owner:TCustomForm;var Value:string):Boolean;
 var Form:TEngineEnvironmentDialog;
@@ -107,6 +139,15 @@ begin
  try
   Form.FillTable(Value);CenterFormOnOwner(Form,Owner);Result:=Form.ShowModal=mrOk;
   if Result then Value:=Form.Value;
+ finally Form.Free;end;
+end;
+function EditEngineReadOnlyData(Owner:TCustomForm;var Value:string):Boolean;
+var Form:TEngineEnvironmentDialog;
+begin
+ Form:=TEngineEnvironmentDialog.Create(Owner);
+ try
+  Form.ConfigureReadOnlyData;Form.FillTable(Value);CenterFormOnOwner(Form,Owner);
+  Result:=Form.ShowModal=mrOk;if Result then Value:=Form.Value;
  finally Form.Free;end;
 end;
 end.

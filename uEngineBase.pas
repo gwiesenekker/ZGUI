@@ -6,7 +6,7 @@ interface
 
 uses
   Classes, SyncObjs, SysUtils,
-  uCancellationToken, uEngineRegistry, uGamePosition;
+  uCancellationToken, uEngineRegistry, uEngineLaunchLease, uGamePosition;
 
 type
   TEngineState = (
@@ -35,6 +35,7 @@ type
     protocol (Hub, DXP, UCI) lives in a subclass of the game's engine units. }
   TGameEngine = class
   private
+    FLaunchLease: TEngineLaunchLease;
     FEngineName: string;
     FMoveTimeLimitMs: Integer;
     FMoveTimedOut: Boolean;
@@ -75,6 +76,10 @@ type
     procedure SetLastTimeText(const AValue: string);
     procedure SetPrincipalVariation(const AValue: string);
   protected
+    // Owned by the base; protocol adapters borrow the frozen launch definition.
+    function BindLaunchDefinition(Definition:TExternalEngineDefinition):TExternalEngineDefinition;
+    procedure AcquireLaunchLease;
+    procedure ReleaseLaunchLease;
     procedure SetLastError(const AValue: string);
     // The game's standard spelling of move text from or for the engine. The
     // base trims; a game's engine class normalizes (draughts: no leading zeros).
@@ -279,8 +284,22 @@ begin
   Log('created; state=' + EngineStateToString(GetCurrentState));
 end;
 
+function TGameEngine.BindLaunchDefinition(Definition:TExternalEngineDefinition):TExternalEngineDefinition;
+begin
+  if FLaunchLease<>nil then raise EInvalidOperation.Create('Engine launch definition is already bound');
+  FLaunchLease:=TEngineLaunchLease.Create(Definition);
+  Result:=FLaunchLease.Definition;
+end;
+procedure TGameEngine.AcquireLaunchLease;
+begin if FLaunchLease<>nil then FLaunchLease.Acquire;end;
+procedure TGameEngine.ReleaseLaunchLease;
+begin if FLaunchLease<>nil then FLaunchLease.Release;end;
+
 destructor TGameEngine.Destroy;
 begin
+  // Subclass destruction has already retired its process and worker. This also
+  // covers failed construction and cancellation before the runner executes.
+  FLaunchLease.Free;
   FLogLock.Free;
   FGameResultLock.Free;
   FLastErrorLock.Free;

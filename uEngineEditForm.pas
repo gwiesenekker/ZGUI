@@ -27,6 +27,7 @@ type
     FBrowseDialog: TOpenDialog;
     FAcceptingClose: Boolean;
     FRegistrationEnvironment:string;
+    FRegistrationReadOnlyData:string;
     FRegistrationUciOptions:string;
     FCapturedParams: TEngineParamArray;
     FDirectoryDialog: TSelectDirectoryDialog;
@@ -58,6 +59,7 @@ type
     procedure ParamDoubleClick(Sender: TObject);
     procedure EditFeatureFlags(Row:Integer);
     procedure EditEnvironment(Row:Integer);
+    procedure EditReadOnlyData(Row:Integer);
     function IsComboParamRow(Row: Integer): Boolean;
     procedure AcceptClick(Sender: TObject);
     procedure CheckRegistration(Engine:TExternalEngineDefinition);
@@ -485,6 +487,8 @@ begin
   CloseRunningEngine;
   FStdoutMemo.Clear;
   FTextBuffer := '';
+  FRegistrationReadOnlyData:='[]';
+  if AEngine<>nil then FRegistrationReadOnlyData:=AEngine.ReadOnlyDataJson;
   FRegistrationEnvironment:='{}';
   if AEngine<>nil then FRegistrationEnvironment:=AEngine.EnvironmentJson;
   FRegistrationUciOptions:='';
@@ -699,6 +703,7 @@ begin
   try
   Result.UciOptionsJson:=FRegistrationUciOptions;
   Result.EnvironmentJson:=EngineParamValue(FCapturedParams,'gui-environment',FRegistrationEnvironment);
+  Result.ReadOnlyDataJson:=EngineParamValue(FCapturedParams,'gui-readonly-data',FRegistrationReadOnlyData);
   Result.ExePath := Trim(FExeEdit.Text);
   Result.ExecutableName := ExtractFileName(Result.ExePath);
   if FKindCombo.ItemIndex=2 then Result.Kind:=eekUci
@@ -958,7 +963,7 @@ var
   OtherSection: string;
   OtherValue: string;
   ParamsFileName: string;
-  Section,Environment:string;
+  Section,Environment,ReadOnlyData:string;
 
   procedure CopyOtherParam(const AName: string);
   var
@@ -979,6 +984,7 @@ var
 begin
   OtherParams := nil;
   Environment:=EngineParamValue(FCapturedParams,'gui-environment',FRegistrationEnvironment);
+  ReadOnlyData:=EngineParamValue(FCapturedParams,'gui-readonly-data',FRegistrationReadOnlyData);
   ParamsFileName := EngineParamsFileName(Trim(FExeEdit.Text));
   if ParamsFileName = '' then
     Exit;
@@ -1024,6 +1030,7 @@ begin
   end;
 
   AddOrUpdateParam(FCapturedParams,'gui-environment','string',Environment,False);
+  AddOrUpdateParam(FCapturedParams,'gui-readonly-data','string',ReadOnlyData,False);
   UpdateFieldsFromParams;
   Engine := CurrentEngineDefinition;
   try
@@ -1140,6 +1147,9 @@ begin
     Exit;
 
   FSelectedParamRow := Row;
+  if (Col in [0,2]) and SameText(FParamsGrid.Cells[0,Row],'gui-readonly-data') then begin
+    FInlineParamCombo.Visible:=False;EditReadOnlyData(Row);Exit;
+  end;
   if (Col in [0,2]) and SameText(FParamsGrid.Cells[0,Row],'gui-environment') then begin
     FInlineParamCombo.Visible:=False;EditEnvironment(Row);Exit;
   end;
@@ -1438,6 +1448,14 @@ begin
  Value:=FParamsGrid.Cells[2,Row];
  try if EditEngineEnvironment(Self,Value) then FParamsGrid.Cells[2,Row]:=Value;
  except on E:Exception do ShowGuiOkDialog(Self,'Engine environment',E.Message);end;
+end;
+
+procedure TEngineEditForm.EditReadOnlyData(Row:Integer);
+var Value:string;
+begin
+ Value:=FParamsGrid.Cells[2,Row];
+ try if EditEngineReadOnlyData(Self,Value) then FParamsGrid.Cells[2,Row]:=Value;
+ except on E:Exception do ShowGuiOkDialog(Self,'Engine read-only data',E.Message);end;
 end;
 
 procedure TEngineEditForm.EditFeatureFlags(Row:Integer);

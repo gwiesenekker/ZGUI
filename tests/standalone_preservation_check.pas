@@ -7,7 +7,7 @@ program standalone_preservation_check;
 
 uses
   {$IFDEF UNIX}cthreads,{$ENDIF}
-  Interfaces, Forms, uGamePosition, uGameNotationView, Classes, SysUtils, StdCtrls, ExtCtrls, Grids, LCLType, Controls, ComCtrls, Menus,
+  uEngineInstallationFixture, Interfaces, Forms, uGamePosition, uGameNotationView, Classes, SysUtils, StdCtrls, ExtCtrls, Grids, LCLType, Controls, ComCtrls, Menus,
   uDatabaseForm, uGameDatabase, uEngineRegistry, uGameBoardControl, uDraughtsBoard, uMainForm, uMoveInteraction, uRunningGame, uDraughtsPdn, uPdnOpenDialog, uPvBrowser, uScoreHistoryControl, uGuiDialogs,
   uGameTreeNodeData, uGameTreeView, uGameTree, uGameTreeActor, uGameTreeBuilder, uGameTreePdn, uGameSetupForm, uGameSetupTypes, uGameOrchestrator, uTreeTestUtils, uDraughtsPosition, uDraughtsHubEngine, uDraughtsDxpEngine;
 
@@ -423,6 +423,7 @@ begin
     WhiteEngine.ExePath := ExpandFileName(ParamStr(0));
     WhiteEngine.Arguments := '--history-white';
     BlackEngine.Assign(WhiteEngine);
+    BlackEngine.ExePath:=InstallEngineFixture(ParamStr(0),'history-black');
     BlackEngine.Arguments := '--history-black';
     Setup := Default(TGameSetup); Setup.Variant:=DefaultGameVariant;
     Setup.WhitePlayer := pkRegistered;

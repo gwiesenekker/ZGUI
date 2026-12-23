@@ -7,11 +7,12 @@ procedure ApplyEngineOptions(var Params:TEngineParamArray;Options:TJSONObject);
 procedure SaveEngineConfiguration(const RegistryFile:string;Engines:TExternalEngineList;
   Engine:TExternalEngineDefinition;const Params:TEngineParamArray);
 implementation
-uses SysUtils,uChessUciProtocol,uEngineFeatureFlags,uEngineEnvironment,uAtomicFile;
+uses SysUtils,uChessUciProtocol,uEngineFeatureFlags,uEngineEnvironment,uEngineReadOnlyData,uAtomicFile;
 procedure ValidateEngineConfiguration(Engine:TExternalEngineDefinition;const Params:TEngineParamArray);
 var I:Integer;
 begin
  CanonicalEngineEnvironment(EngineParamValue(Params,'gui-environment',Engine.EnvironmentJson));
+ CanonicalEngineReadOnlyData(EngineParamValue(Params,'gui-readonly-data',Engine.ReadOnlyDataJson));
  ParseEngineFeatureFlags(EngineParamValue(Params,'gui-feature-flags','[]')).Free;
  if Engine.Kind=eekUci then begin
   for I:=0 to High(Params) do if Copy(LowerCase(Params[I].Name),1,4)<>'gui-' then

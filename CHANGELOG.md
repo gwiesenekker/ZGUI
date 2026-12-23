@@ -2,6 +2,38 @@
 
 ZGUI changes, newest first, starting from the GWDGUI 3.4 baseline.
 
+## Unreleased
+
+### Engine launch leases and read-only data declarations — 2026-12-23
+
+Commit: pending.
+
+- Proceed with stage 1 approved by Claude's automatic-engine-instances review,
+  retaining its explicit review checkpoint before directory copying. Bind UCI,
+  Hub and DXP adapters to owned launch definitions with their original logical
+  identity; acquire installation/executable/endpoint leases before launch and
+  release them after process/connection closure, with idempotent destructor
+  cleanup. Reuse existing factories, workers, runner and tournament scheduler.
+- Authorization: “Implement setting now; waive prior review” for gui-readonly-data.
+  Add a per-registration JSON list of engine-relative read-only files/folders,
+  reusing the environment table/JSON dialog. Reject absolute paths, traversal,
+  wildcards, duplicates/overlaps and controls. Defaults are empty for every
+  protocol. Preserve the list through save/load and definition copies; never send
+  it as a native engine parameter or change the original engine identity.
+- Applies to chess and draughts. This stage preserves exclusive installed-directory
+  use: automatic copies, actual read-only sharing and additional tournament
+  capacity are not enabled yet. Manual documents this boundary. DXP port-zero
+  semantics are unchanged, as requested.
+- Record agreement with D12/D13/T22/D14 in claude/ISSUES.md coder comments. Amend
+  the local proposal to use all-private concurrent tournament instances and
+  preparation at Play, plus grouped capacity growth when concurrency is increased
+  live. Local response: chatgpt/ENGINE_INSTANCES_STAGE1_RESPONSE.md.
+- Validation: full regression passed; all 33 GUI suites passed (31 in the full
+  run, then the two affected concurrent-engine fixtures passed after isolating
+  their installations). Dedicated lease checks: 23; read-only-data checks: 41;
+  table/JSON GUI checks: 67; DXP local-peer checks passed. Native Windows QA
+  remains outstanding.
+
 ## 1.3 — 2026-11-25
 
 ### Prepare the embedded release number for 1.3 — 2026-11-25

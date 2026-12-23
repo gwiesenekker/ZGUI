@@ -2,24 +2,32 @@ program engine_environment_gui_check;
 {$mode objfpc}{$H+}{$codepage utf8}
 uses {$IFDEF UNIX}cthreads,{$ENDIF} Interfaces,Forms,Classes,SysUtils,Controls,StdCtrls,Grids,
  ComCtrls,Dialogs,Types,uEngineEnvironmentForm,uEngineEnvironment,uEngineEditForm,uEngineRegistry,
- uChessPosition,uDraughtsPosition,uGamePosition,uEngineParamsJson;
+ uEngineReadOnlyData,uChessPosition,uDraughtsPosition,uGamePosition,uEngineParamsJson;
 var Checks:Integer;
 procedure Check(B:Boolean;const S:string);begin Inc(Checks);if not B then raise Exception.Create(S);end;
 type TProbe=class
- Cancel,RawJson:Boolean;Calls,AcceptedCalls:Integer;
+ Cancel,RawJson,ReadOnlyData:Boolean;Calls,AcceptedCalls:Integer;
  procedure Edit(Data:PtrInt);
  procedure Accepted(Sender:TObject;Engine:TExternalEngineDefinition;var Allow:Boolean);
 end;
 procedure TProbe.Accepted(Sender:TObject;Engine:TExternalEngineDefinition;var Allow:Boolean);
-begin Inc(AcceptedCalls);Check(Engine.EnvironmentJson=CanonicalEngineEnvironment('{"PRIVATE":"edited"}'),'Acceptance callback sees private environment');Allow:=False;end;
+begin Inc(AcceptedCalls);Check(Engine.EnvironmentJson=CanonicalEngineEnvironment('{"PRIVATE":"edited"}'),'Acceptance callback sees private environment');
+ Check(Engine.ReadOnlyDataJson=CanonicalEngineReadOnlyData('["data","networks/eval.nnue"]'),'Acceptance callback sees read-only declaration');Allow:=False;end;
 procedure TProbe.Edit(Data:PtrInt);
 var F:TForm;G:TStringGrid;Pages:TPageControl;Memo:TMemo;I:Integer;B:TButton;
 begin
- F:=nil;for I:=0 to Screen.FormCount-1 do if Screen.Forms[I].Caption='Engine environment' then F:=Screen.Forms[I];
+ F:=nil;for I:=0 to Screen.FormCount-1 do
+  if ((not ReadOnlyData) and (Screen.Forms[I].Caption='Engine environment')) or
+     (ReadOnlyData and (Screen.Forms[I].Caption='Engine read-only data')) then F:=Screen.Forms[I];
  Check(F<>nil,'Environment editor opened');Inc(Calls);
  G:=TStringGrid(F.FindComponent('EnvironmentVariables'));Pages:=TPageControl(F.FindComponent('EnvironmentPages'));
  Check((G<>nil) and (Pages<>nil),'Table and JSON editor exist');
- if RawJson then begin Pages.ActivePageIndex:=1;Memo:=TMemo(F.FindComponent('EnvironmentJson'));Memo.Text:='{ "PRIVATE": "edited" }';end
+ if ReadOnlyData then begin
+  Check(G.ColCount=1,'Read-only editor has one path column');
+  if RawJson then begin Pages.ActivePageIndex:=1;Memo:=TMemo(F.FindComponent('EnvironmentJson'));Memo.Text:='["data","networks/eval.nnue"]';end
+  else begin G.RowCount:=3;G.Cells[0,1]:='data';G.Cells[0,2]:='networks/eval.nnue';end;
+ end
+ else if RawJson then begin Pages.ActivePageIndex:=1;Memo:=TMemo(F.FindComponent('EnvironmentJson'));Memo.Text:='{ "PRIVATE": "edited" }';end
  else begin G.Cells[0,1]:='PRIVATE';G.Cells[1,1]:='edited';end;
  for I:=0 to F.ComponentCount-1 do if F.Components[I] is TButton then begin
   B:=TButton(F.Components[I]);
@@ -38,6 +46,12 @@ begin
   P.Cancel:=False;Application.QueueAsyncCall(@P.Edit,0);Check(EditEngineEnvironment(nil,Value),'Table accepted');
   Check(Value=CanonicalEngineEnvironment('{"PRIVATE":"edited"}'),'Table returns canonical JSON');
   P.RawJson:=True;Application.QueueAsyncCall(@P.Edit,0);Check(EditEngineEnvironment(nil,Value),'Multiline JSON accepted');
+  P.ReadOnlyData:=True;P.RawJson:=False;Value:='[]';P.Cancel:=True;
+  Application.QueueAsyncCall(@P.Edit,0);Check(not EditEngineReadOnlyData(nil,Value) and (Value='[]'),'Cancel preserves declaration');
+  P.Cancel:=False;Application.QueueAsyncCall(@P.Edit,0);Check(EditEngineReadOnlyData(nil,Value),'Path table accepted');
+  Check(Value=CanonicalEngineReadOnlyData('["data","networks/eval.nnue"]'),'Path table returns canonical JSON');
+  P.RawJson:=True;Application.QueueAsyncCall(@P.Edit,0);Check(EditEngineReadOnlyData(nil,Value),'Path JSON accepted');
+  P.ReadOnlyData:=False;
   for Kind:=Low(Kind) to High(Kind) do begin
    if Kind=eekUci then Variant:=TChessVariant.Create else Variant:=TDraughtsVariant.Create;
    Def.Kind:=Kind;Def.EnvironmentJson:='{ "PRIVATE": "original" }';
@@ -51,16 +65,23 @@ begin
     Grid.Row:=Row;Grid.TopRow:=Row;Application.ProcessMessages;R:=Grid.CellRect(2,Row);
     Application.QueueAsyncCall(@P.Edit,0);Grid.OnMouseUp(Grid,mbLeft,[],R.Left+2,R.Top+2);
     Check(Grid.Cells[2,Row]=CanonicalEngineEnvironment('{"PRIVATE":"edited"}'),'Single click edits environment');
+    Row:=0;for I:=1 to Grid.RowCount-1 do if Grid.Cells[0,I]='gui-readonly-data' then Row:=I;
+    Check((Row>0) and (Grid.Cells[2,Row]='[]'),'Empty read-only default for '+Def.KindText);
+    Grid.Row:=Row;Grid.TopRow:=Row;Application.ProcessMessages;R:=Grid.CellRect(2,Row);
+    P.ReadOnlyData:=True;Application.QueueAsyncCall(@P.Edit,0);Grid.OnMouseUp(Grid,mbLeft,[],R.Left+2,R.Top+2);
+    Check(Grid.Cells[2,Row]=CanonicalEngineReadOnlyData('["data","networks/eval.nnue"]'),'Single click edits read-only declaration');P.ReadOnlyData:=False;
     Editor.OnAccepted:=@P.Accepted;
     for I:=0 to Editor.ComponentCount-1 do if Editor.Components[I] is TButton then begin
      B:=TButton(Editor.Components[I]);if B.Caption='Launched correctly' then begin B.Click;Break;end;
     end;
     Editor.LoadEngine(nil);Row:=0;for I:=1 to Grid.RowCount-1 do if Grid.Cells[0,I]='gui-environment' then Row:=I;
     Check((Row>0) and (Grid.Cells[2,Row]='{}'),'New registration does not inherit prior editor overrides');
+    Row:=0;for I:=1 to Grid.RowCount-1 do if Grid.Cells[0,I]='gui-readonly-data' then Row:=I;
+    Check((Row>0) and (Grid.Cells[2,Row]='[]'),'New registration does not inherit read-only declaration');
    finally Editor.Free;Editor:=nil;Variant.Free;Variant:=nil;end;
   end;
   Check(P.AcceptedCalls=3,'Each protocol acceptance callback ran');
-  Check(P.Calls=6,'All modal edits completed');
+  Check(P.Calls=12,'All modal edits completed');
   WriteLn('Engine environment GUI checks passed (',Checks,' checks)');
  finally Editor.Free;Variant.Free;Def.Free;P.Free;end;
 end.

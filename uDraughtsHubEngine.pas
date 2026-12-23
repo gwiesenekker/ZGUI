@@ -192,8 +192,7 @@ end;
 constructor THubEngine.Create(AEngine: TExternalEngineDefinition);
 begin
   inherited Create(EnginePickerDisplayName(AEngine, 0));
-  FEngine := TExternalEngineDefinition.Create;
-  FEngine.Assign(AEngine);
+  FEngine := BindLaunchDefinition(AEngine);
   EngineName := FEngine.IdText;
   if EngineName = '' then
     EngineName := ChangeFileExt(FEngine.ExecutableName, '');
@@ -211,7 +210,6 @@ begin
   Stop;
   FWorker.Free;
   FPendingMoves.Free;
-  FEngine.Free;
   inherited Destroy;
 end;
 
@@ -488,6 +486,7 @@ begin
     Log(FEngine.RegistrationProblem);ChangeState(esError,FEngine.RegistrationProblem);Exit;end;
   Args := TStringList.Create;
   try
+    AcquireLaunchLease;
     FWorker.PrepareLaunch(FEngine,FParams,Args);
     FStopping := False;
     if StopRequested then Exit;
@@ -904,6 +903,7 @@ begin
   inherited Stop;
   FStopping := True;
   if FWorker<>nil then FWorker.StopProcess;
+  ReleaseLaunchLease;
 end;
 
 procedure THubEngine.Stop;

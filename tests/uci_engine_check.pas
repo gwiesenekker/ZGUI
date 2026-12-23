@@ -70,12 +70,17 @@ begin
     end;
   finally Parts.Free; P.Free; end;
 end;
-function NewEngine(const Mode: string): TUciEngine;
-var D: TExternalEngineDefinition;
+function NewEngine(const Mode: string;SeparateInstallation:Boolean=False): TUciEngine;
+var D: TExternalEngineDefinition;Params:TEngineParamArray;
 begin
   D:=TExternalEngineDefinition.Create;
   try D.Kind:=eekUci; D.UciId:='test'; D.ExePath:=ExpandFileName(ParamStr(0)); D.Arguments:='--fake-uci '+Mode;
+    if SeparateInstallation then D.ExePath:=InstallEngineFixture(ParamStr(0),'uci-process-two');
     Result:=TUciEngine.Create(D);
+    if SeparateInstallation then begin
+      Params:=nil;LoadEngineParamsFromJson(EngineParamsFileName(ExpandFileName(ParamStr(0))),'uci',Params);
+      Result.ConfigureOptions(Params);
+    end;
   finally D.Free; end;
 end;
 procedure RegistryTests;
@@ -180,7 +185,7 @@ begin
         end;
       finally E.Free; end;
     end;
-    E:=NewEngine('normal'); E2:=NewEngine('mate');
+    E:=NewEngine('normal'); E2:=NewEngine('mate',True);
     try
       Check(E.LaunchAndInit and E2.LaunchAndInit,'Separate UCI processes initialize');
       E.SetGamePosition(ChessStartingFEN,nil);

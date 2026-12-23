@@ -2,7 +2,7 @@ program time_forfeit_protocol_check;
 {$mode objfpc}{$H+}
 uses {$IFDEF UNIX}cthreads,{$ENDIF}Classes,SysUtils,uGameRunnerThread,uGameSetupTypes,uGameOrchestrator,
  uTimeForfeit,uEngineBase,uEngineRegistry,uChessUciEngine,uDraughtsHubEngine,uGamePosition,
- uChessPosition,uDraughtsPosition,uDraughtsBoard,uEngineParamsJson;
+ uChessPosition,uDraughtsPosition,uDraughtsBoard,uEngineParamsJson,uEngineInstallationFixture;
 var Chess,Draughts:TGameVariant;Checks:Integer=0;
 procedure Check(B:Boolean;const S:string);
 begin Inc(Checks);if not B then raise Exception.Create(S);end;
@@ -55,12 +55,12 @@ begin
  Setup:=Default(TGameSetup);Setup.Variant:=V;Setup.ForcePonderOff:=True;
  Setup.WhitePlayer:=pkRegistered;Setup.BlackPlayer:=pkRegistered;
  Setup.WhiteEngine:=TExternalEngineDefinition.Create;Setup.BlackEngine:=TExternalEngineDefinition.Create;
- Setup.WhiteEngine.Kind:=Kind;Setup.WhiteEngine.ExePath:=ExpandFileName(ParamStr(0));Setup.WhiteEngine.Arguments:='--peer '+Mode+' white';
+ Setup.WhiteEngine.Kind:=Kind;Setup.WhiteEngine.ExePath:=InstallEngineFixture(ParamStr(0),'forfeit-white');Setup.WhiteEngine.Arguments:='--peer '+Mode+' white';
  if Cancel then begin
   SignalFile:=GetTempDir+'zgui-forfeit-cancel-'+IntToStr(GetProcessID)+'-'+Mode;DeleteFile(SignalFile);
   Setup.WhiteEngine.Arguments:='--peer '+Mode+' hold '+SignalFile;
  end;
- Setup.BlackEngine.Assign(Setup.WhiteEngine);Setup.BlackEngine.Arguments:='--peer '+Mode+' black';
+ Setup.BlackEngine.Assign(Setup.WhiteEngine);Setup.BlackEngine.ExePath:=InstallEngineFixture(ParamStr(0),'forfeit-black');Setup.BlackEngine.Arguments:='--peer '+Mode+' black';
  Setup.TimeControl.MinutesPerPeriod:=0.0002;Setup.StartingFEN:=V.DefaultStartingFEN;
  if Black then if Kind=eekUci then Setup.StartingFEN:=StringReplace(Setup.StartingFEN,' w ',' b ',[]) else Setup.StartingFEN[1]:='B';
  Setup.TimeForfeit:=DefaultTimeForfeit;Setup.TimeForfeit.EngineKey:=EngineIdentityKey(Setup.WhiteEngine);

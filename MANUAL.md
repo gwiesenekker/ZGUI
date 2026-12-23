@@ -746,6 +746,7 @@ Important GUI parameters include:
 
 | Parameter | Meaning |
 | --- | --- |
+| `gui-readonly-data` | Read-only files/folders declared as a JSON list of paths relative to the engine directory; click to edit the table or JSON. Reserved for instance data sharing; currently no copies or links are created. |
 | `gui-environment` | Private per-registration environment overrides as a JSON object; click its name or value to edit Variables or multi-line JSON |
 | `gui-feature-flags` | GUI compatibility flags as a JSON string; click its name or value to edit checkboxes |
 | `gui-engine-type` | Engine protocol: `hub`, `dxp` or `uci` |
@@ -851,6 +852,34 @@ environment. They are part of engine identity: changing them can require matchin
 or reselecting engines when loading a saved tournament. Existing registrations
 with no overrides retain their earlier identity.
 
+
+#### Read-only engine data declarations
+
+Click **gui-readonly-data** in the engine parameter grid to edit **Files and
+folders** or multi-line **JSON**, for example:
+
+```json
+["data", "networks/eval.nnue"]
+```
+
+Only declare files or folders that the engine is guaranteed never to modify.
+Paths are relative to its installed directory. A listed folder includes its
+contents. Use explicit paths, not wildcards. Absolute paths, parent traversal,
+duplicate or overlapping entries and control characters are rejected. Forward
+slashes work on both systems; backslashes are normalized. The default is `[]`
+for UCI, Hub and DXP: ZGUI never guesses that books or networks are read-only.
+
+This is a declaration for the planned automatic engine instances, not a file
+permission change. In this implementation stage ZGUI stores the declaration but
+creates no instance copies or shared links. It does not enable concurrent use of
+a registered installation. Once data sharing is implemented, a link will still
+rely on the engine honoring this declaration; a symlink is not write protection.
+Do not list configuration, experience, learning, log or other writable files.
+
+The declaration is saved in the registration's `readonly_data` array in
+**engines.json**, independently of its native protocol settings. It is not sent
+to the engine and does not change its name or identity. Cancel leaves the setting
+unchanged. Adding a new registration starts with an empty list.
 
 ### 2.6 Where engine settings are stored
 

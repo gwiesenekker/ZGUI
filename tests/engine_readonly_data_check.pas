@@ -1,0 +1,47 @@
+program engine_readonly_data_check;
+{$mode objfpc}{$H+}
+uses Classes,SysUtils,uEngineReadOnlyData,uEngineRegistry,uEngineParamsJson,
+ uEngineConfiguration,uEngineInstallationFixture;
+var Checks:Integer;
+procedure Check(Value:Boolean;const Text:string);
+begin Inc(Checks);if not Value then raise Exception.Create(Text);end;
+procedure Invalid(const Text:string);
+var Raised:Boolean;
+begin Raised:=False;try CanonicalEngineReadOnlyData(Text);except on E:EConvertError do Raised:=True;end;
+ Check(Raised,'Reject unsafe list '+Text);end;
+var Kind:TExternalEngineKind;Def,CopyDef:TExternalEngineDefinition;List,Reload:TExternalEngineList;
+ Params:TEngineParamArray;Registry,Expected,Key:string;
+begin
+ Invalid('{}');Invalid('[1]');Invalid('[null]');Invalid('[""]');Invalid('["/data"]');
+ Invalid('["C:/data"]');Invalid('["../data"]');Invalid('["data/../book"]');Invalid('["./data"]');
+ Invalid('["data//book"]');Invalid('["*.nnue"]');Invalid('["data","DATA/"]');
+ Invalid('["data/book","data"]');Invalid('["data."]');Invalid('["data/ "]');
+ Invalid('["data\u0000"]');Invalid('["data\n"]');Invalid('["\\\\server\\data"]');
+ Check(CanonicalEngineReadOnlyData('')='[]','No implicit data sharing');
+ Expected:=CanonicalEngineReadOnlyData('["data","networks/eval.nnue"]');
+ Check(CanonicalEngineReadOnlyData('["networks\\eval.nnue","data/"]')=Expected,'Canonical portable sorted paths');
+ Def:=TExternalEngineDefinition.Create;CopyDef:=nil;
+ List:=TExternalEngineList.Create;Reload:=TExternalEngineList.Create;Registry:=GetTempFileName(GetTempDir,'readonly');
+ try
+  Def.ExePath:=InstallEngineFixture(ParamStr(0),'readonly');Def.InitText:='';
+  for Kind:=Low(Kind) to High(Kind) do begin
+   Def.Kind:=Kind;Def.ReadOnlyDataJson:='[]';Params:=nil;
+   SeedDefaultGuiParams(Params,Def);
+   Check(EngineParamValue(Params,'gui-readonly-data','missing')='[]','Every protocol defaults to empty declaration');
+   Key:=EngineIdentityKey(Def);
+   AddOrUpdateParam(Params,'gui-readonly-data','string',Expected,False);
+   ValidateEngineConfiguration(Def,Params);SaveEngineDefinitionParams(Def,Params);
+   Check(Def.ReadOnlyDataJson=Expected,'Save uses canonical registration metadata');
+   Check(EngineIdentityKey(Def)=Key,'Sharing declaration does not replace logical identity');
+   CopyDef:=TExternalEngineDefinition.Create;CopyDef.Assign(Def);Check(CopyDef.ReadOnlyDataJson=Expected,'Definition clone preserves declaration');FreeAndNil(CopyDef);
+   Params:=nil;LoadEngineDefinitionParams(Def,LowerCase(Def.KindText),Params);
+   Check(EngineParamValue(Params,'gui-readonly-data','missing')=Expected,'Parameter loader uses registration metadata');
+   Check(not EngineParamShouldSendToHub('gui-readonly-data'),'GUI declaration never sent to Hub');
+   CopyDef:=TExternalEngineDefinition.Create;CopyDef.Assign(Def);List.Add(CopyDef);CopyDef:=nil;
+   SaveExternalEngines(Registry,List);LoadExternalEngines(Registry,Reload);
+   Check((Reload.Count=1) and (Reload[0].ReadOnlyDataJson=Expected),'Registry round trip');
+   Reload.Clear;List.Clear;
+  end;
+  WriteLn('Engine read-only data checks passed (',Checks,' checks)');
+ finally CopyDef.Free;Def.Free;List.Free;Reload.Free;DeleteFile(Registry);end;
+end.
