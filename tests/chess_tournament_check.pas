@@ -161,7 +161,10 @@ begin
   Check(ExtractFileExt(D.PdnFileName)='.pgn','Existing projection path uses PGN extension');
   Data:=ReadTournamentDocument(FileName,gffPgn);
   try
-   Check((Data.Get('storage_version',0)=3) and (Data.Get('notation_format','')='pgn'),'Explicit chess storage format/version');
+   Check(Data.Get('notation_format','')='pgn','Explicit chess notation format');
+   if Data.Find('instance_generations')<>nil then
+    Check(Data.Get('storage_version',0)=6,'Private chess instances require storage version 6')
+   else Check(Data.Get('storage_version',0)=3,'Ordinary chess tournament requires storage version 3');
    Check(Data.Get('force_ponder_off',False) and (Data.Find('pdn_file_name')<>nil) and
     (Data.Find('game_file_name')=nil),'D5 persisted; reviewed existing JSON keys retained');
   finally Data.Free;end;

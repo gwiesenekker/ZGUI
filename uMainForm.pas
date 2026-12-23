@@ -599,7 +599,7 @@ var
 
 implementation
 
-uses uEngineLaunchLease, uChessPgn,uGameTreeNodeData, LCLIntf, uGameDocumentContext, Math;
+uses uEngineInstances,uEngineLaunchLease, uChessPgn,uGameTreeNodeData, LCLIntf, uGameDocumentContext, Math;
 
 constructor TMainForm.Create(AOwner: TComponent);
 var
@@ -724,6 +724,7 @@ begin
   FStandaloneWhitePlayerName := 'White';
   FStandaloneBlackPlayerName := 'Black';
   FStandaloneEventName := '?';
+  SetInstanceBudgetMiB(LoadInstanceBudgetMiB);
   LoadGuiPreferences(FPreferences,GameVariantId(FGameTree.Variant));
   Randomize;
 

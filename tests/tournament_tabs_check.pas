@@ -9,7 +9,14 @@ uses {$IFDEF UNIX}cthreads,{$ENDIF} uEngineInstallationFixture, Interfaces,uGuiL
 type TControlAccess=class(TControl);
 var Chess,Draughts:TGameVariant;Checks:Integer=0;LayoutWatch:TGuiLayoutTestWatch;
 procedure Check(B:Boolean;const S:string);
-begin Inc(Checks);if not B then raise Exception.Create(S);end;
+begin
+ Inc(Checks);
+ if not B then begin
+  WriteLn(StdErr,'FAILED: ',ExtractFileName(ParamStr(0)),' check ',Checks,' - ',S);
+  Flush(StdErr);
+  raise Exception.Create(S);
+ end;
+end;
 procedure Peer;
 var L,Mode,Move,Fen,Raw,Whites,Blacks:string;P:TGamePosition;Parts:TStringList;I,N:Integer;Active:Boolean;
 begin

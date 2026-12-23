@@ -3,6 +3,7 @@ program engine_instances_check;
 uses {$IFDEF UNIX}cthreads,BaseUnix,{$ENDIF}Classes,SysUtils,fpjson,uEngineInstances,
  uEngineLaunchLease,uEngineRegistry,uEngineParamsJson,uEngineInstallationFixture,
  uChessUciEngine,uDraughtsHubEngine;
+const DefaultBudgetBytes=Int64(DefaultInstanceBudgetMiB)*1048576;
 var Checks:Integer;SavedPrivate,SourceBook:string;
 procedure Check(B:Boolean;const S:string);begin Inc(Checks);if not B then raise Exception.Create(S);end;
 procedure Wait(Preparation:TEngineInstancePreparation);
@@ -32,7 +33,7 @@ begin
   DataPath:=DirectoryA+'data';ForceDirectories(DataPath);Text.Text:='immutable';Text.SaveToFile(DataPath+'/book');
   {$IFDEF UNIX}
   Stream:=TFileStream.Create(DataPath+'/large-readonly',fmCreate);ByteValue:=0;
-  try Stream.Position:=EngineInstanceCacheLimit*2;Stream.WriteBuffer(ByteValue,1);finally Stream.Free;end;
+  try Stream.Position:=DefaultBudgetBytes*2;Stream.WriteBuffer(ByteValue,1);finally Stream.Free;end;
   {$ENDIF}
   A:=TExternalEngineDefinition.Create;A.Kind:=eekUci;A.UciId:='Candidate';A.ExePath:=SourceA;A.Arguments:='--peer';A.InitText:='';A.ReadOnlyDataJson:='["data"]';
   B:=TExternalEngineDefinition.Create;B.Kind:=eekHub;B.HubId:='Baseline';B.ExePath:=SourceB;B.Arguments:='--peer';
@@ -41,6 +42,14 @@ begin
   Status:=Prep.Status;try Check(Status.Get('total_bytes',Int64(0))<1048576,'Declared large Linux data is not duplicated');finally Status.Free;end;
   Generations:=Snapshot.Generations;Check(Generations<>'{}','Configuration generations available');
   Check(ClearIdleEngineInstanceCache=0,'Live workspace cannot be cleaned');
+  BigFile:=IncludeTrailingPathDelimiter(EngineInstanceCacheDirectory)+'run-orphan-test';
+  Check(CreateDir(BigFile),'Create abandoned workspace fixture');
+  Text.Text:='ZGUI engine instance workspace v1';
+  Text.SkipLastLineBreak:=True;
+  Text.SaveToFile(BigFile+'/owner');
+  Text.SkipLastLineBreak:=False;
+  Check((ClearIdleEngineInstanceCache=1) and not DirectoryExists(BigFile),
+   'Read marker through the lock and remove only the abandoned workspace');
   One:=Snapshot.AcquirePlan(A,B,A);Two:=Snapshot.AcquirePlan(A,B,A);
   Check(not Snapshot.Available(A,B,A),'All roles reserve capacity together');
   Failed:=False;try Three:=Snapshot.AcquirePlan(A,B,A);except on E:EInvalidOperation do Failed:=True;end;
@@ -82,10 +91,10 @@ begin
   {$ENDIF}
   // Oversized sparse fixtures must fail before copying any file.
   BigFile:=DirectoryB+'huge';Stream:=TFileStream.Create(BigFile,fmCreate);ByteValue:=0;
-  try Stream.Position:=EngineInstanceCacheLimit+1;Stream.WriteBuffer(ByteValue,1);finally Stream.Free;end;
+  try Stream.Position:=DefaultBudgetBytes+1;Stream.WriteBuffer(ByteValue,1);finally Stream.Free;end;
   Prep:=TEngineInstancePreparation.Create(List,[2,2]);Prep.Grow(2);
   Tick:=GetTickCount64;while not Prep.Ready and (GetTickCount64-Tick<5000) do Sleep(5);
-  Check(Prep.Ready and (Pos('1 GiB',Prep.Error)>0),'Copy-size preflight rejects oversized batch');
+  Check(Prep.Ready and (Pos('1024 MiB',Prep.Error)>0) and (Pos('additional bytes',Prep.Error)>0),'Copy-size preflight rejects oversized batch');
   Status:=Prep.Status;try Check(Status.Get('done_bytes',Int64(-1))=0,'No bytes copied before size rejection');finally Status.Free;end;
   FreeAndNil(Prep);DeleteFile(BigFile);
   // Cancelling preparation waiting on a source lease must be prompt and leak-free.

@@ -10,7 +10,14 @@ procedure TErrors.Report(Sender:TObject;E:Exception);
 begin WriteLn('FAIL: ',E.Message);DumpExceptionBackTrace(Output);Flush(Output);Halt(1);end;
 var Checks:Integer=0;LayoutWatch:TGuiLayoutTestWatch;
 procedure Check(B:Boolean;const S:string);
-begin Inc(Checks);if not B then raise Exception.Create(S);end;
+begin
+ Inc(Checks);
+ if not B then begin
+  WriteLn(StdErr,'FAILED: ',ExtractFileName(ParamStr(0)),' check ',Checks,' - ',S);
+  Flush(StdErr);
+  raise Exception.Create(S);
+ end;
+end;
 procedure Pump;
 var I:Integer;
 begin for I:=1 to 10 do begin LayoutWatch.Step('');Application.ProcessMessages;Sleep(5);end;end;

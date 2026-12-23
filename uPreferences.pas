@@ -45,13 +45,15 @@ type
   TGamePreferencesEdits = array of TGamePreferencesEdit;
 function SameGuiPreferences(const A,B:TGuiPreferences):Boolean;
 procedure SaveGamePreferences(const Edits: TGamePreferencesEdits);
+function LoadInstanceBudgetMiB:Integer;
+procedure SaveInstanceBudgetMiB(Value:Integer);
 function LastGamePreference:string;
 procedure RememberGamePreference(const GameId:string);
 
 implementation
 
 uses
-  Classes, FPJSON, JSONParser, SysUtils, uAtomicFile;
+  Classes, FPJSON, JSONParser, SysUtils, uAtomicFile, uEngineInstances;
 
 const ScoreColorKeys: array[TScoreHistoryColor] of string = (
   'score_history_engine_nonnegative', 'score_history_engine_negative',
@@ -114,6 +116,32 @@ begin
     if Value.JSONType=jtObject then begin Result.Free;Result:=TJSONObject(Value);Value:=nil;end;
   finally Value.Free;Lines.Free;end;
 end;
+function LoadInstanceBudgetMiB:Integer;
+var Data:TJSONObject;Value:TJSONData;
+begin
+ Result:=DefaultInstanceBudgetMiB;
+ Data:=ReadPreferenceObject;
+ try
+  Value:=Data.Find('engine_instance_budget_mib');
+  if (Value<>nil) and (Value.JSONType=jtNumber) and
+     TryStrToInt(Value.AsString,Result) and (Result>0) then Exit;
+  Result:=DefaultInstanceBudgetMiB;
+ finally Data.Free;end;
+end;
+
+procedure SaveInstanceBudgetMiB(Value:Integer);
+var Data:TJSONObject;
+begin
+ if Value<1 then raise EConvertError.Create('Enter a positive copy budget in MiB.');
+ Data:=ReadPreferenceObject;
+ try
+  Data.Delete('engine_instance_budget_mib');
+  Data.Add('engine_instance_budget_mib',Value);
+  WriteTextFileAtomically(PreferencesJsonFileName,Data.FormatJSON([],2));
+  SetInstanceBudgetMiB(Value);
+ finally Data.Free;end;
+end;
+
 function LastGamePreference:string;
 var Data:TJSONObject;
 begin Data:=ReadPreferenceObject;try

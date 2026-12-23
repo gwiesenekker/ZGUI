@@ -19,6 +19,7 @@ type
     FGrid: TStringGrid;
     FRegistryFileName: string;
     procedure SetTargetVariant(Value:TGameVariant);
+    procedure InstanceBudgetClick(Sender:TObject);
     procedure ClearInstanceCacheClick(Sender:TObject);
     procedure AddEngineClick(Sender: TObject);
     procedure DeleteEngineClick(Sender: TObject);
@@ -47,6 +48,7 @@ type
   end;
 
 implementation
+uses uPreferences;
 
 constructor TEnginesDialog.Create(AOwner:TComponent;AVariant:TGameVariant);
 var
@@ -101,6 +103,10 @@ begin
   LItem.Caption := 'Delete engine';
   LItem.OnClick := @DeleteEngineClick;
   LPopup.Items.Add(LItem);
+  LItem:=TMenuItem.Create(Self);
+  LItem.Caption:='Engine instance copy budget...';
+  LItem.OnClick:=@InstanceBudgetClick;
+  LPopup.Items.Add(LItem);
   LItem:=TMenuItem.Create(Self);LItem.Caption:='Clear engine instance cache';
   LItem.OnClick:=@ClearInstanceCacheClick;LPopup.Items.Add(LItem);
   FGrid.PopupMenu := LPopup;
@@ -126,6 +132,21 @@ procedure TEnginesDialog.DoShow;
 begin
   LoadExternalEngines(FRegistryFileName,FEngines);RefreshGrid;
   inherited DoShow;
+end;
+
+procedure TEnginesDialog.InstanceBudgetClick(Sender:TObject);
+var Value:string;Amount:Integer;
+begin
+ Value:=IntToStr(LoadInstanceBudgetMiB);
+ while InputQuery('Engine instance copy budget','Total MiB across all tournaments (default 1024)',Value) do
+ begin
+  try
+   if not TryStrToInt(Trim(Value),Amount) or (Amount<1) then
+    raise EConvertError.Create('Enter a positive whole number of MiB.');
+   SaveInstanceBudgetMiB(Amount);
+   Exit;
+  except on E:Exception do ShowGuiOkDialog(Self,'Engine instance copy budget',E.Message);end;
+ end;
 end;
 
 procedure TEnginesDialog.ClearInstanceCacheClick(Sender:TObject);

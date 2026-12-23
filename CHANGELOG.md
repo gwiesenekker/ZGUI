@@ -4,6 +4,17 @@ ZGUI changes, newest first, starting from the GWDGUI 3.4 baseline.
 
 ## Unreleased
 
+### Tournament preparation, copy budget and test fixes — 2026-12-23
+
+Commit: pending.
+
+- Chess and draughts can retry failed instance preparation with **Play** after correcting the cause. The retry clears preparation failures only.
+- Read the workspace marker through its existing exclusive handle so Windows can clean up abandoned instances.
+- D15 adds **Engine instance copy budget...** to the Engines context menu. All tournaments share a persistent limit of 1024 MiB by default. Errors report the batch estimate and existing reservations. Each instance retains its private executable and the template stays separate.
+- C16 checks the chess save version against instance metadata, allows slower native window startup and shutdown, and reports failing layout assertions and suite exit codes.
+
+Authorization on 2026-12-23 — “Could you fix the two issues you identified and address Claude's findings C16 and D15? Prior review waived.”
+
 ### Read-only data editor validation — 2026-12-23
 
 Commit: `c40a7b4`.

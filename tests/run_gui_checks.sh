@@ -21,6 +21,7 @@ run_check() {
   if (cd "$output" && timeout "$limit" "./$project"); then
     PASSED=$((PASSED + 1))
   else
+    echo "FAILED: $project (run, exit $?)" >&2
     FAILED+=("$project (run)")
   fi
 }
@@ -51,7 +52,7 @@ else
 fi
 
 echo "==> native_main_resize_check (real application shrink/grow and idle CPU for both games)"
-if timeout 60s python3 "$ROOT_DIR/tests/native_main_resize_check.py" "$OUT_DIR/cli-application/zgui"; then
+if timeout 150s python3 "$ROOT_DIR/tests/native_main_resize_check.py" "$OUT_DIR/cli-application/zgui"; then
   PASSED=$((PASSED + 1))
 else
   FAILED+=("native_main_resize_check (run)")

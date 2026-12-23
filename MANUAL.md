@@ -1533,10 +1533,19 @@ requires concurrency 1. Existing multi-engine schedules can still run independen
 DXP registrations in parallel when their directories/endpoints are free, while
 each DXP registration remains exclusive. `dxp-port=0` is unchanged.
 
-Preparation estimates the complete batch before copying. The application-wide
-copy budget is **1 GiB** across active workspaces; exceeding it gives a diagnostic
-suggesting fewer concurrent games or explicit read-only data declarations. This
-is a preparation budget, not an operating-system quota on files engines write.
+Before copying, ZGUI estimates the space for each private instance plus one
+template per copied engine. All tournaments in this ZGUI session share a
+**1024 MiB (1 GiB)** default budget. To change it, right-click the engine list
+in **Engines**, choose **Engine instance copy budget...** and enter a positive
+whole number of MiB. ZGUI saves the setting in `prefs.json` as
+`engine_instance_budget_mib` for both games.
+
+The new limit applies to subsequent preparations and increases in concurrency.
+Lowering it leaves active games running. If preparation exceeds the budget,
+the Reason column shows the additional bytes needed and the bytes already
+reserved. Raise the budget or reduce concurrency, then click **Play** to retry
+the same pairing. Files written later by engines can use additional space.
+
 Cache location: **$XDG_CACHE_HOME/ZGUI/engine-instances**, or
 **~/.cache/ZGUI/engine-instances** on Linux; **%LOCALAPPDATA%\ZGUI\engine-instances**
 on Windows. Workspaces are private and locked. Normal stop/completion removes

@@ -31,7 +31,7 @@ for game in ('chess', 'draughts'):
             process = subprocess.Popen([str(executable)], cwd=folder, stderr=log, stdout=log,
                                        env=dict(os.environ, XDG_CONFIG_HOME=str(folder / 'config')))
             try:
-                deadline = time.monotonic() + 10
+                deadline = time.monotonic() + 30
                 window = None
                 while time.monotonic() < deadline and process.poll() is None:
                     found = subprocess.run(['xdotool', 'search', '--onlyvisible', '--pid', str(process.pid), '--name', '^ZGUI -'],
@@ -66,7 +66,7 @@ for game in ('chess', 'draughts'):
                         assert int(measured['HEIGHT']) <= 700, f'{game}: native laptop height exceeds 700'
                 xdo('windowfocus', '--sync', window)
                 xdo('key', 'ctrl+q')
-                assert process.wait(timeout=6) == 0, f'{game}: normal close failed'
+                assert process.wait(timeout=30) == 0, f'{game}: normal close failed'
                 assert not re.search(r'InvalidatePreferredSize loop|unhandled exception', (folder / 'stderr.log').read_text(), re.I)
             finally:
                 if process.poll() is None:

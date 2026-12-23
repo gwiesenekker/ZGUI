@@ -31,10 +31,13 @@ begin
   try
     Lines.Text:='{"notation_font_name":"Courier New","notation_font_size":13,"main_board_light":"#123456","custom":17,"last_game":"chess"}';
     Lines.SaveToFile(PreferencesJsonFileName);
+    Check(LoadInstanceBudgetMiB=1024,'Default instance budget for legacy preferences');
+    SaveInstanceBudgetMiB(1536);
     LoadGuiPreferences(Legacy);
     A:=Legacy;A.NotationFontSize:=19;A.MainBoardLightColor:=clRed;
     A.ScoreHistoryColors[shcSelectedPly]:=clGreen;A.EvaluationMaxScore:=7;
     SaveGuiPreferences(A,'chess');LoadGuiPreferences(B,'draughts');
+    Check(LoadInstanceBudgetMiB=1536,'Game preferences preserve the shared copy budget');
     Check(SameGuiPreferences(B,Legacy),'Root-only fallback remains unchanged for draughts');
     LoadGuiPreferences(B,'chess');Check(SameGuiPreferences(A,B),'All appearance fields round trip');
     Lines.LoadFromFile(PreferencesJsonFileName);Data:=GetJSON(Lines.Text);

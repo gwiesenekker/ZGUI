@@ -269,6 +269,8 @@ begin
     AGrid.Cells[ACol, ARow]);
 end;
 
+const InstanceFailurePrefix='Instance preparation failed: ';
+
 function TournamentReasonIsTransient(const AReason: string): Boolean;
 begin
   Result := SameText(Trim(AReason), 'Running') or
@@ -2744,7 +2746,9 @@ begin
     AMessage:='Apply or discard the pending tournament changes first';Exit(tsrCancelled);end;
   try
     ReadSettings;MaxConcurrentGames;
-    for Row:=1 to FGrid.RowCount-1 do if Copy(FGrid.Cells[TournamentColReason,Row],1,28)='Instance preparation failed: ' then FGrid.Cells[TournamentColReason,Row]:='';
+    for Row:=1 to FGrid.RowCount-1 do
+      if Copy(FGrid.Cells[TournamentColReason,Row],1,Length(InstanceFailurePrefix))=InstanceFailurePrefix then
+        FGrid.Cells[TournamentColReason,Row]:='';
     Eligible:=False;
     for Row:=1 to FGrid.RowCount-1 do
       if IsRowStartable(Row,nil) then Eligible:=True;
@@ -3012,13 +3016,7 @@ begin
     ((FGrid.Cells[TournamentColReason,I]='') or TournamentReasonIsTransient(FGrid.Cells[TournamentColReason,I])) then FGrid.Cells[TournamentColReason,I]:=Reason;
   Exit;
  end;
- FInstanceError:=FInstances.Error;
- if FInstanceError<>'' then begin
-  FRunning:=False;LeaveEngineQueue;
-  for I:=1 to FGrid.RowCount-1 do if Copy(FGrid.Cells[TournamentColReason,I],1,26)='Preparing engine instances' then
-   FGrid.Cells[TournamentColReason,I]:='Instance preparation failed: '+FInstanceError;
-  ReleaseIdleInstances;Exit;
- end;
+ if FInstances.Error<>'' then raise EInOutError.Create(FInstances.Error);
  NewGenerations:=FInstances.Data.Generations;
  if (FInstanceGenerations<>NewGenerations) and HasStartedPlay then FInstanceEvidenceAmended:=True;
  FInstanceGenerations:=NewGenerations;
@@ -3026,9 +3024,11 @@ begin
  Result:=True;
  except on E:Exception do begin
   FInstanceError:=E.Message;FRunning:=False;LeaveEngineQueue;
-  for I:=1 to FGrid.RowCount-1 do if not IsRowRunning(I) and
-   not TournamentResultIsKnown(ParseTournamentResult(FGrid.Cells[TournamentColResult,I],FProfile.FileFormat)) then
-    FGrid.Cells[TournamentColReason,I]:='Instance preparation failed: '+FInstanceError;
+  for I:=1 to FGrid.RowCount-1 do
+   if TournamentGridHasPairingAtRow(FGrid,I) and not IsRowRunning(I) and
+      not TournamentResultIsKnown(ParseTournamentResult(FGrid.Cells[TournamentColResult,I],FProfile.FileFormat)) and
+      ((FGrid.Cells[TournamentColReason,I]='') or TournamentReasonIsTransient(FGrid.Cells[TournamentColReason,I])) then
+     FGrid.Cells[TournamentColReason,I]:=InstanceFailurePrefix+FInstanceError;
   ReleaseIdleInstances;Result:=False;
  end;end;
 end;

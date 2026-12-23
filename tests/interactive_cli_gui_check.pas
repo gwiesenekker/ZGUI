@@ -1,6 +1,6 @@
 program interactive_cli_gui_check;
 {$mode objfpc}{$H+}
-uses {$IFDEF UNIX}cthreads,{$ENDIF} uEngineInstallationFixture, uCliProtocolOutput,Interfaces,Forms,Classes,SysUtils,Controls,StdCtrls,
+uses {$IFDEF UNIX}cthreads,{$ENDIF} uEngineInstances,uEngineInstallationFixture, uCliProtocolOutput,Interfaces,Forms,Classes,SysUtils,Controls,StdCtrls,
  ExtCtrls,Grids,Dialogs,Menus,uEnginesDialog,FPJSON,JSONParser,uMainForm,uSprtPanel,uSprt,uTournamentDialog,uTournamentHostForm,
  uTournamentStorage,uGamePosition,uChessPosition,uDraughtsPosition,uGameGuiProfile,
  uEngineRegistry,uEngineParamsJson,uGameSetupTypes,uDraughtsHubEngine,uChessUciEngine,uGuiDialogs,
@@ -311,6 +311,7 @@ begin
 end;
 procedure ConcurrentMatch(V:TGameVariant;const A,B:string);
 var Ballot:TStringList;FileName,Args,State,PairText,SprtText,SavedName:string;J,Snapshot:TJSONObject;
+ Fixture,MessageText:string;Stream:TFileStream;
  Setup:TGameSetup;Id,I,Active,BeforeGames:Integer;D:TTournamentDialog;Concurrency:TEdit;Grid:TStringGrid;Tick:QWord;
  procedure WaitActive(Target:Integer);
  begin
@@ -335,9 +336,24 @@ begin
   Check(Main.TestGameCount=BeforeGames,'Immediate Stop cancels preparation before any game starts');
   Grid:=TStringGrid(D.FindComponent('TournamentPairings'));
   for I:=1 to Grid.RowCount-1 do Check(Copy(Grid.Cells[TournamentColReason,I],1,26)<>'Preparing engine instances','Stopped preparation does not leave a preparing label');
-  J:=Response('run_tournament '+Args,'OK');try Id:=J.Get('tournament',0);finally J.Free;end;
-  D:=Main.TournamentHost.Dialogs[Main.TournamentHost.Count-1];
-  WaitActive(2);
+  Check(D.GameSetupForRow(1,Setup),'Stopped match retains its engine definitions');
+  Fixture:=ExtractFilePath(Setup.WhiteEngine.ExePath)+'budget-test.bin';
+  Stream:=TFileStream.Create(Fixture,fmCreate);
+  try Stream.Size:=524288;finally Stream.Free;end;
+  try
+   SetInstanceBudgetMiB(1);
+   Check(D.StartTournament(MessageText,True)=tsrStarted,'Start preflight for a constrained budget');
+   Tick:=GetTickCount64;
+   repeat Pump until not D.IsRunning or (GetTickCount64-Tick>10000);
+   Check((not D.IsRunning) and (Main.TestGameCount=BeforeGames),'Failed preparation starts no games');
+   Check(Pos('additional bytes',Grid.Cells[TournamentColReason,1])>0,'Failure gives the batch estimate');
+   SetInstanceBudgetMiB(8);
+   Check(D.StartTournament(MessageText,True)=tsrStarted,'Play retries the same rows after raising the budget');
+   WaitActive(2);
+  finally
+   SetInstanceBudgetMiB(DefaultInstanceBudgetMiB);
+   DeleteFile(Fixture);
+  end;
   Check(D.GameSetupForRow(1,Setup),'Logical setup remains available');
   Check((Setup.WhiteEngine.IdText=A) and (Setup.BlackEngine.IdText=B),'Results retain original logical participants');
   Error('configure_engine engine="'+A+'" feature_flags=''[]''','BUSY');

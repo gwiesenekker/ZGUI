@@ -2,7 +2,8 @@ unit uEngineInstances;
 {$mode objfpc}{$H+}
 interface
 uses Classes,SysUtils,Contnrs,SyncObjs,fpjson,uEngineRegistry,uEngineLaunchLease;
-const EngineInstanceCacheLimit:Int64=1024*1024*1024;
+const DefaultInstanceBudgetMiB = 1024;
+procedure SetInstanceBudgetMiB(Value:Integer);
 type
  IPreparedEngineInstances=interface
   ['{41C67510-9988-4451-9790-C60D735FAEDD}']
@@ -82,6 +83,14 @@ type
   procedure Execute;override;
  end;
 var BudgetLock,CopyLock:TCriticalSection;ReservedBytes:Int64;
+    BudgetMiB:Integer=DefaultInstanceBudgetMiB;
+procedure SetInstanceBudgetMiB(Value:Integer);
+begin
+ if Value<1 then raise EConvertError.Create('Enter a positive copy budget in MiB.');
+ BudgetLock.Acquire;
+ try BudgetMiB:=Value;
+ finally BudgetLock.Release;end;
+end;
 function SamePath(const A,B:string):Boolean;
 begin
  {$IFDEF MSWINDOWS}Result:=SameText(PhysicalPath(A),PhysicalPath(B));{$ELSE}
@@ -133,7 +142,7 @@ begin
  {$ENDIF}
 end;
 function ClearIdleEngineInstanceCache:Integer;
-var Entry:TSearchRec;Root,Name,Marker:string;Handle:THandle;Text:TStringList;
+var Entry:TSearchRec;Root,Name,Marker:string;Handle:THandle;Contents:array[0..Length(MarkerText)] of Char;
 begin
  Result:=0;Root:=EngineInstanceCacheDirectory;
  if not DirectoryExists(Root) or IsLink(Root) then Exit;
@@ -144,9 +153,9 @@ begin
   Marker:=Name+DirectorySeparator+'owner';if IsLink(Marker) or not FileExists(Marker) then Continue;
   Handle:=WorkspaceLock(Marker,False);if Handle=THandle(-1) then Continue;
   try
-   Text:=TStringList.Create;
-   try Text.LoadFromFile(Marker);if Trim(Text.Text)<>MarkerText then Continue;
-   finally Text.Free;end;
+   // Windows denies a second open while we hold the exclusive workspace lock.
+   if FileRead(Handle,Contents,SizeOf(Contents))<>Length(MarkerText) then Continue;
+   if not CompareMem(@Contents[0],PChar(MarkerText),Length(MarkerText)) then Continue;
   finally FileClose(Handle);end;
   RemoveTree(Name);if not DirectoryExists(Name) then Inc(Result);
  until FindNext(Entry)<>0;finally FindClose(Entry);end;
@@ -253,8 +262,10 @@ begin
    {$IFDEF UNIX}
    if (fpLStat(PChar(FromName),Info)<>0) or not FPS_ISREG(Info.st_mode) then raise EConvertError.Create('Unsupported engine data file: '+Rel);
    {$ENDIF}
-   if (Entry.Size<0) or (Entry.Size>EngineInstanceCacheLimit-Bytes) then
-    raise EInOutError.Create('Engine instances exceed the 1 GiB copy limit; reduce concurrency or declare guaranteed read-only data');
+   if (Entry.Size<0) or (Entry.Size>High(Int64)-Bytes) then
+    raise EInOutError.Create('Engine file sizes exceed the supported range');
+   if CopyFiles and (Entry.Size>Template.Bytes-Bytes) then
+    raise EInOutError.Create('Engine source grew after size preflight: '+FromName);
    Inc(Bytes,Entry.Size);
    if Manifest<>nil then Manifest.Add(Rel+':'+IntToStr(Entry.Size)+':'+IntToStr(Entry.Time));
    if not CopyFiles then Continue;
@@ -301,12 +312,20 @@ var I,J,Existing,Needed,K:Integer;Template:TInstanceTemplate;Slot:TInstanceSlot;
  Directory,Full,Ini,Config:string;Acquired,CopyLocked:Boolean;
  procedure Status(const Text:string);
  begin Lock.Acquire;try Detail:=Text;finally Lock.Release;end;end;
+ procedure IncludeCopies(Size:Int64;Count:Integer);
+ begin
+  if Count<=0 then Exit;
+  if Size>(High(Int64)-Estimate) div Count then
+   raise EInOutError.Create('Engine copy estimate exceeds the supported range');
+  Inc(Estimate,Size*Count);
+ end;
  procedure Reserve(Amount:Int64);
  begin
   BudgetLock.Acquire;
   try
-   if (Amount<0) or (Amount>EngineInstanceCacheLimit-ReservedBytes) then
-    raise EInOutError.Create('Engine instances exceed the 1 GiB cache/copy limit ('+IntToStr(Amount)+' additional bytes). Reduce concurrent games or declare guaranteed read-only data in gui-readonly-data.');
+   if (Amount>0) and (Amount>Int64(BudgetMiB)*1048576-ReservedBytes) then
+    raise EInOutError.CreateFmt('Engine instances need %d additional bytes with %d bytes already reserved. '+
+     'Reduce concurrent games or raise the %d MiB copy budget in Engines.',[Amount,ReservedBytes,BudgetMiB]);
    Inc(ReservedBytes,Amount);Inc(Budget,Amount);
   finally BudgetLock.Release;end;
  end;
@@ -367,7 +386,7 @@ begin
     Manifest:=TStringList.Create;Manifest.CaseSensitive:=True;
     try
      Bytes:=0;Walk(Template,Template.Source,'','',Worker,Self,False,Bytes,Manifest);
-     Template.Bytes:=Bytes;Inc(Estimate,Bytes);Manifest.Sort;
+     Template.Bytes:=Bytes;IncludeCopies(Bytes,1);Manifest.Sort;
      Config:=Template.Key+#0+Template.Parent.ReadOnlyDataJson+#0+Template.Parent.UciOptionsJson+#0+Manifest.Text;
      for J:=0 to High(Template.Params) do Config+=#0+Template.Params[J].Name+'='+Template.Params[J].Value;
      Template.Generation:=SHA1Print(SHA1String(Config));
@@ -377,7 +396,7 @@ begin
    Lock.Acquire;try for J:=0 to Slots.Count-1 do if TInstanceSlot(Slots[J]).Template=Template then Inc(Existing);finally Lock.Release;end;
    Needed:=Template.Demand;
    if Int64(Capacity)*Template.Multiplicity<Needed then Needed:=Capacity*Template.Multiplicity;
-   if Needed>Existing then Inc(Estimate,(Needed-Existing)*Template.Bytes);
+   IncludeCopies(Template.Bytes,Needed-Existing);
   end;
   // Size the entire batch before creating any template or executable copy.
   Reserve(Estimate);Lock.Acquire;try TotalBytes:=DoneBytes+Estimate;finally Lock.Release;end;
