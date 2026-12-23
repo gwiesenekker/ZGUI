@@ -1461,7 +1461,7 @@ procedure TEngineEditForm.EditReadOnlyData(Row:Integer);
 var Value:string;
 begin
  Value:=FParamsGrid.Cells[2,Row];
- try if EditEngineReadOnlyData(Self,Value) then FParamsGrid.Cells[2,Row]:=Value;
+ try if EditEngineReadOnlyData(Self,Trim(FExeEdit.Text),Value) then FParamsGrid.Cells[2,Row]:=Value;
  except on E:Exception do ShowGuiOkDialog(Self,'Engine read-only data',E.Message);end;
 end;
 

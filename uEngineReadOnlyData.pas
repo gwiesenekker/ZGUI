@@ -1,12 +1,26 @@
 unit uEngineReadOnlyData;
 {$mode objfpc}{$H+}
 interface
-uses fpjson;
+uses fpjson,SysUtils;
+procedure CheckEngineReadOnlyEntry(const Executable,Entry:string);
 // A declaration of read-only installation-relative data, not OS permissions.
 function ParseEngineReadOnlyData(const Text:string):TJSONArray;
-function CanonicalEngineReadOnlyData(const Text:string):string;
+function CanonicalEngineReadOnlyData(const Text:string;const Executable:string=''):string;
 implementation
-uses Classes,SysUtils,jsonparser;
+uses Classes,jsonparser,uEngineInstallation;
+procedure CheckEngineReadOnlyEntry(const Executable,Entry:string);
+var Candidate,ResolvedExe,Directory:string;
+begin
+ if Executable='' then Exit;
+ Candidate:=ExtractFilePath(ExpandFileName(Executable))+Entry;
+ if InstallationPathKey(Candidate)<>InstallationPathKey(Executable) then begin
+  if not DirectoryExists(Candidate) then Exit;
+  Directory:=IncludeTrailingPathDelimiter(PhysicalPath(Candidate));
+  ResolvedExe:=PhysicalPath(Executable);
+  if AnsiCompareFileName(Copy(ResolvedExe,1,Length(Directory)),Directory)<>0 then Exit;
+ end;
+ raise EConvertError.CreateFmt('Remove "%s" from the read-only list. Each instance needs its own copy of the engine executable.',[Entry]);
+end;
 function ParseEngineReadOnlyData(const Text:string):TJSONArray;
 var Data:TJSONData;Paths,Parts:TStringList;Input,Path,Previous:string;I,J:Integer;
 begin
@@ -51,7 +65,14 @@ begin
   for I:=0 to Paths.Count-1 do Result.Add(Paths[I]);
  finally Parts.Free;Paths.Free;Data.Free;end;
 end;
-function CanonicalEngineReadOnlyData(const Text:string):string;
-var Data:TJSONArray;
-begin Data:=ParseEngineReadOnlyData(Text);try Result:=Data.AsJSON;finally Data.Free;end;end;
+function CanonicalEngineReadOnlyData(const Text:string;const Executable:string):string;
+var Data:TJSONArray;I:Integer;
+begin
+ Data:=ParseEngineReadOnlyData(Text);
+ try
+  if Executable<>'' then
+   for I:=0 to Data.Count-1 do CheckEngineReadOnlyEntry(Executable,Data.Items[I].AsString);
+  Result:=Data.AsJSON;
+ finally Data.Free;end;
+end;
 end.

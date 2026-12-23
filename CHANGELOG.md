@@ -4,6 +4,14 @@ ZGUI changes, newest first, starting from the GWDGUI 3.4 baseline.
 
 ## Unreleased
 
+### Read-only data editor validation — 2026-12-23
+
+Commit: pending.
+
+Both editor views now identify the offending entry and stay open if the list includes the registered executable or a folder containing it. Applies to chess and draughts.
+
+On 2026-12-23 the user authorized this scope: “Please reject the executable or any folder containing it when saving gui-readonly-data in either editor. Prior review waived.”
+
 ### Automatic private tournament instances — 2026-12-23
 
 Commit: `d5c266f`.

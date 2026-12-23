@@ -6,6 +6,7 @@ type
  TEngineEnvironmentDialog=class(TGuiLayoutForm)
  private
   FReadOnlyData:Boolean;
+  FExecutable:string;
   FInfo:TLabel;
   FGrid:TStringGrid;
   FJson:TMemo;
@@ -22,7 +23,7 @@ type
   constructor Create(AOwner:TComponent);override;
  end;
 function EditEngineEnvironment(Owner:TCustomForm;var Value:string):Boolean;
-function EditEngineReadOnlyData(Owner:TCustomForm;var Value:string):Boolean;
+function EditEngineReadOnlyData(Owner:TCustomForm;const Executable:string;var Value:string):Boolean;
 implementation
 uses SysUtils,Controls,ExtCtrls,Dialogs,Math,fpjson,uEngineEnvironment,uEngineReadOnlyData,uGuiDialogs;
 constructor TEngineEnvironmentDialog.Create(AOwner:TComponent);
@@ -127,8 +128,10 @@ end;
 procedure TEngineEnvironmentDialog.Accept(Sender:TObject);
 begin
  try
-  if FPages.ActivePageIndex=0 then Value:=TableJson
-  else if FReadOnlyData then Value:=CanonicalEngineReadOnlyData(FJson.Text)
+  if FReadOnlyData then begin
+   if FPages.ActivePageIndex=0 then Value:=TableJson else Value:=FJson.Text;
+   Value:=CanonicalEngineReadOnlyData(Value,FExecutable);
+  end else if FPages.ActivePageIndex=0 then Value:=TableJson
   else Value:=CanonicalEngineEnvironment(FJson.Text);
   ModalResult:=mrOk;
  except on E:Exception do ShowGuiOkDialog(Self,Caption,E.Message);end;
@@ -142,12 +145,12 @@ begin
   if Result then Value:=Form.Value;
  finally Form.Free;end;
 end;
-function EditEngineReadOnlyData(Owner:TCustomForm;var Value:string):Boolean;
+function EditEngineReadOnlyData(Owner:TCustomForm;const Executable:string;var Value:string):Boolean;
 var Form:TEngineEnvironmentDialog;
 begin
  Form:=TEngineEnvironmentDialog.Create(Owner);
  try
-  Form.ConfigureReadOnlyData;Form.FillTable(Value);CenterFormOnOwner(Form,Owner);
+  Form.FExecutable:=Executable;Form.ConfigureReadOnlyData;Form.FillTable(Value);CenterFormOnOwner(Form,Owner);
   Result:=Form.ShowModal=mrOk;if Result then Value:=Form.Value;
  finally Form.Free;end;
 end;

@@ -1,7 +1,7 @@
 program engine_environment_gui_check;
 {$mode objfpc}{$H+}{$codepage utf8}
 uses {$IFDEF UNIX}cthreads,{$ENDIF} Interfaces,Forms,Classes,SysUtils,Controls,StdCtrls,Grids,
- ComCtrls,Dialogs,Types,uEngineEnvironmentForm,uEngineEnvironment,uEngineEditForm,uEngineRegistry,
+ ComCtrls,Dialogs,Types,uGuiDialogs,uEngineEnvironmentForm,uEngineEnvironment,uEngineEditForm,uEngineRegistry,
  uEngineReadOnlyData,uChessPosition,uDraughtsPosition,uGamePosition,uEngineParamsJson;
 var Checks:Integer;
 procedure Check(B:Boolean;const S:string);begin Inc(Checks);if not B then raise Exception.Create(S);end;
@@ -22,6 +22,20 @@ begin
  Check(F<>nil,'Environment editor opened');Inc(Calls);
  G:=TStringGrid(F.FindComponent('EnvironmentVariables'));Pages:=TPageControl(F.FindComponent('EnvironmentPages'));
  Check((G<>nil) and (Pages<>nil),'Table and JSON editor exist');
+ if ReadOnlyData and (Data=1) then begin
+  if RawJson then begin
+   Pages.ActivePageIndex:=1;
+   TMemo(F.FindComponent('EnvironmentJson')).Text:='["'+ExtractFileName(ParamStr(0))+'"]';
+  end else G.Cells[0,1]:=ExtractFileName(ParamStr(0));
+  GuiTestLastConfirmationText:='';GuiTestConfirmationResult:=mrOk;
+  try
+   for I:=0 to F.ComponentCount-1 do
+   if (F.Components[I] is TButton) and (TButton(F.Components[I]).Caption='OK') then
+    TButton(F.Components[I]).Click;
+  finally GuiTestConfirmationResult:=0;end;
+  Check((F.ModalResult=mrNone) and (Pos(ExtractFileName(ParamStr(0)),GuiTestLastConfirmationText)>0),
+   'Saving the executable identifies the entry and keeps the editor open');
+ end;
  if ReadOnlyData then begin
   Check(G.ColCount=1,'Read-only editor has one path column');
   if RawJson then begin Pages.ActivePageIndex:=1;Memo:=TMemo(F.FindComponent('EnvironmentJson'));Memo.Text:='["data","networks/eval.nnue"]';end
@@ -47,10 +61,10 @@ begin
   Check(Value=CanonicalEngineEnvironment('{"PRIVATE":"edited"}'),'Table returns canonical JSON');
   P.RawJson:=True;Application.QueueAsyncCall(@P.Edit,0);Check(EditEngineEnvironment(nil,Value),'Multiline JSON accepted');
   P.ReadOnlyData:=True;P.RawJson:=False;Value:='[]';P.Cancel:=True;
-  Application.QueueAsyncCall(@P.Edit,0);Check(not EditEngineReadOnlyData(nil,Value) and (Value='[]'),'Cancel preserves declaration');
-  P.Cancel:=False;Application.QueueAsyncCall(@P.Edit,0);Check(EditEngineReadOnlyData(nil,Value),'Path table accepted');
+  Application.QueueAsyncCall(@P.Edit,0);Check(not EditEngineReadOnlyData(nil,ParamStr(0),Value) and (Value='[]'),'Cancel preserves declaration');
+  P.Cancel:=False;Application.QueueAsyncCall(@P.Edit,1);Check(EditEngineReadOnlyData(nil,ParamStr(0),Value),'Path table accepted');
   Check(Value=CanonicalEngineReadOnlyData('["data","networks/eval.nnue"]'),'Path table returns canonical JSON');
-  P.RawJson:=True;Application.QueueAsyncCall(@P.Edit,0);Check(EditEngineReadOnlyData(nil,Value),'Path JSON accepted');
+  P.RawJson:=True;Application.QueueAsyncCall(@P.Edit,1);Check(EditEngineReadOnlyData(nil,ParamStr(0),Value),'Path JSON accepted');
   P.ReadOnlyData:=False;
   for Kind:=Low(Kind) to High(Kind) do begin
    if Kind=eekUci then Variant:=TChessVariant.Create else Variant:=TDraughtsVariant.Create;

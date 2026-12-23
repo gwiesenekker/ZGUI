@@ -1,6 +1,6 @@
 program engine_readonly_data_check;
 {$mode objfpc}{$H+}
-uses Classes,SysUtils,uEngineReadOnlyData,uEngineRegistry,uEngineParamsJson,
+uses Classes,SysUtils,{$IFDEF UNIX}BaseUnix,{$ENDIF}uEngineReadOnlyData,uEngineRegistry,uEngineParamsJson,
  uEngineConfiguration,uEngineInstallationFixture;
 var Checks:Integer;
 procedure Check(Value:Boolean;const Text:string);
@@ -9,6 +9,24 @@ procedure Invalid(const Text:string);
 var Raised:Boolean;
 begin Raised:=False;try CanonicalEngineReadOnlyData(Text);except on E:EConvertError do Raised:=True;end;
  Check(Raised,'Reject unsafe list '+Text);end;
+{$IFDEF UNIX}
+procedure CheckContainingFolder(const Root:string);
+var Exe,Folder,Alias:string;Raised:Boolean;
+begin
+ Folder:=Root+'/bin';Exe:=Root+'/engine-link';Alias:=Folder+'/nested-engine';
+ Check(CreateDir(Folder),'Create executable folder');
+ try
+  // Put the physical executable inside bin, reached through the registered alias.
+  with TFileStream.Create(Alias,fmCreate) do Free;
+  Check(fpSymlink(PChar(Alias),PChar(Exe))=0,'Register executable alias');
+  Raised:=False;
+  try CanonicalEngineReadOnlyData('["bin/"]',Exe);
+  except on E:EConvertError do Raised:=Pos('bin',E.Message)>0;end;
+  Check(Raised,'Reject folder containing the resolved executable');
+  CanonicalEngineReadOnlyData('["binary-data"]',Exe);
+ finally DeleteFile(Exe);DeleteFile(Alias);RemoveDir(Folder);end;
+end;
+{$ENDIF}
 var Kind:TExternalEngineKind;Def,CopyDef:TExternalEngineDefinition;List,Reload:TExternalEngineList;
  Params:TEngineParamArray;Registry,Expected,Key:string;
 begin
@@ -24,6 +42,7 @@ begin
  List:=TExternalEngineList.Create;Reload:=TExternalEngineList.Create;Registry:=GetTempFileName(GetTempDir,'readonly');
  try
   Def.ExePath:=InstallEngineFixture(ParamStr(0),'readonly');Def.InitText:='';
+  {$IFDEF UNIX}CheckContainingFolder(ExtractFileDir(Def.ExePath));{$ENDIF}
   for Kind:=Low(Kind) to High(Kind) do begin
    Def.Kind:=Kind;Def.ReadOnlyDataJson:='[]';Params:=nil;
    SeedDefaultGuiParams(Params,Def);

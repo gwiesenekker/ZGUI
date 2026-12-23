@@ -12,7 +12,7 @@ procedure ValidateEngineConfiguration(Engine:TExternalEngineDefinition;const Par
 var I:Integer;
 begin
  CanonicalEngineEnvironment(EngineParamValue(Params,'gui-environment',Engine.EnvironmentJson));
- CanonicalEngineReadOnlyData(EngineParamValue(Params,'gui-readonly-data',Engine.ReadOnlyDataJson));
+ CanonicalEngineReadOnlyData(EngineParamValue(Params,'gui-readonly-data',Engine.ReadOnlyDataJson),Engine.ExePath);
  ParseEngineFeatureFlags(EngineParamValue(Params,'gui-feature-flags','[]')).Free;
  if Engine.Kind=eekUci then begin
   for I:=0 to High(Params) do if Copy(LowerCase(Params[I].Name),1,4)<>'gui-' then

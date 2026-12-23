@@ -873,8 +873,8 @@ This declaration is used when preparing automatic tournament instances. Linux
 links explicitly listed items to the source installation; Windows currently
 uses independent copies, counted in the size preflight. It is not a permission
 change: a symlink is not write protection, and the engine must honor the declaration.
-Keep the executable out of this list: executable aliases are treated as the same
-resource, and binaries are copied to retain execution-directory isolation. Do not
+Both editor views reject the executable or a folder containing it when you click **OK**.
+Each instance needs its own executable so it can locate its private configuration. Do not
 list configuration, experience, learning, log or other writable files.
 
 The declaration is saved in the registration's `readonly_data` array in
