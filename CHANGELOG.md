@@ -6,7 +6,7 @@ ZGUI changes, newest first, starting from the GWDGUI 3.4 baseline.
 
 ### Tournament preparation, copy budget and test fixes — 2026-12-23
 
-Commit: pending.
+Commit: `791ea9e`.
 
 - Chess and draughts can retry failed instance preparation with **Play** after correcting the cause. The retry clears preparation failures only.
 - Read the workspace marker through its existing exclusive handle so Windows can clean up abandoned instances.
