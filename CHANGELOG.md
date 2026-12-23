@@ -6,7 +6,7 @@ ZGUI changes, newest first, starting from the GWDGUI 3.4 baseline.
 
 ### Read-only data editor validation — 2026-12-23
 
-Commit: pending.
+Commit: `c40a7b4`.
 
 Both editor views now identify the offending entry and stay open if the list includes the registered executable or a folder containing it. Applies to chess and draughts.
 
