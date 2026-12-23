@@ -1,0 +1,118 @@
+program engine_instances_check;
+{$mode objfpc}{$H+}
+uses {$IFDEF UNIX}cthreads,BaseUnix,{$ENDIF}Classes,SysUtils,fpjson,uEngineInstances,
+ uEngineLaunchLease,uEngineRegistry,uEngineParamsJson,uEngineInstallationFixture,
+ uChessUciEngine,uDraughtsHubEngine;
+var Checks:Integer;SavedPrivate,SourceBook:string;
+procedure Check(B:Boolean;const S:string);begin Inc(Checks);if not B then raise Exception.Create(S);end;
+procedure Wait(Preparation:TEngineInstancePreparation);
+var Tick:QWord;
+begin Tick:=GetTickCount64;while not Preparation.Ready and (GetTickCount64-Tick<5000) do Sleep(5);
+ Check(Preparation.Ready,'Background preparation finishes');Check(Preparation.Error='','Preparation succeeds: '+Preparation.Error);end;
+procedure Run;
+var List,Other:TExternalEngineList;OtherDef:TExternalEngineDefinition;OtherPrep:TEngineInstancePreparation;A,B:TExternalEngineDefinition;Prep:TEngineInstancePreparation;
+ Snapshot:IPreparedEngineInstances;One,Two,Three:IEngineLaunchPlan;Status:TJSONObject;U1,U2:TUciEngine;H1,H2:THubEngine;
+ Text:TStringList;Line,SourceA,SourceB,DirectoryA,DirectoryB,DataPath,PrivateA,PrivateB,OriginalKey,Generations,BigFile,AliasDir,RuntimeIni:string;
+ Stream:TFileStream;Failed:Boolean;Lease:TEngineLaunchLease;Tick:QWord;ByteValue:Byte;
+begin
+ if ParamStr(1)='--peer' then begin
+  Text:=TStringList.Create;Text.Text:='private';Text.SaveToFile('canary');Text.Free;
+  while not EOF(Input) do begin
+   ReadLn(Line);if Line='uci' then WriteLn('uciok') else if Line='isready' then WriteLn('readyok')
+   else if Line='hub' then WriteLn('wait') else if Line='init' then WriteLn('ready') else if Line='quit' then Break;
+   Flush(Output);
+  end;Halt(0);
+ end;
+ Check(GetEnvironmentVariable('ZGUI_ENGINE_INSTANCE_CACHE')<>'','Tests use a private cache');
+ List:=TExternalEngineList.Create;Other:=nil;OtherPrep:=nil;Prep:=nil;U1:=nil;U2:=nil;H1:=nil;H2:=nil;Lease:=nil;
+ Text:=TStringList.Create;
+ try
+  SourceA:=InstallEngineFixture(ParamStr(0),'instances-a');SourceB:=InstallEngineFixture(ParamStr(0),'instances-b');
+  DirectoryA:=ExtractFilePath(SourceA);DirectoryB:=ExtractFilePath(SourceB);
+  DataPath:=DirectoryA+'data';ForceDirectories(DataPath);Text.Text:='immutable';Text.SaveToFile(DataPath+'/book');
+  {$IFDEF UNIX}
+  Stream:=TFileStream.Create(DataPath+'/large-readonly',fmCreate);ByteValue:=0;
+  try Stream.Position:=EngineInstanceCacheLimit*2;Stream.WriteBuffer(ByteValue,1);finally Stream.Free;end;
+  {$ENDIF}
+  A:=TExternalEngineDefinition.Create;A.Kind:=eekUci;A.UciId:='Candidate';A.ExePath:=SourceA;A.Arguments:='--peer';A.InitText:='';A.ReadOnlyDataJson:='["data"]';
+  B:=TExternalEngineDefinition.Create;B.Kind:=eekHub;B.HubId:='Baseline';B.ExePath:=SourceB;B.Arguments:='--peer';
+  List.Add(A);List.Add(B);OriginalKey:=EngineIdentityKey(A);
+  Prep:=TEngineInstancePreparation.Create(List,[8,4],OriginalKey,True);Prep.Grow(2);Wait(Prep);Snapshot:=Prep.Data;
+  Status:=Prep.Status;try Check(Status.Get('total_bytes',Int64(0))<1048576,'Declared large Linux data is not duplicated');finally Status.Free;end;
+  Generations:=Snapshot.Generations;Check(Generations<>'{}','Configuration generations available');
+  Check(ClearIdleEngineInstanceCache=0,'Live workspace cannot be cleaned');
+  One:=Snapshot.AcquirePlan(A,B,A);Two:=Snapshot.AcquirePlan(A,B,A);
+  Check(not Snapshot.Available(A,B,A),'All roles reserve capacity together');
+  Failed:=False;try Three:=Snapshot.AcquirePlan(A,B,A);except on E:EInvalidOperation do Failed:=True;end;
+  Check(Failed,'Extra plan refused without partial reservations');
+  PrivateA:=One.DefinitionFor(0,A).ExePath;PrivateB:=Two.DefinitionFor(0,A).ExePath;
+  Check((PrivateA<>SourceA) and (PrivateB<>SourceA) and (PrivateA<>PrivateB),'Every concurrent player gets a different private directory');
+  Check(One.DefinitionFor(2,A).ExePath<>PrivateA,'Same-parent adjudicator has a dedicated instance');
+  Check((EngineIdentityKey(A)=OriginalKey) and (List.Count=2),'Registrations and parent identity unchanged');
+  Failed:=False;try One.DefinitionFor(0,B);except on E:EInvalidOperation do Failed:=True;end;Check(Failed,'Wrong logical binding rejected');
+  Text.LoadFromFile(ExtractFilePath(PrivateA)+'data/book');Check(Trim(Text.Text)='immutable','Private engine reads declared shared data');
+  {$IFDEF UNIX}Check(fpReadLink(ExtractFilePath(PrivateA)+'data')=ExcludeTrailingPathDelimiter(DataPath),'Declared Linux data is linked, not duplicated');{$ENDIF}
+  U1:=TUciEngine.Create(One.DefinitionFor(0,A));U2:=TUciEngine.Create(Two.DefinitionFor(0,A));
+  H1:=THubEngine.Create(One.DefinitionFor(1,B));H2:=THubEngine.Create(Two.DefinitionFor(1,B));
+  Check(U1.LaunchAndInit and U2.LaunchAndInit and H1.LaunchAndInit and H2.LaunchAndInit,'Four actual processes launch together');
+  Check(FileExists(ExtractFilePath(PrivateA)+'canary') and FileExists(ExtractFilePath(PrivateB)+'canary'),'Copies write independent canaries');
+  Check(not FileExists(DirectoryA+'canary') and not FileExists(DirectoryB+'canary'),'Original engine directories untouched');
+  FreeAndNil(U1);FreeAndNil(U2);FreeAndNil(H1);FreeAndNil(H2);
+  One:=nil;Check(Snapshot.Available(A,B,A),'Finished game releases capacity while history remains');
+  Three:=Snapshot.AcquirePlan(A,B,A);Three:=nil;
+  // Live growth leaves existing plans valid and prepares only additional capacity.
+  Prep.Grow(3);Wait(Prep);Check(Snapshot.Generations=Generations,'Growth reuses the same immutable templates');
+  One:=Snapshot.AcquirePlan(A,B,A);Three:=Snapshot.AcquirePlan(A,B,A);
+  Check(Two.DefinitionFor(0,A).ExePath=PrivateB,'Existing game binding survives growth');
+  One:=nil;Two:=nil;Three:=nil;Snapshot:=nil;FreeAndNil(Prep);
+  SavedPrivate:=PrivateA;SourceBook:=DataPath+'/book';
+  {$IFDEF UNIX}
+  // Resolve directory aliases before rebasing a selected INI into the copy.
+  AliasDir:=ExcludeTrailingPathDelimiter(DirectoryB)+'-alias';DeleteFile(AliasDir);
+  Check(fpSymlink(PChar(ExcludeTrailingPathDelimiter(DirectoryB)),PChar(AliasDir))=0,'Create aliased installation fixture');
+  B.ExePath:=AliasDir+'/'+ExtractFileName(SourceB);B.IniFileName:=AliasDir+'/probe.ini';B.IniContent:='rebased';
+  Text.Text:='original';Text.SaveToFile(DirectoryB+'probe.ini');
+  Prep:=TEngineInstancePreparation.Create(List,[2,2]);Prep.Grow(2);Wait(Prep);Snapshot:=Prep.Data;
+  One:=Snapshot.AcquirePlan(A,B,nil);RuntimeIni:=One.DefinitionFor(1,B).IniFileName;
+  Check(ExtractFileName(RuntimeIni)='probe.ini','INI path survives a directory alias');
+  H1:=THubEngine.Create(One.DefinitionFor(1,B));Check(H1.LaunchAndInit,'Aliased installation launches from private copy');FreeAndNil(H1);
+  Text.LoadFromFile(RuntimeIni);Check(Trim(Text.Text)='rebased','Expanded configuration written in private directory');
+  Text.LoadFromFile(DirectoryB+'probe.ini');Check(Trim(Text.Text)='original','Original selected INI is never overwritten');
+  One:=nil;Snapshot:=nil;FreeAndNil(Prep);B.ExePath:=SourceB;B.IniFileName:='';B.IniContent:='';DeleteFile(AliasDir);
+  {$ENDIF}
+  // Oversized sparse fixtures must fail before copying any file.
+  BigFile:=DirectoryB+'huge';Stream:=TFileStream.Create(BigFile,fmCreate);ByteValue:=0;
+  try Stream.Position:=EngineInstanceCacheLimit+1;Stream.WriteBuffer(ByteValue,1);finally Stream.Free;end;
+  Prep:=TEngineInstancePreparation.Create(List,[2,2]);Prep.Grow(2);
+  Tick:=GetTickCount64;while not Prep.Ready and (GetTickCount64-Tick<5000) do Sleep(5);
+  Check(Prep.Ready and (Pos('1 GiB',Prep.Error)>0),'Copy-size preflight rejects oversized batch');
+  Status:=Prep.Status;try Check(Status.Get('done_bytes',Int64(-1))=0,'No bytes copied before size rejection');finally Status.Free;end;
+  FreeAndNil(Prep);DeleteFile(BigFile);
+  // Cancelling preparation waiting on a source lease must be prompt and leak-free.
+  Lease:=TEngineLaunchLease.Create(A);Lease.Acquire;
+  Prep:=TEngineInstancePreparation.Create(List,[2,2]);Prep.Grow(2);Sleep(40);
+  Other:=TExternalEngineList.Create;OtherDef:=TExternalEngineDefinition.Create;OtherDef.Assign(B);Other.Add(OtherDef);
+  OtherPrep:=TEngineInstancePreparation.Create(Other,[2]);OtherPrep.Grow(2);Wait(OtherPrep);
+  Check(OtherPrep.Error='','Busy source in one owner does not block unrelated preparation');
+  FreeAndNil(OtherPrep);FreeAndNil(Other);Tick:=GetTickCount64;
+  FreeAndNil(Prep);Check(GetTickCount64-Tick<1500,'Stop cancels preparation while source is busy');FreeAndNil(Lease);
+  {$IFDEF UNIX}
+  Check(fpSymlink(PChar(DataPath),PChar(DirectoryB+'undeclared-link'))=0,'Create undeclared-link fixture');
+  Prep:=TEngineInstancePreparation.Create(List,[2,2]);Prep.Grow(2);
+  Tick:=GetTickCount64;while not Prep.Ready and (GetTickCount64-Tick<5000) do Sleep(5);
+  Check(Prep.Ready and (Pos('Undeclared links',Prep.Error)>0),'Unsupported links fail safely before admission');
+  FreeAndNil(Prep);DeleteFile(DirectoryB+'undeclared-link');
+  {$ENDIF}
+  B.Kind:=eekDxp;Prep:=TEngineInstancePreparation.Create(List,[2,2]);Prep.Grow(2);Wait(Prep);Snapshot:=Prep.Data;
+  One:=Snapshot.AcquirePlan(A,B,nil);
+  Check(One.DefinitionFor(1,B).ExePath=SourceB,'Existing DXP registration retains its exclusive original location');
+  Check(not Snapshot.Available(A,B,nil),'DXP source is never multiplied even with spare UCI capacity');
+  One:=nil;Snapshot:=nil;FreeAndNil(Prep);B.Kind:=eekHub;
+
+ finally Snapshot:=nil;One:=nil;Two:=nil;Three:=nil;H2.Free;H1.Free;U2.Free;U1.Free;Prep.Free;OtherPrep.Free;Other.Free;Lease.Free;DeleteFile(DataPath+'/large-readonly');List.Free;Text.Free;end;
+end;
+begin
+ Run;
+ Check(FileExists(SourceBook) and not FileExists(SavedPrivate),'Cleanup removes private files but preserves shared source data');
+ WriteLn('Engine instance checks passed (',Checks,' checks)');
+end.

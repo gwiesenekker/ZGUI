@@ -374,7 +374,7 @@ spaces. Supply exactly one selector for each engine:
 | `time=300` | Positive finite number of seconds per time-control period, not minutes. Omitted: selected game's GUI default. |
 | `moves=75` | Nonnegative integer moves per period; 0 means sudden death. Omitted: selected game's GUI default. |
 | `increment=3` | Nonnegative finite increment in seconds; decimal values such as 0.5 are accepted. Omitted: selected game's GUI default. |
-| `concurrent=1` | Positive integer maximum simultaneous games. Default: 1. Engine reservations can limit actual concurrency. |
+| `concurrent=1` | Positive integer maximum simultaneous games. Default: 1. Values above 1 prepare private UCI/Hub instances automatically; preparation and available resources can limit admission. DXP multiplication is currently unsupported. |
 | `allow_shared_executable=true` | Deprecated compatibility syntax (true/false). It does not permit sharing an installed directory or executable. |
 | `time_forfeit=loss` | Default rules-based timeout policy, including chess timeout draws. Alternatively, use a unique compatible Hub/UCI engine name for symmetric evaluation adjudication. |
 | `time_forfeit_id=3` | Select the adjudicator by session ID instead of its name; supply only one time-forfeit selector. |
@@ -746,7 +746,7 @@ Important GUI parameters include:
 
 | Parameter | Meaning |
 | --- | --- |
-| `gui-readonly-data` | Read-only files/folders declared as a JSON list of paths relative to the engine directory; click to edit the table or JSON. Reserved for instance data sharing; currently no copies or links are created. |
+| `gui-readonly-data` | Read-only files/folders declared as a JSON list of paths relative to the engine directory; click to edit the table or JSON. Linux instances link these items; Windows currently copies them. |
 | `gui-environment` | Private per-registration environment overrides as a JSON object; click its name or value to edit Variables or multi-line JSON |
 | `gui-feature-flags` | GUI compatibility flags as a JSON string; click its name or value to edit checkboxes |
 | `gui-engine-type` | Engine protocol: `hub`, `dxp` or `uci` |
@@ -869,12 +869,13 @@ duplicate or overlapping entries and control characters are rejected. Forward
 slashes work on both systems; backslashes are normalized. The default is `[]`
 for UCI, Hub and DXP: ZGUI never guesses that books or networks are read-only.
 
-This is a declaration for the planned automatic engine instances, not a file
-permission change. In this implementation stage ZGUI stores the declaration but
-creates no instance copies or shared links. It does not enable concurrent use of
-a registered installation. Once data sharing is implemented, a link will still
-rely on the engine honoring this declaration; a symlink is not write protection.
-Do not list configuration, experience, learning, log or other writable files.
+This declaration is used when preparing automatic tournament instances. Linux
+links explicitly listed items to the source installation; Windows currently
+uses independent copies, counted in the size preflight. It is not a permission
+change: a symlink is not write protection, and the engine must honor the declaration.
+Keep the executable out of this list: executable aliases are treated as the same
+resource, and binaries are copied to retain execution-directory isolation. Do not
+list configuration, experience, learning, log or other writable files.
 
 The declaration is saved in the registration's `readonly_data` array in
 **engines.json**, independently of its native protocol settings. It is not sent
@@ -1483,6 +1484,68 @@ games up to the configured
 concurrency limit while respecting engine availability. Each simultaneous game
 needs its own available engine instances and non-conflicting DXP resources.
 
+#### Automatic engine instances
+
+With **Concurrent games** above 1, ZGUI prepares private UCI/Hub execution
+locations before starting the tournament. Every UCI/Hub player uses a private
+instance, including the first: its tournament games do not mix the original
+directory with copies. DXP registrations keep their existing exclusive locations
+and endpoints. A registration remains one named participant. The cross-table, PGN/PDN,
+CLI results, opening pairs and SPRT continue to refer to the original engines.
+Instances never appear as extra registrations in **Engines...**.
+
+Preparation runs in the background. Pending rows show progress and copied byte
+counts. `query_tournament` reports `state="preparing"` and an
+`instance_preparation` object with capacity, ready, done_bytes, total_bytes,
+detail and error. The GUI and CLI use the same setup, preparation and game runner.
+**Stop**, `stop_tournament`, and closing the tab can cancel preparation.
+Preparation failures leave games unplayed (`*`) and explain the error; they do
+not award a win/loss or silently lower the requested concurrency.
+
+You can still change concurrency while playing. Increasing it prepares additional
+capacity together while existing games continue. Decreasing it lets running games
+finish and limits new starts. A tournament started at 1 uses its original engine
+locations. Changing it above 1 waits for those locations to become idle, freezes
+templates, then uses private copies for subsequent games. After preparation,
+reducing the value to 1 continues to use its private instances. Resuming a saved
+tournament that used private instances also retains that policy, even at 1, and
+checks the current generation. A settings/template change after play began marks SPRT evidence
+amended; it does not change the calculation or recorded opening order.
+
+Options, environment, feature flags and internal INI paths are copied from one
+snapshot per registration. Adjudicators get dedicated instances, including when
+one is also a player. Writable files stay private. Private instances are reused
+within that run; engine-written learning/experience state can accumulate in each
+instance and is discarded when that run ends. Disable engine learning/experience
+for comparisons that require a fixed engine state. Settings snapshots and source
+file metadata identify generations; saved tournaments contain those fingerprints,
+not private directories or an installation archive. These files use storage
+version 6; older files remain readable, while older ZGUI builds reject version 6.
+
+The engine must support relocation. Selected INI/config files must be inside
+its directory and are rebound to the copy. Undeclared filesystem links are
+rejected. Absolute paths embedded inside engine arguments, environment values or
+configuration text are not rewritten: configure writable paths relative to the
+engine working directory. Read-only data can be shared as described above.
+Automatic DXP multiplication is currently unsupported because endpoints cannot
+yet be rebound safely. A two-engine match containing a DXP player therefore
+requires concurrency 1. Existing multi-engine schedules can still run independent
+DXP registrations in parallel when their directories/endpoints are free, while
+each DXP registration remains exclusive. `dxp-port=0` is unchanged.
+
+Preparation estimates the complete batch before copying. The application-wide
+copy budget is **1 GiB** across active workspaces; exceeding it gives a diagnostic
+suggesting fewer concurrent games or explicit read-only data declarations. This
+is a preparation budget, not an operating-system quota on files engines write.
+Cache location: **$XDG_CACHE_HOME/ZGUI/engine-instances**, or
+**~/.cache/ZGUI/engine-instances** on Linux; **%LOCALAPPDATA%\ZGUI\engine-instances**
+on Windows. Workspaces are private and locked. Normal stop/completion removes
+unused workspaces after all users finish. The Engines list's context menu has
+**Clear engine instance cache** for orphaned idle workspaces; active workspaces
+and unrelated directories are left intact. Windows may scan or block copied
+executables: launch diagnostics include the actual failure and executable path.
+Native Windows QA is still needed for this feature.
+
 Reservations apply across all tournaments, ordinary games and annotators. A busy
 row identifies its engine and the tournament using it. Competing tournaments use
 **oldest-waiting-first** allocation: a waiting turn keeps its place through timer
@@ -1658,8 +1721,8 @@ without private options still read their executable-side `.params.json` file unt
 saved in the engine editor. The storage format is retained; this is an installation
 uniqueness rule, not an automatic settings migration.
 
-Concurrency respects existing engine reservations: five participants permit at
-most two games at once. Rows waiting for a busy engine say so. Concurrent active
+Automatic private instances let a two-engine UCI/Hub match run more than one
+game at a time; the participant count no longer limits it to one game. Rows waiting for a busy engine say so. Concurrent active
 searches still share CPU capacity, and both players' processes retain their Hash
 memory. Choose Threads, Hash and concurrency to fit the machine; ZGUI does not
 allocate cores automatically or claim that such games are isolated measurements.

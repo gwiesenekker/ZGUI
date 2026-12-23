@@ -6,18 +6,20 @@ interface
 
 uses
   uGamePosition, uGuiLayout, Classes, Controls, Dialogs, Forms, Grids, Menus, SysUtils,
-  uEngineEditForm, uEngineRegistry, uGuiDialogs, uGameGuiProfile;
+  uEngineInstances, uEngineEditForm, uEngineRegistry, uGuiDialogs, uGameGuiProfile;
 
 type
   TEnginesDialog = class(TGuiLayoutForm)
   private
     FVariant:TGameVariant;
     FAddForm: TEngineEditForm;
+    FOnEngineBusyCheck:TEngineRegistrationCheck;
     FEditingIndex: Integer;
     FEngines: TExternalEngineList;
     FGrid: TStringGrid;
     FRegistryFileName: string;
     procedure SetTargetVariant(Value:TGameVariant);
+    procedure ClearInstanceCacheClick(Sender:TObject);
     procedure AddEngineClick(Sender: TObject);
     procedure DeleteEngineClick(Sender: TObject);
     function DxpPortConflict(AEngine: TExternalEngineDefinition;
@@ -40,6 +42,7 @@ type
     property Variant:TGameVariant read FVariant;
     property TargetVariant:TGameVariant read FVariant write SetTargetVariant;
     destructor Destroy; override;
+    property OnEngineBusyCheck:TEngineRegistrationCheck read FOnEngineBusyCheck write FOnEngineBusyCheck;
     property Engines: TExternalEngineList read FEngines;
   end;
 
@@ -98,6 +101,8 @@ begin
   LItem.Caption := 'Delete engine';
   LItem.OnClick := @DeleteEngineClick;
   LPopup.Items.Add(LItem);
+  LItem:=TMenuItem.Create(Self);LItem.Caption:='Clear engine instance cache';
+  LItem.OnClick:=@ClearInstanceCacheClick;LPopup.Items.Add(LItem);
   FGrid.PopupMenu := LPopup;
   LoadExternalEngines(FRegistryFileName, FEngines);
   RefreshGrid;
@@ -121,6 +126,16 @@ procedure TEnginesDialog.DoShow;
 begin
   LoadExternalEngines(FRegistryFileName,FEngines);RefreshGrid;
   inherited DoShow;
+end;
+
+procedure TEnginesDialog.ClearInstanceCacheClick(Sender:TObject);
+var Count:Integer;
+begin
+ try
+  Count:=ClearIdleEngineInstanceCache;
+  ShowGuiOkDialog(Self,'Engine instance cache',IntToStr(Count)+' idle workspace(s) removed.'+LineEnding+
+   'Active instances are kept. Cache: '+EngineInstanceCacheDirectory);
+ except on E:Exception do ShowGuiOkDialog(Self,'Engine instance cache',E.Message);end;
 end;
 
 procedure TEnginesDialog.AddEngineClick(Sender: TObject);
@@ -214,7 +229,11 @@ begin
 end;
 
 function TEnginesDialog.CheckRegistration(AEngine:TExternalEngineDefinition):string;
-begin Result:=EngineRegistrationConflict(AEngine,FEngines,FEditingIndex);end;
+begin
+ Result:=EngineRegistrationConflict(AEngine,FEngines,FEditingIndex);
+ if (Result='') and Assigned(FOnEngineBusyCheck) and (FEditingIndex>=0) and (FEditingIndex<FEngines.Count) then
+  Result:=FOnEngineBusyCheck(FEngines[FEditingIndex]);
+end;
 
 procedure TEnginesDialog.EngineAccepted(Sender: TObject;
   AEngine: TExternalEngineDefinition; var AAccepted: Boolean);

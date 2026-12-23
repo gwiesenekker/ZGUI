@@ -63,7 +63,8 @@ procedure TEngineEnvironmentDialog.ConfigureReadOnlyData;
 begin
  FReadOnlyData:=True;Caption:='Engine read-only data';
  FInfo.Caption:='Declare files or folders that this engine never modifies, relative to its installed directory.'+LineEnding+
-  'Use literal paths such as data or networks/eval.nnue. This declaration does not make files read-only; sharing is not enabled yet.';
+  'Linux shares declared data; Windows currently copies it. Keep the executable and configuration files out of this list.'+LineEnding+
+  'Use literal paths such as data or networks/eval.nnue. This declaration does not set file permissions.';
  FGrid.ColCount:=1;FGrid.Cells[0,0]:='Relative file or folder';
  FPages.Pages[0].Caption:='Files and folders';
 end;

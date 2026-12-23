@@ -3,6 +3,11 @@ unit uEngineLaunchLease;
 interface
 uses Classes,SyncObjs,uEngineRegistry;
 type
+ IEngineLaunchPlan=interface
+  ['{53C42DFD-D7C7-41A6-A01D-1463251AB8BC}']
+  function DefinitionFor(Role:Integer;Logical:TExternalEngineDefinition):TExternalEngineDefinition;
+  procedure AddReservationKeys(Keys:TStrings);
+ end;
  // Stage 1: a frozen definition and an exclusive lease on its existing location.
  // Logical identity is never replaced with an execution path or resource key.
  TEngineLaunchLease=class
@@ -10,9 +15,9 @@ type
   FDefinition:TExternalEngineDefinition;
   FLogicalKey:string;
   FKeys:TStringList;
-  FAcquired:Boolean;
+  FAcquired,FPublishReservation:Boolean;
  public
-  constructor Create(Definition:TExternalEngineDefinition);
+  constructor Create(Definition:TExternalEngineDefinition;PublishReservation:Boolean=False);
   destructor Destroy;override;
   procedure Acquire;
   procedure Release;
@@ -20,13 +25,14 @@ type
   property LogicalKey:string read FLogicalKey;
   property Acquired:Boolean read FAcquired;
  end;
+procedure AddActiveLaunchReservationKeys(Keys:TStrings);
 implementation
 uses SysUtils,uEngineInstallation;
-var LeaseLock:TCriticalSection;Busy:TStringList;
-constructor TEngineLaunchLease.Create(Definition:TExternalEngineDefinition);
+var LeaseLock:TCriticalSection;Busy,PreparationKeys:TStringList;
+constructor TEngineLaunchLease.Create(Definition:TExternalEngineDefinition;PublishReservation:Boolean);
 var Directory:string;
 begin
- inherited Create;
+ inherited Create;FPublishReservation:=PublishReservation;
  if Definition=nil then raise EInvalidOperation.Create('No engine definition for launch');
  FDefinition:=TExternalEngineDefinition.Create;FDefinition.Assign(Definition);
  FLogicalKey:=EngineIdentityKey(Definition);
@@ -52,6 +58,8 @@ begin
   for I:=0 to FKeys.Count-1 do if Busy.IndexOf(FKeys[I])>=0 then
    raise EInvalidOperation.Create('Engine installation or endpoint is already in use: '+FDefinition.IdText);
   for I:=0 to FKeys.Count-1 do Busy.Add(FKeys[I]);
+  if FPublishReservation then for I:=0 to FKeys.Count-1 do
+   if Copy(FKeys[I],1,7)<>'launch-' then PreparationKeys.Add(FKeys[I]);
   FAcquired:=True;
  finally LeaseLock.Release;end;
 end;
@@ -62,12 +70,22 @@ begin
  try
   if not FAcquired then Exit;
   for I:=0 to FKeys.Count-1 do begin N:=Busy.IndexOf(FKeys[I]);if N>=0 then Busy.Delete(N);end;
+  if FPublishReservation then for I:=0 to FKeys.Count-1 do begin
+   N:=PreparationKeys.IndexOf(FKeys[I]);if N>=0 then PreparationKeys.Delete(N);end;
   FAcquired:=False;
  finally LeaseLock.Release;end;
 end;
+procedure AddActiveLaunchReservationKeys(Keys:TStrings);
+var I:Integer;
+begin
+ LeaseLock.Acquire;
+ try for I:=0 to PreparationKeys.Count-1 do
+  if Keys.IndexOf(PreparationKeys[I])<0 then Keys.Add(PreparationKeys[I]);
+ finally LeaseLock.Release;end;
+end;
 initialization
- LeaseLock:=TCriticalSection.Create;Busy:=TStringList.Create;
+ LeaseLock:=TCriticalSection.Create;Busy:=TStringList.Create;PreparationKeys:=TStringList.Create;
  Busy.Sorted:=True;Busy.Duplicates:=dupIgnore;
 finalization
- Busy.Free;LeaseLock.Free;
+ PreparationKeys.Free;Busy.Free;LeaseLock.Free;
 end.

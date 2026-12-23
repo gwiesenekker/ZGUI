@@ -199,14 +199,14 @@ var
   Value: TJSONData;
   Games, Engines, Positions: TJSONArray;
   Game, Ballot, RecordData: TJSONObject;
-  I: Integer;
+  I,J: Integer;
   PairingType, ResultText: string;
   Seen: TStringList;
   PairingKey: string;
 begin
   ReadSprtConfig(Data.Find('sprt_view'));ReadTimeForfeit(Data.Find('time_forfeit'));
   CheckInteger(Data, 'storage_version', 1);
-  if Data.Get('storage_version', 1) > 5 then
+  if Data.Get('storage_version', 1) > 6 then
     raise EConvertError.Create('Unsupported tournament storage version');
   if Data.Get('storage_version',1)>=4 then begin
     CheckField(Data,'game_variant',[jtString]);CheckField(Data,'notation_format',[jtString]);
@@ -244,8 +244,21 @@ begin
   if Data.Get('storage_version',1)=5 then begin
     if (Data.Find('time_forfeit')=nil) or (ReadTimeForfeit(Data.Find('time_forfeit')).EngineKey='') then
       raise EConvertError.Create('Version 5 requires an adjudicator time-forfeit policy');
-  end else if Data.Find('time_forfeit')<>nil then
+  end else if (Data.Find('time_forfeit')<>nil) and (Data.Get('storage_version',1)<>6) then
     raise EConvertError.Create('Time-forfeit adjudication requires tournament storage version 5');
+  CheckField(Data,'instance_generations',[jtObject]);CheckField(Data,'instance_evidence_amended',[jtBoolean]);
+  if Data.Get('storage_version',1)=6 then begin
+    Value:=Data.Find('instance_generations');
+    if (Value=nil) or (Value.Count=0) then raise EConvertError.Create('Version 6 requires engine instance generation metadata');
+    for I:=0 to Value.Count-1 do begin
+      if (TJSONObject(Value).Names[I]='') or (Value.Items[I].JSONType<>jtString) or
+        (Length(Value.Items[I].AsString)<>40) then raise EConvertError.Create('Invalid engine instance generation');
+      ResultText:=Value.Items[I].AsString;
+      for J:=1 to Length(ResultText) do if not (ResultText[J] in ['0'..'9','a'..'f']) then
+        raise EConvertError.Create('Invalid engine instance generation');
+    end;
+  end else if (Data.Find('instance_generations')<>nil) or (Data.Find('instance_evidence_amended')<>nil) then
+    raise EConvertError.Create('Engine instance metadata requires tournament storage version 6');
   if (Data.Get('storage_version',1)<4) and (Data.Find('opening_ballot')<>nil) then
     raise EConvertError.Create('Opening ballots require tournament storage version 4');
   if (Data.Find('tournament_id') <> nil) and

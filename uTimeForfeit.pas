@@ -13,7 +13,7 @@ function TimeForfeitJson(const S:TTimeForfeitSettings):TJSONObject;
 function ReadTimeForfeit(Data:TJSONData):TTimeForfeitSettings;
 function TimeForfeitScore(const S:TTimeForfeitSettings;const Score:string;out Reason:string):TGameOutcome;
 function AnalyzeTimeForfeit(const S:TTimeForfeitSettings;Definition:TExternalEngineDefinition;
- Position:TGamePosition;Token:TCancellationToken;OnLog:TEngineLogEvent;out Reason:string):TGameOutcome;
+ Position:TGamePosition;Token:TCancellationToken;OnLog:TEngineLogEvent;out Reason:string;LaunchDefinition:TExternalEngineDefinition=nil):TGameOutcome;
 implementation
 uses Math;
 function DefaultTimeForfeit:TTimeForfeitSettings;
@@ -64,7 +64,7 @@ begin
  Reason:='Adjudicator '+S.EngineName+' evaluation '+Text+Comparison+' cp (White perspective)';
 end;
 function AnalyzeTimeForfeit(const S:TTimeForfeitSettings;Definition:TExternalEngineDefinition;
- Position:TGamePosition;Token:TCancellationToken;OnLog:TEngineLogEvent;out Reason:string):TGameOutcome;
+ Position:TGamePosition;Token:TCancellationToken;OnLog:TEngineLogEvent;out Reason:string;LaunchDefinition:TExternalEngineDefinition):TGameOutcome;
 var E:TGameEngine;Moves:TStringList;MoveText,Canonical,PV,Score,Depth,TimeText,Fen:string;
 begin
  Result:=goOngoing;Reason:='Time forfeit adjudication failed';E:=nil;Moves:=TStringList.Create;
@@ -73,7 +73,8 @@ begin
    ValidateTimeForfeit(S);
    if (Definition=nil) or (EngineIdentityKey(Definition)<>S.EngineKey) then raise EConvertError.Create('Missing adjudicator registration');
    if Token.IsCancelled then raise EAbort.Create('Cancelled');
-   E:=CreateGameEngine(Definition);E.StopToken:=Token;E.OnLog:=OnLog;
+   if LaunchDefinition=nil then LaunchDefinition:=Definition;
+   E:=CreateGameEngine(LaunchDefinition);E.StopToken:=Token;E.OnLog:=OnLog;
    if not (ecAnalysis in E.Capabilities) then raise EConvertError.Create('Adjudicator does not support analysis');
    E.SetGamePonderAllowed(False);
    if not E.LaunchAndInit then raise EConvertError.Create('Adjudicator launch failed: '+E.LastError);

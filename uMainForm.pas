@@ -580,6 +580,7 @@ type
     property TournamentEngineQueue: TTournamentEngineQueue read FTournamentEngineQueue;
     procedure CollectBusyEngineKeys(AKeys: TStrings);
     procedure CollectConfigurationBusyEngineKeys(AKeys:TStrings);
+    function EngineConfigurationInUse(Engine:TExternalEngineDefinition):string;
     function EngineReservationDescription(const Key:string):string;
     procedure DrainTournamentClose;
     function StartInteractiveTerminal(out MessageText:string):Boolean;
@@ -598,7 +599,7 @@ var
 
 implementation
 
-uses uChessPgn,uGameTreeNodeData, LCLIntf, uGameDocumentContext, Math;
+uses uEngineLaunchLease, uChessPgn,uGameTreeNodeData, LCLIntf, uGameDocumentContext, Math;
 
 constructor TMainForm.Create(AOwner: TComponent);
 var
@@ -5543,6 +5544,7 @@ begin
   if not GameSupports(gfEngines) then Exit;
   if FEnginesDialog = nil then
     FEnginesDialog := TEnginesDialog.Create(Self,CurrentVariant);
+  FEnginesDialog.OnEngineBusyCheck:=@EngineConfigurationInUse;
   FEnginesDialog.TargetVariant:=CurrentVariant;
   ShowFormCenteredOnOwner(FEnginesDialog, Self);
 end;
@@ -5812,13 +5814,12 @@ begin
   try
     LReservationKeys.Sorted := True;
     LReservationKeys.Duplicates := dupIgnore;
-    AddEngineReservationKeys(ASetup.WhiteEngine, LReservationKeys);
-    AddEngineReservationKeys(ASetup.BlackEngine, LReservationKeys);
-    AddEngineReservationKeys(ASetup.TimeForfeitEngine,LReservationKeys);
-    if LWhiteEngineKey <> '' then
-      LReservationKeys.Add(LWhiteEngineKey);
-    if LBlackEngineKey <> '' then
-      LReservationKeys.Add(LBlackEngineKey);
+    if ASetup.LaunchPlan<>nil then ASetup.LaunchPlan.AddReservationKeys(LReservationKeys)
+    else begin
+      AddEngineReservationKeys(ASetup.WhiteEngine, LReservationKeys);
+      AddEngineReservationKeys(ASetup.BlackEngine, LReservationKeys);
+      AddEngineReservationKeys(ASetup.TimeForfeitEngine,LReservationKeys);
+    end;
 
   Inc(FNextGameId);
   LGameId := FNextGameId;
@@ -5886,12 +5887,31 @@ begin
       Continue;
     LGame.AddReservationKeysTo(AKeys);
   end;
+  AddActiveLaunchReservationKeys(AKeys);
+end;
+
+function TMainForm.EngineConfigurationInUse(Engine:TExternalEngineDefinition):string;
+var Busy,Keys:TStringList;I:Integer;
+begin
+ Result:='';Busy:=TStringList.Create;Keys:=TStringList.Create;
+ try
+  CollectBusyEngineKeys(Busy);
+  for I:=0 to FGames.Count-1 do if TRunningGame(FGames[I]).IsEngineReservationActive then
+   TRunningGame(FGames[I]).AddLogicalReservationKeysTo(Busy);
+  AddEngineReservationKeys(Engine,Keys);
+  for I:=0 to Keys.Count-1 do if Busy.IndexOf(Keys[I])>=0 then Exit('Engine is in use; stop its games/annotators before changing its configuration');
+  if FTournamentHost<>nil then for I:=0 to FTournamentHost.Count-1 do
+   if FTournamentHost.Dialogs[I].UsesEngineInstallation(Engine) then
+    Exit('Engine is reserved by a running or preparing tournament');
+ finally Keys.Free;Busy.Free;end;
 end;
 
 procedure TMainForm.CollectConfigurationBusyEngineKeys(AKeys:TStrings);
 var I:Integer;Editing:Boolean;
 begin
  CollectBusyEngineKeys(AKeys);
+ for I:=0 to FGames.Count-1 do if TRunningGame(FGames[I]).IsEngineReservationActive then
+  TRunningGame(FGames[I]).AddLogicalReservationKeysTo(AKeys);
  if FEnginesDialog=nil then Exit;
  Editing:=FEnginesDialog.Visible;
  for I:=0 to FEnginesDialog.ComponentCount-1 do

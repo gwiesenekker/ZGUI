@@ -4,6 +4,7 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "$0")/.." >/dev/null && pwd -P)"
 OUT_DIR="${TMPDIR:-/tmp}/gwdgui-gui-checks"
 mkdir -p "$OUT_DIR/config" "$OUT_DIR/units"
+export ZGUI_ENGINE_INSTANCE_CACHE="$OUT_DIR/engine-instance-cache"
 FAILED=()
 PASSED=0
 

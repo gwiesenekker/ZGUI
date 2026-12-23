@@ -113,6 +113,7 @@ type
     procedure AssignRunnerSnapshot(ASnapshot: TGameRunnerSnapshot);
     procedure AssignSetupTo(out ASetup: TGameSetup);
     procedure AddReservationKeysTo(AKeys: TStrings);
+    procedure AddLogicalReservationKeysTo(AKeys:TStrings);
     procedure MarkTreeEdited;
     property TreeEdited:Boolean read FTreeEdited;
     procedure MarkFinished;
@@ -221,6 +222,7 @@ procedure TRunningGame.CopySetupFrom(const ASetup: TGameSetup);
 begin
   ClearSetup;
   FSetup := ASetup;
+  FSetup.LaunchPlan:=nil;
   FSetup.Variant:=FGameTree.Variant;
   FSetup.WhiteEngine := nil;
   FSetup.BlackEngine := nil;
@@ -265,6 +267,12 @@ procedure TRunningGame.AddReservationKeysTo(AKeys: TStrings);
 begin
   if AKeys <> nil then
     AKeys.AddStrings(FReservationKeys);
+end;
+
+procedure TRunningGame.AddLogicalReservationKeysTo(AKeys:TStrings);
+begin
+ AddEngineReservationKeys(FSetup.WhiteEngine,AKeys);AddEngineReservationKeys(FSetup.BlackEngine,AKeys);
+ AddEngineReservationKeys(FSetup.TimeForfeitEngine,AKeys);
 end;
 
 procedure TRunningGame.ReleaseRunner;

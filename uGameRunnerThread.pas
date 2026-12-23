@@ -7,7 +7,7 @@ interface
 uses
   Classes, SyncObjs, SysUtils, Math,
   uTimeForfeit,uCancellationToken,
-  uEngineBase, uEngineRegistry,
+  uEngineBase, uEngineRegistry, uEngineLaunchLease,
   uGameOrchestrator, uGameMoveHistory, uGamePosition, uGameSetupTypes, uPvSnapshot,
   uThreadMessageQueue;
 
@@ -103,6 +103,7 @@ type
     FPvBasePly: Integer;
     FRunnerError: string;
     FRunnerFailed: Boolean;
+    FRuntimePlan:IEngineLaunchPlan;
     FSetup: TGameSetup;
     FShowStdout: Boolean;
     FSnapshotLock: TCriticalSection;
@@ -323,7 +324,9 @@ begin
   FGameId := AGameId;
   FOnSnapshot := ASnapshotEvent;
   FOnFinished := AFinishedEvent;
+  FRuntimePlan:=ASetup.LaunchPlan;
   FSetup := ASetup;
+  FSetup.LaunchPlan:=nil;
   FSetup.Variant:=FVariant;
   FSetup.WhiteEngine := nil;
   FSetup.BlackEngine := nil;
@@ -353,6 +356,7 @@ destructor TGameRunnerThread.Destroy;
 begin
   DetachRuntimeLogHandlers;
   FreeAndNil(FOrchestrator);
+  FRuntimePlan:=nil;
   FPvBasePosition.Free;
   FCommandQueue.Free;
   FTimeForfeitEngine.Free;
@@ -599,13 +603,16 @@ var
 
   procedure CreateRegisteredEngine(ASide: TGameSide;
     ADefinition: TExternalEngineDefinition);
+  var LaunchDefinition:TExternalEngineDefinition;
   begin
     if FStopToken.IsCancelled then Exit;
     if ADefinition = nil then
       raise EInvalidOperation.Create('No registered engine definition for ' +
         SideToString(ASide));
 
-    LEngine := CreateGameEngine(ADefinition);
+    LaunchDefinition:=ADefinition;
+    if FRuntimePlan<>nil then LaunchDefinition:=FRuntimePlan.DefinitionFor(Ord(ASide),ADefinition);
+    LEngine:=CreateGameEngine(LaunchDefinition);
     try
       LEngine.SetGamePonderAllowed(not FSetup.ForcePonderOff);
       LEngine.StopToken := FStopToken;
@@ -614,7 +621,8 @@ var
       if not LEngine.LaunchAndInit then begin
         if FStopToken.IsCancelled then Exit;
         raise EInvalidOperation.Create(SideToString(ASide) + ' ' +
-          LEngine.ProtocolName + ' engine did not launch correctly');
+          LEngine.ProtocolName + ' engine did not launch correctly: '+LEngine.LastError+
+          '; executable='+LaunchDefinition.ExePath);
       end;
       FOrchestrator.Engine[ASide] := LEngine;
       LEngine := nil;
@@ -832,14 +840,16 @@ begin
 end;
 
 procedure TGameRunnerThread.AdjudicateTimeForfeit(Sender:TObject;Expired:TGameSide;var Outcome:TGameOutcome;var Reason:string);
-var TimeoutReason,EvaluationReason:string;
+var TimeoutReason,EvaluationReason:string;LaunchDefinition:TExternalEngineDefinition;
 begin
  TimeoutReason:=Reason;AddGameLog('Time forfeit: analyzing final position with '+FSetup.TimeForfeit.EngineName);
  PublishSnapshot;
  // Reuse the registered engine adapter after both players have shut down. This
  // also permits choosing one of the players without concurrent folder access.
  FOrchestrator.StopEngines;
- Outcome:=AnalyzeTimeForfeit(FSetup.TimeForfeit,FTimeForfeitEngine,FOrchestrator.Position,FStopToken,@RuntimeLog,EvaluationReason);
+ LaunchDefinition:=FTimeForfeitEngine;
+ if FRuntimePlan<>nil then LaunchDefinition:=FRuntimePlan.DefinitionFor(2,FTimeForfeitEngine);
+ Outcome:=AnalyzeTimeForfeit(FSetup.TimeForfeit,FTimeForfeitEngine,FOrchestrator.Position,FStopToken,@RuntimeLog,EvaluationReason,LaunchDefinition);
  Reason:=EvaluationReason+'; '+TimeoutReason;
 end;
 
@@ -942,6 +952,7 @@ end;
 procedure TGameRunnerThread.DoTerminate;
 begin
   // FPC can skip Execute entirely when Stop wins the scheduling race.
+  FRuntimePlan:=nil;
   try PublishFinished; finally inherited DoTerminate; end;
 end;
 

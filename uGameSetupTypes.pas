@@ -4,12 +4,13 @@ unit uGameSetupTypes;
 
 interface
 
-uses uTimeForfeit, uEngineRegistry, uGameOrchestrator, uGamePosition;
+uses uEngineLaunchLease, uTimeForfeit, uEngineRegistry, uGameOrchestrator, uGamePosition;
 
 type
   TPlayerKind = (pkHuman, pkRegistered);
 
   TGameSetup = record
+    LaunchPlan:IEngineLaunchPlan; // Ephemeral runtime binding; never saved in history.
     Variant:TGameVariant; // Application-owned, outlives this setup and its runner.
     ForcePonderOff: Boolean;
     StartingFEN: string;

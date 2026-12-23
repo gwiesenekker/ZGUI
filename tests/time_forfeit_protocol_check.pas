@@ -2,7 +2,7 @@ program time_forfeit_protocol_check;
 {$mode objfpc}{$H+}
 uses {$IFDEF UNIX}cthreads,{$ENDIF}Classes,SysUtils,uGameRunnerThread,uGameSetupTypes,uGameOrchestrator,
  uTimeForfeit,uEngineBase,uEngineRegistry,uChessUciEngine,uDraughtsHubEngine,uGamePosition,
- uChessPosition,uDraughtsPosition,uDraughtsBoard,uEngineParamsJson,uEngineInstallationFixture;
+ uChessPosition,uDraughtsPosition,uDraughtsBoard,uEngineParamsJson,uEngineInstallationFixture,uEngineInstances;
 var Chess,Draughts:TGameVariant;Checks:Integer=0;
 procedure Check(B:Boolean;const S:string);
 begin Inc(Checks);if not B then raise Exception.Create(S);end;
@@ -48,9 +48,10 @@ type TCapture=class
  end;
 procedure TCapture.Snapshot(Sender:TObject;S:TGameRunnerSnapshot);
 begin Last.Free;Last:=S;end;
-procedure Run(V:TGameVariant;Kind:TExternalEngineKind;Black:Boolean;Cancel:Boolean=False);
-var Setup:TGameSetup;Runner:TGameRunnerThread;Capture:TCapture;Tick:QWord;Fen,Mode,SignalFile:string;P:TGamePosition;
+procedure Run(V:TGameVariant;Kind:TExternalEngineKind;Black:Boolean;Cancel:Boolean=False;Copies:Boolean=False);
+var Setup:TGameSetup;Runner:TGameRunnerThread;Capture:TCapture;Tick:QWord;Fen,Mode,SignalFile:string;P:TGamePosition;Prep:TEngineInstancePreparation;Engines:TExternalEngineList;Def:TExternalEngineDefinition;
 begin
+ Prep:=nil;
  if Kind=eekUci then Mode:='uci' else Mode:='hub';
  Setup:=Default(TGameSetup);Setup.Variant:=V;Setup.ForcePonderOff:=True;
  Setup.WhitePlayer:=pkRegistered;Setup.BlackPlayer:=pkRegistered;
@@ -66,6 +67,17 @@ begin
  Setup.TimeForfeit:=DefaultTimeForfeit;Setup.TimeForfeit.EngineKey:=EngineIdentityKey(Setup.WhiteEngine);
  Setup.TimeForfeit.EngineName:='Protocol judge';Setup.TimeForfeitEngine:=Setup.WhiteEngine;
  P:=V.CreatePosition;try P.LoadFromFEN(Setup.StartingFEN);Fen:=P.ToFEN;finally P.Free;end;
+ if Copies then begin
+  Engines:=TExternalEngineList.Create;
+  try
+   Def:=TExternalEngineDefinition.Create;Def.Assign(Setup.WhiteEngine);Engines.Add(Def);
+   Def:=TExternalEngineDefinition.Create;Def.Assign(Setup.BlackEngine);Engines.Add(Def);
+   Prep:=TEngineInstancePreparation.Create(Engines,[2,1],Setup.TimeForfeit.EngineKey,True);Prep.Grow(2);
+   Tick:=GetTickCount64;while not Prep.Ready and (GetTickCount64-Tick<5000) do Sleep(5);
+   Check(Prep.Ready and (Prep.Error=''),'Adjudication instances prepared');
+   Setup.LaunchPlan:=Prep.Data.AcquirePlan(Setup.WhiteEngine,Setup.BlackEngine,Setup.TimeForfeitEngine);
+  finally Engines.Free;end;
+ end;
  Capture:=TCapture.Create;Runner:=TGameRunnerThread.Create(Setup,1,@Capture.Snapshot,nil);
  try
   Runner.Start;Tick:=GetTickCount64;
@@ -80,13 +92,13 @@ begin
   else if Black then begin Check(Capture.Last.GameResult=V.ResultText(goBlackWins),'Black-to-move scores normalized to White perspective');Check(Pos('-300 <= -200',Capture.Last.GameEndReason)>0,'Negative score reason');end
   else begin Check(Capture.Last.GameResult=V.ResultText(goWhiteWins),'Positive score reverses default time forfeit');Check(Pos('300 >= 200',Capture.Last.GameEndReason)>0,'Positive score reason');end;
   Check((Capture.Last.PlyCount=0) and (Capture.Last.Position.ToFEN=Fen),'Final board and game tree exclude adjudicator move');
- finally Runner.Free;Capture.Last.Free;Capture.Free;Setup.WhiteEngine.Free;Setup.BlackEngine.Free;end;
+ finally Runner.Free;Capture.Last.Free;Capture.Free;Setup.LaunchPlan:=nil;Prep.Free;Setup.WhiteEngine.Free;Setup.BlackEngine.Free;end;
 end;
 begin
  Chess:=TChessVariant.Create;Draughts:=TDraughtsVariant.Create;
  try
   if ParamStr(1)='--peer' then Peer else begin
-   Run(Chess,eekUci,False);Run(Chess,eekUci,True);Run(Draughts,eekHub,False);Run(Draughts,eekHub,True);
+   Run(Chess,eekUci,False);Run(Chess,eekUci,False,False,True);Run(Chess,eekUci,True);Run(Draughts,eekHub,False);Run(Draughts,eekHub,False,False,True);Run(Draughts,eekHub,True);
    Run(Chess,eekUci,False,True);Run(Draughts,eekHub,False,True);
    WriteLn('Time forfeit protocol checks passed: ',Checks);
   end;

@@ -4,9 +4,58 @@ ZGUI changes, newest first, starting from the GWDGUI 3.4 baseline.
 
 ## Unreleased
 
-### Engine launch leases and read-only data declarations — 2026-12-23
+### Automatic private tournament instances — 2026-12-23
 
 Commit: pending.
+
+- Authorization: “I waive it!” for Claude's requested stage-one checkpoint,
+  after the named automatic-instance scope was explained. Continue the approved
+  proposal through preparation, runtime bindings, shared execution, persistence,
+  configuration protection, documentation and tests. Earlier gui-readonly-data
+  waiver remains in force. Local record: chatgpt/ENGINE_INSTANCES_IMPLEMENTATION.md.
+- Prepare private UCI/Hub instances in the background at Play when concurrency
+  exceeds 1. Every such player starts from a frozen template, including the first.
+  Reuse the existing tournament queue, launch staggering, runner, clocks and
+  process workers. Copying is bounded to one preparation worker at a time;
+  owners waiting for a busy source do not block unrelated preparation.
+- Keep original registrations in names, game trees, histories, PGN/PDN, results,
+  CLI opening pairs and GSPRT. Runtime plans grant complete player/adjudicator
+  bindings together and release capacity after processes retire, including early
+  cancellation. Finished history retains no private execution plan.
+- Preserve live concurrency changes: increases prepare additional capacity as a
+  group, decreases leave active games running. Stop/Close cancel preparation,
+  including before the first game, without scoring an artificial loss.
+- Linux shares explicitly declared gui-readonly-data entries through links;
+  Windows currently makes independent copies. Preflight the complete batch with
+  a 1 GiB application-wide copy budget; unsafe links, external selected INI paths
+  and unsupported layouts fail clearly. Rebind internal INI paths safely through
+  directory aliases; source configurations remain untouched by preparation.
+- Use owned, locked workspaces outside engine installations. Clean idle/orphan
+  workspaces through the Engines context menu; keep live sessions intact. Remove
+  unused workspaces after stop/completion instead of retaining a persistent cache.
+  Preserve private writable state within each run; document learning/experience
+  behavior and relocation requirements.
+- Save logical generation fingerprints in guarded storage version 6; continue
+  reading versions 1–5. Reopen with identical pair/SPRT evidence; mark changed
+  generations after play began as amended. Saved private-instance tournaments
+  retain that policy on resume, including at concurrency 1. CLI queries expose
+  preparation progress and byte counts; existing commands/execution are reused.
+- Applies to chess and draughts. DXP registrations remain exclusive and retain
+  their existing endpoints; independent DXP registrations can still run in a
+  multi-engine schedule. A two-engine DXP match needing multiplication is refused
+  before play. DXP port-zero semantics are unchanged, as requested.
+- Validation: full regression passed; all 33 shared GUI suites passed across the
+  full run and focused rechecks for the new storage schema and preserved shared
+  behavior. Direct instance tests: 42; read-only-data editor: 67; mixed-game GUI:
+  301; DXP local-peer checks passed. Dedicated tests cover
+  real concurrent UCI/Hub processes, large read-only data, size rejection before
+  copying, source canaries/INI isolation, live growth/decrease, cancellation,
+  independent owners, adjudication and identical saved pair/SPRT replay. Native
+  Windows execution and sharing optimization remain outstanding.
+
+### Engine launch leases and read-only data declarations — 2026-12-23
+
+Commit: `f60ff4a`.
 
 - Proceed with stage 1 approved by Claude's automatic-engine-instances review,
   retaining its explicit review checkpoint before directory copying. Bind UCI,

@@ -309,6 +309,63 @@ begin
  J:=Response('query_tournament id='+IntToStr(Id)+' pairs=true','OK');
  try Check(TJSONArray(J.Find('pairs')).AsJSON=Base,'Restored schedule has identical full snapshot');finally J.Free;end;
 end;
+procedure ConcurrentMatch(V:TGameVariant;const A,B:string);
+var Ballot:TStringList;FileName,Args,State,PairText,SprtText,SavedName:string;J,Snapshot:TJSONObject;
+ Setup:TGameSetup;Id,I,Active,BeforeGames:Integer;D:TTournamentDialog;Concurrency:TEdit;Grid:TStringGrid;Tick:QWord;
+ procedure WaitActive(Target:Integer);
+ begin
+  Tick:=GetTickCount64;Active:=0;
+  repeat
+   Pump;J:=Response('query_tournament id='+IntToStr(Id)+' pairs=true sprt=true','OK');
+   try Active:=J.Get('games_active',0);State:=J.Get('state','');
+    Check(State<>'error','Concurrent preparation/start: '+J.Get('reason',''));
+   finally J.Free;end;
+  until (Active>=Target) or (GetTickCount64-Tick>12000);
+  Check(Active>=Target,'Prepared instances actually overlap '+IntToStr(Target)+' games for '+V.Name);
+ end;
+begin
+ Ballot:=TStringList.Create;
+ try
+  FileName:=Directory+'/concurrent-'+GameVariantId(V)+'.fen';
+  for I:=1 to 5 do Ballot.Add(V.DefaultStartingFEN);Ballot.SaveToFile(FileName);
+  Args:='engine1="'+A+'" engine2="'+B+'" ballot="'+FileName+'" time=600 concurrent=2';
+  BeforeGames:=Main.TestGameCount;
+  J:=Response('run_tournament '+Args,'OK');try Id:=J.Get('tournament',0);finally J.Free;end;
+  D:=Main.TournamentHost.Dialogs[Main.TournamentHost.Count-1];StopByCli(Id,D);
+  Check(Main.TestGameCount=BeforeGames,'Immediate Stop cancels preparation before any game starts');
+  Grid:=TStringGrid(D.FindComponent('TournamentPairings'));
+  for I:=1 to Grid.RowCount-1 do Check(Copy(Grid.Cells[TournamentColReason,I],1,26)<>'Preparing engine instances','Stopped preparation does not leave a preparing label');
+  J:=Response('run_tournament '+Args,'OK');try Id:=J.Get('tournament',0);finally J.Free;end;
+  D:=Main.TournamentHost.Dialogs[Main.TournamentHost.Count-1];
+  WaitActive(2);
+  Check(D.GameSetupForRow(1,Setup),'Logical setup remains available');
+  Check((Setup.WhiteEngine.IdText=A) and (Setup.BlackEngine.IdText=B),'Results retain original logical participants');
+  Error('configure_engine engine="'+A+'" feature_flags=''[]''','BUSY');
+  Concurrency:=TEdit(D.FindComponent('TournamentConcurrentGames'));Concurrency.Text:='3';WaitActive(3);
+  Concurrency.Text:='1';for I:=1 to 5 do Pump;
+  J:=Response('query_tournament id='+IntToStr(Id),'OK');
+  try Check(J.Get('games_active',0)>=2,'Decreasing concurrency does not stop running games');finally J.Free;end;
+  StopByCli(Id,D);
+  SavedName:=D.SaveFileName;
+  Grid:=TStringGrid(D.FindComponent('TournamentPairings'));
+  for I:=1 to Grid.RowCount-1 do begin Grid.Row:=I;D.SetSelectedResult(V.ResultText(goDraw));end;
+  Check(TStringGrid(D.FindComponent('TournamentCrossTable')).RowCount=3,'Copies do not create extra cross-table participants');
+  J:=Response('query_tournament id='+IntToStr(Id)+' pairs=true sprt=true','OK');
+  try
+   Check((J.Get('games_completed',0)=10) and (J.Get('pairs_completed',0)=5),'All copies contribute to the same five opening pairs');
+   PairText:=TJSONArray(J.Find('pairs')).AsJSON;SprtText:=TJSONObject(J.Find('sprt')).AsJSON;
+  finally J.Free;end;
+  Ballot.LoadFromFile(SavedName);Snapshot:=TJSONObject(GetJSON(Ballot.Text));
+  try Check(Snapshot.Find('instance_generations')<>nil,'Save persists logical configuration generations');finally Snapshot.Free;end;
+  Check(Pos('run-{',Ballot.Text)=0,'Normal saved records contain no ephemeral instance directories');
+  D.LoadTournamentFromFile(SavedName);
+  J:=Response('query_tournament id='+IntToStr(Id)+' pairs=true sprt=true','OK');
+  try Check((TJSONArray(J.Find('pairs')).AsJSON=PairText) and
+   (TJSONObject(J.Find('sprt')).AsJSON=SprtText),'Saved replay preserves pair evidence and the same SPRT analysis');
+  finally J.Free;end;
+ finally Ballot.Free;end;
+end;
+
 procedure Match(V:TGameVariant;const A,B:string);
 var J,Listed,Obj,Doc:TJSONObject;D:TTournamentDialog;Args,FenFile,Text,Before,Name,PairText:string;
  L:TStringList;I,Id,Count:Integer;Setup:TGameSetup;Grid:TStringGrid;Fens:TStringList;
@@ -523,6 +580,7 @@ begin
    Check(Main.TournamentHost.Count=0,'Invalid fresh setups leave no tabs');
    LocaleSettings;RelativeBallot;ConfigurationChecks;RegistryChecks;Check(Main.TournamentHost.Count=0,'Registry errors create no tabs');
    Match(Chess,'CLI Chess 0','CLI Chess 1');Match(Draughts,'CLI Draughts 2','CLI Draughts 3');
+   ConcurrentMatch(Chess,'CLI Chess 0','CLI Chess 1');ConcurrentMatch(Draughts,'CLI Draughts 2','CLI Draughts 3');
    GuiTestConfirmationOnShow:=@Probe.Show;
    try ShowGuiOkDialog(Main,'Modal test','Commands must return BUSY');finally GuiTestConfirmationOnShow:=nil;end;
    J:=Response('list_engines','OK');J.Free;

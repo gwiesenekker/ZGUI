@@ -6,7 +6,7 @@ interface
 
 uses
   uGamePosition, uGuiLayout, Classes, Controls, Dialogs, ExtCtrls, Forms, Graphics, Grids, StdCtrls,
-  SysUtils, uDraughtsDxpTestConnection, uEngineParamsJson, uEngineRegistry,
+  SysUtils, uDraughtsDxpTestConnection, uEngineParamsJson, uEngineRegistry, uEngineLaunchLease,
   uPlatformProcess, SyncObjs, uChessUciEngine, uChessUciProtocol, uProcessEngineWorker, uThreadMessageQueue;
 
 type
@@ -28,6 +28,7 @@ type
     FAcceptingClose: Boolean;
     FRegistrationEnvironment:string;
     FRegistrationReadOnlyData:string;
+    FRawLaunchLease:TEngineLaunchLease;
     FRegistrationUciOptions:string;
     FCapturedParams: TEngineParamArray;
     FDirectoryDialog: TSelectDirectoryDialog;
@@ -695,6 +696,7 @@ begin
     FProcess.Terminate(1000);
   end;
   FProcess.Close;
+  FreeAndNil(FRawLaunchLease);
 end;
 
 function TEngineEditForm.CurrentEngineDefinition: TExternalEngineDefinition;
@@ -886,6 +888,9 @@ begin
       Exit;
     end;
     try
+      FRawLaunchLease:=TEngineLaunchLease.Create(Engine);FRawLaunchLease.Acquire;
+    except on E:Exception do begin FreeAndNil(FRawLaunchLease);Log('[cannot lease engine: '+E.Message+']');Exit;end;end;
+    try
       WriteEngineIniFile(Engine.IniFileName, Engine.IniContent, Engine);
       if Trim(Engine.IniFileName) <> '' then
         Log('[wrote expanded INI/config file: ' + Engine.IniFileName + ']');
@@ -951,6 +956,7 @@ begin
     end;
   finally
     FAllowHubIdAutoUpdate := False;
+    if (FRawLaunchLease<>nil) and not FProcess.IsRunning and (FDxpThread=nil) then FreeAndNil(FRawLaunchLease);
     Args.Free;
     Engine.Free;
   end;
@@ -1339,6 +1345,7 @@ begin
     FProcess.Terminate(1000);
   end;
   FProcess.Close;
+  FreeAndNil(FRawLaunchLease);
 end;
 
 procedure TEngineEditForm.StoreParamsGrid;

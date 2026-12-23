@@ -5,7 +5,7 @@ unit uTournamentDialog;
 interface
 
 uses
-  FPJSON,uTimeForfeit, uTournamentFileLocks,uSprt,uSprtPanel,uTournamentPairResults,
+  FPJSON,uEngineInstances,uTimeForfeit, uTournamentFileLocks,uSprt,uSprtPanel,uTournamentPairResults,
   CheckLst, uGuiLayout, Classes, Contnrs, Controls, ExtCtrls, Forms, Grids, StdCtrls, SysUtils,
   Menus, SyncObjs, Types, uEngineRegistry, uGameSetupTypes, uTournamentGameRecord,
   uGameGuiProfile,uGamePosition,uGameOrchestrator;
@@ -44,6 +44,12 @@ type
   TTournamentSelectGameEvent = procedure(Sender: TObject; AGame: TObject) of object;
 
   TTournamentDialog = class(TGuiLayoutForm)
+  private
+    FInstances:TEngineInstancePreparation;
+    FInstanceGenerations,FInstanceError:string;
+    FInstanceEvidenceAmended:Boolean;
+    function PrepareInstances:Boolean;
+    procedure ReleaseIdleInstances;
   private
     FSprt:TSprtPanel;
     FSprtKey,FSprtError:string;
@@ -267,6 +273,7 @@ function TournamentReasonIsTransient(const AReason: string): Boolean;
 begin
   Result := SameText(Trim(AReason), 'Running') or
     SameText(Trim(AReason), 'Stopping') or SameText(Trim(AReason),'Waiting for a free engine') or
+    (Copy(AReason,1,26)='Preparing engine instances') or
     (Copy(AReason,1,19)='Waiting for engine ') or SameText(Trim(AReason),'Stopped: tournament closed');
 end;
 
@@ -962,7 +969,11 @@ begin
 end;
 
 procedure TTournamentDialog.BeginShutdown;
+var Row:Integer;
 begin
+  if FInstances<>nil then FInstances.Cancel;
+  if FGrid<>nil then for Row:=1 to FGrid.RowCount-1 do
+   if Copy(FGrid.Cells[TournamentColReason,Row],1,26)='Preparing engine instances' then FGrid.Cells[TournamentColReason,Row]:='';
   LeaveEngineQueue;
   FClosing := True;
   FRunning := False;
@@ -1033,6 +1044,8 @@ end;
 destructor TTournamentDialog.Destroy;
 begin
   BeginShutdown;
+  if FInstances<>nil then FInstances.Cancel;
+  FreeAndNil(FInstances);
   StopRunningGames;
   while FRunningGames.Count > 0 do
   begin
@@ -1052,6 +1065,7 @@ end;
 
 procedure TTournamentDialog.ClearTournamentGameRefs;
 begin
+  FreeAndNil(FInstances);FInstanceGenerations:='';FInstanceError:='';FInstanceEvidenceAmended:=False;
   FGameRecords.Clear;
   if FRunningGames = nil then
     Exit;
@@ -1706,7 +1720,7 @@ begin
    if FEngineCheckList.Checked[I] then Participant(EngineIdentityKey(TExternalEngineDefinition(FEngineCheckList.Items.Objects[I])),FEngineCheckList.Items[I]);
   FSprt.SetParticipants(Names,Keys);C:=FSprt.Config;
   if HasStartedPlay and not C.HasStarted then begin C.HasStarted:=True;FSprt.SetConfig(C);end;
-  FSprtAmended:=False;
+  FSprtAmended:=FInstanceEvidenceAmended;
   for I:=0 to High(Rows) do if
     (((Rows[I].WhiteKey=C.CandidateKey) and (Rows[I].BlackKey=C.BaselineKey)) or
      ((Rows[I].WhiteKey=C.BaselineKey) and (Rows[I].BlackKey=C.CandidateKey))) then
@@ -1791,6 +1805,9 @@ begin
  Result.Add('games_completed',Done);Result.Add('games_active',ActiveCount);Result.Add('games_pending',Pending);
  Result.Add('unresolved_games',Unresolved);Result.Add('wins',Wins);Result.Add('draws',Draws);Result.Add('losses',Losses);
  Result.Add('referee_results',Manual);Result.Add('pairs_total',N);Result.Add('pairs_completed',Pairs);
+ if FInstances<>nil then Result.Add('instance_preparation',FInstances.Status);
+ if FInstanceError<>'' then begin Result.Strings['state']:='error';Result.Strings['reason']:=FInstanceError;end
+ else if FRunning and (FInstances<>nil) and not FInstances.Ready then Result.Strings['state']:='preparing';
  if IncludePairs then Result.Add('pairs',PairResultsJson(OpeningPairs));
 end;
 
@@ -1971,7 +1988,23 @@ begin
   begin StartFailure(ARow,EngineExecutableProblem(WhiteEngine)); Exit; end;
   if EngineExecutableProblem(BlackEngine)<>'' then
   begin StartFailure(ARow,EngineExecutableProblem(BlackEngine)); Exit; end;
-  if ABusyEngineKeys <> nil then
+  if (FInstances<>nil) and FInstances.Ready and (FInstances.Error='') then begin
+    if ABusyEngineKeys<>nil then begin
+     CandidateKeys:=TStringList.Create;
+     try for SideIndex:=0 to 1 do begin
+      if SideIndex=0 then Candidate:=WhiteEngine else Candidate:=BlackEngine;
+      if Candidate.Kind<>eekDxp then Continue;
+      CandidateKeys.Clear;AddEngineReservationKeys(Candidate,CandidateKeys);
+      for I:=0 to CandidateKeys.Count-1 do if ABusyEngineKeys.IndexOf(CandidateKeys[I])>=0 then begin
+       FGrid.Cells[TournamentColReason,ARow]:='Waiting for engine '+DisplayNameForEngine(Candidate);Exit;
+      end;
+     end;finally CandidateKeys.Free;end;
+    end;
+    if not FInstances.Data.Available(WhiteEngine,BlackEngine,ForfeitEngine) then begin
+      FGrid.Cells[TournamentColReason,ARow]:='Waiting for engine instance';Exit;
+    end;
+  end
+  else if ABusyEngineKeys <> nil then
   begin
     CandidateKeys := TStringList.Create;
     try
@@ -2284,6 +2317,14 @@ begin
         Data.Add('force_ponder_off',FProfile.TournamentForcePonderOff);
       end;
     end;
+    if FInstanceGenerations<>'' then begin
+      Data.Integers['storage_version']:=6;Data.Add('instance_generations',GetJSON(FInstanceGenerations));
+      if Data.Find('game_variant')=nil then begin
+        Data.Add('game_variant',GameVariantId(FVariant));Data.Add('notation_format',FProfile.FileExtension);
+        Data.Add('force_ponder_off',FProfile.TournamentForcePonderOff);
+      end;
+      Data.Add('instance_evidence_amended',FInstanceEvidenceAmended);
+    end;
     Data.Add('legacy_pdn_file_name', FLegacyPdnFileName);
     Data.Add('tournament_id', FTournamentId);
     Data.Add('pdn_file_name', ExtractRelativePath(ExpandFileName(AFileName),
@@ -2465,6 +2506,11 @@ begin
       end;
 
     ClearTournamentGameRefs;
+    FInstanceGenerations:='';FInstanceEvidenceAmended:=Data.Get('instance_evidence_amended',False);
+    if Data.Find('instance_generations')<>nil then begin
+      if Data.Find('instance_generations').JSONType<>jtObject then raise EConvertError.Create('Invalid instance generation metadata');
+      FInstanceGenerations:=Data.Find('instance_generations').AsJSON;
+    end;
     FSprt.SetConfig(ReadSprtConfig(Data.Find('sprt_view')));FSprtKey:='';
     ClearTournamentPairingGrid(FGrid);
     Games := TJSONObject(Data).Find('games');
@@ -2698,6 +2744,7 @@ begin
     AMessage:='Apply or discard the pending tournament changes first';Exit(tsrCancelled);end;
   try
     ReadSettings;MaxConcurrentGames;
+    for Row:=1 to FGrid.RowCount-1 do if Copy(FGrid.Cells[TournamentColReason,Row],1,28)='Instance preparation failed: ' then FGrid.Cells[TournamentColReason,Row]:='';
     Eligible:=False;
     for Row:=1 to FGrid.RowCount-1 do
       if IsRowStartable(Row,nil) then Eligible:=True;
@@ -2710,9 +2757,11 @@ begin
       else AMessage:='Tournament start cancelled';Exit(tsrCancelled);end;
     AutoSaveTournament;
     if FStorageError<>'' then begin AMessage:=FStorageError;Exit(tsrFailed);end;
+    FInstanceError:='';FreeAndNil(FInstances);
     FCloseStopped:=False;FRunning:=True;FLastGameStartTick:=0;
     StartPendingGames;
     FTimer.Enabled:=FRunning or (ActiveRunningGameCount>0);UpdateButtons;
+    if FInstanceError<>'' then begin AMessage:=FInstanceError;Exit(tsrFailed);end;
     if FStorageError<>'' then begin AMessage:=FStorageError;Exit(tsrFailed);end;
     if (not FRunning) and (ActiveRunningGameCount=0) then begin
       AMessage:='No game could be started. See the tournament Reason column.';Exit(tsrFailed);
@@ -2735,11 +2784,15 @@ begin
 end;
 
 procedure TTournamentDialog.StopTournament;
+var Row:Integer;
 begin
   if FRefereeStopPending or ((not FRunning) and (ActiveRunningGameCount=0)) then Exit;
+  if FInstances<>nil then FInstances.Cancel;
+  for Row:=1 to FGrid.RowCount-1 do if Copy(FGrid.Cells[TournamentColReason,Row],1,26)='Preparing engine instances' then FGrid.Cells[TournamentColReason,Row]:='';
   FRunning:=False;FCloseStopped:=False;FRefereeStopPending:=True;
   StopRunningGames('Referee stopped tournament');
   FTimer.Enabled:=ActiveRunningGameCount>0;
+  ReleaseIdleInstances;
   UpdateButtons;
 end;
 
@@ -2905,6 +2958,81 @@ begin
   AutoSaveTournament;
 end;
 
+procedure TTournamentDialog.ReleaseIdleInstances;
+begin
+ if (not FRunning) and (ActiveRunningGameCount=0) then FreeAndNil(FInstances);
+end;
+
+function TTournamentDialog.PrepareInstances:Boolean;
+var Engines:TExternalEngineList;Demands:array of Integer;Keys,PlayerKeys:TStringList;
+ I,Capacity:Integer;CopyDef:TExternalEngineDefinition;Status:TJSONObject;NewGenerations,Reason,JudgeKey:string;JudgeSharesPlayer,HasDxp:Boolean;
+ procedure Add(Definition:TExternalEngineDefinition);
+ var Index:Integer;
+ begin
+  if Definition=nil then Exit;
+  Index:=Keys.IndexOf(EngineIdentityKey(Definition));
+  if Index<0 then begin
+   Index:=Keys.Add(EngineIdentityKey(Definition));CopyDef:=TExternalEngineDefinition.Create;CopyDef.Assign(Definition);Engines.Add(CopyDef);
+   SetLength(Demands,Index+1);Demands[Index]:=0;
+  end;
+  Inc(Demands[Index]);
+ end;
+begin
+ Result:=False;
+ try
+ Capacity:=MaxConcurrentGames;
+ if (Capacity=1) and (FInstances=nil) and (FInstanceGenerations='') then Exit(True);
+ if FInstances=nil then begin
+  Engines:=TExternalEngineList.Create;Keys:=TStringList.Create;PlayerKeys:=TStringList.Create;
+  PlayerKeys.Sorted:=True;PlayerKeys.Duplicates:=dupIgnore;HasDxp:=False;Demands:=nil;
+  JudgeKey:=EngineIdentityKey(ForfeitEngine);JudgeSharesPlayer:=False;
+  try
+   for I:=1 to FGrid.RowCount-1 do if IsRowStartable(I,nil) then begin
+    PlayerKeys.Add(EngineIdentityKey(EngineForRow(I,True)));PlayerKeys.Add(EngineIdentityKey(EngineForRow(I,False)));
+    HasDxp:=HasDxp or (EngineForRow(I,True).Kind=eekDxp) or (EngineForRow(I,False).Kind=eekDxp);
+    if (JudgeKey<>'') and ((EngineIdentityKey(EngineForRow(I,True))=JudgeKey) or
+      (EngineIdentityKey(EngineForRow(I,False))=JudgeKey)) then JudgeSharesPlayer:=True;
+    Add(EngineForRow(I,True));Add(EngineForRow(I,False));Add(ForfeitEngine);
+   end;
+   if Engines.Count=0 then Exit(True);
+   if HasDxp and (PlayerKeys.Count=2) and (Capacity>1) then
+    raise EInvalidOperation.Create('Automatic DXP instances require isolated endpoint rebinding, which is not supported yet. Use concurrent games = 1 for this two-engine match.');
+   FInstanceError:='';
+   FInstances:=TEngineInstancePreparation.Create(Engines,Demands,JudgeKey,JudgeSharesPlayer);
+  finally PlayerKeys.Free;Keys.Free;Engines.Free;end;
+ end;
+ FInstances.Grow(Capacity);
+ if not FInstances.Ready then begin
+  Status:=FInstances.Status;
+  try Reason:='Preparing engine instances: '+Status.Get('detail','')+' ('+IntToStr(Status.Get('done_bytes',Int64(0)))+'/'+IntToStr(Status.Get('total_bytes',Int64(0)))+' bytes)';
+  finally Status.Free;end;
+  LeaveEngineQueue;
+  for I:=1 to FGrid.RowCount-1 do if not IsRowRunning(I) and
+    not TournamentResultIsKnown(ParseTournamentResult(FGrid.Cells[TournamentColResult,I],FProfile.FileFormat)) and
+    ((FGrid.Cells[TournamentColReason,I]='') or TournamentReasonIsTransient(FGrid.Cells[TournamentColReason,I])) then FGrid.Cells[TournamentColReason,I]:=Reason;
+  Exit;
+ end;
+ FInstanceError:=FInstances.Error;
+ if FInstanceError<>'' then begin
+  FRunning:=False;LeaveEngineQueue;
+  for I:=1 to FGrid.RowCount-1 do if Copy(FGrid.Cells[TournamentColReason,I],1,26)='Preparing engine instances' then
+   FGrid.Cells[TournamentColReason,I]:='Instance preparation failed: '+FInstanceError;
+  ReleaseIdleInstances;Exit;
+ end;
+ NewGenerations:=FInstances.Data.Generations;
+ if (FInstanceGenerations<>NewGenerations) and HasStartedPlay then FInstanceEvidenceAmended:=True;
+ FInstanceGenerations:=NewGenerations;
+ for I:=1 to FGrid.RowCount-1 do if Copy(FGrid.Cells[TournamentColReason,I],1,26)='Preparing engine instances' then FGrid.Cells[TournamentColReason,I]:='';
+ Result:=True;
+ except on E:Exception do begin
+  FInstanceError:=E.Message;FRunning:=False;LeaveEngineQueue;
+  for I:=1 to FGrid.RowCount-1 do if not IsRowRunning(I) and
+   not TournamentResultIsKnown(ParseTournamentResult(FGrid.Cells[TournamentColResult,I],FProfile.FileFormat)) then
+    FGrid.Cells[TournamentColReason,I]:='Instance preparation failed: '+FInstanceError;
+  ReleaseIdleInstances;Result:=False;
+ end;end;
+end;
+
 procedure TTournamentDialog.StartPendingGames;
 var
   BusyEngineKeys, RequestKeys: TStringList;
@@ -2930,6 +3058,7 @@ begin
   StartedAny := False;
   try
     MaxGames := MaxConcurrentGames;
+    if not PrepareInstances then Exit;
   except on E: Exception do begin
     FStorageError := E.Message; FRunning := False;
     LeaveEngineQueue; UpdateButtons; Exit;
@@ -2983,7 +3112,8 @@ begin
       if not GameSetupForRow(Row, Setup) then Continue;
       GameObject := nil;
       try
-        FOnStartGame(Self, Setup, 'Tournament game', GameObject);
+        if FInstances<>nil then Setup.LaunchPlan:=FInstances.Data.AcquirePlan(Setup.WhiteEngine,Setup.BlackEngine,Setup.TimeForfeitEngine);
+        try FOnStartGame(Self, Setup, 'Tournament game', GameObject);finally Setup.LaunchPlan:=nil;end;
       except on E: Exception do begin StartFailure(Row, E.Message); Continue; end; end;
       if not (GameObject is TRunningGame) then begin
         StartFailure(Row, 'Game start was rejected'); Continue;
@@ -3070,6 +3200,7 @@ begin
     StartPendingGames
   else if ActiveRunningGameCount = 0 then
     FTimer.Enabled := False;
+  ReleaseIdleInstances;
   UpdateButtons;
 end;
 

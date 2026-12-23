@@ -123,7 +123,7 @@ begin
 end;
 procedure TournamentViewport(V:TGameVariant;Pairing,FontSize:Integer);
 var D:TTournamentDialog;P:TStartProbe;Engines:TExternalEngineList;E:TExternalEngineDefinition;
- G:TStringGrid;Timer:TTimer;Play:TButton;Saved:TMemoryStream;Had:Boolean;
+ Started:QWord;G:TStringGrid;Timer:TTimer;Play:TButton;Saved:TMemoryStream;Had:Boolean;
  I,Top,Last:Integer;Id:TGUID;Directory,FileName:string;Search:TSearchRec;
  C:TGameTreeCommand;Game:TRunningGame;
 begin
@@ -157,6 +157,12 @@ begin
   end;
   GuiTestConfirmationResult:=mrYes;
   try Play.Click;finally GuiTestConfirmationResult:=0;end;
+  // Concurrent tournaments now prepare their private locations before admission.
+  Started:=GetTickCount64;
+  while (P.Games.Count=0) and D.IsRunning and (GetTickCount64-Started<5000) do begin
+   Timer.Enabled:=False;Timer.OnTimer(Timer);Application.ProcessMessages;Sleep(5);
+  end;
+  Timer.Enabled:=False;
   Timer.Enabled:=False;
   Check((P.Games.Count=1) and (G.Row=1) and (G.TopRow=Top),'Play keeps the first row visible');
   Check(G.CellRect(G.Col,1).Top>=G.CellRect(G.Col,0).Bottom,'Play fully reveals a hidden/partly clipped selected first row');
