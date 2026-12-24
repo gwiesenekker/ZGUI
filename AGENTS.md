@@ -50,7 +50,8 @@ in the changelog.
 
 - Commit each implementation and its `CHANGELOG.md` entry together in a single
   commit. Describe the actual changes to ZGUI. Omit commit IDs, review references,
-  proposals and references to local work notes.
+  proposals and references to local work notes. Record validation, test results
+  and benchmark measurements in local work notes under `chatgpt/` instead.
 - Explicitly requested application branding is permitted; it must not change
   behaviour.
 - Never modify `/tmp2/gwies/GWDGUI`.

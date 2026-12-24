@@ -9,12 +9,11 @@ ZGUI changes, newest first, starting from the GWDGUI 3.4 baseline.
 - Concurrent chess and draughts tournaments try symbolic links for each declared file or folder in each private instance, including when concurrency increases. Windows tries unprivileged creation first, then standard permissions. Unavailable links fall back to private copies within the shared copy budget.
 - Both platforms keep declared data out of the frozen template. Executables and writable settings stay private. The manual and editor explain the behaviour.
 
-### Tournament preparation, copy budget and test fixes — 2026-12-23
+### Tournament preparation and copy budget — 2026-12-23
 
 - Chess and draughts can retry failed instance preparation with **Play** after correcting the cause. The retry clears preparation failures only.
 - Read the workspace marker through its existing exclusive handle so Windows can clean up abandoned instances.
 - Add **Engine instance copy budget...** to the Engines context menu. All tournaments share a persistent limit of 1024 MiB by default. Errors report the batch estimate and existing reservations. Each instance retains its private executable and the template stays separate.
-- Check the chess save version against instance metadata, allow slower native window startup and shutdown, and report failing layout assertions and suite exit codes.
 
 ### Read-only data editor validation — 2026-12-23
 
@@ -53,14 +52,6 @@ Both editor views now identify the offending entry and stay open if the list inc
   their existing endpoints; independent DXP registrations can still run in a
   multi-engine schedule. A two-engine DXP match needing multiplication is refused
   before play. DXP port-zero semantics are unchanged, as requested.
-- Validation: full regression passed; all 33 shared GUI suites passed across the
-  full run and focused rechecks for the new storage schema and preserved shared
-  behavior. Direct instance tests: 42; read-only-data editor: 67; mixed-game GUI:
-  301; DXP local-peer checks passed. Dedicated tests cover
-  real concurrent UCI/Hub processes, large read-only data, size rejection before
-  copying, source canaries/INI isolation, live growth/decrease, cancellation,
-  independent owners, adjudication and identical saved pair/SPRT replay. Native
-  Windows execution and sharing optimization remain outstanding.
 
 ### Engine launch leases and read-only data declarations — 2026-12-23
 
@@ -77,28 +68,18 @@ Both editor views now identify the offending entry and stay open if the list inc
   use: automatic copies, actual read-only sharing and additional tournament
   capacity are not enabled yet. Manual documents this boundary. DXP port-zero
   semantics are unchanged, as requested.
-- Validation: full regression passed; all 33 GUI suites passed (31 in the full
-  run, then the two affected concurrent-engine fixtures passed after isolating
-  their installations). Dedicated lease checks: 23; read-only-data checks: 41;
-  table/JSON GUI checks: 67; DXP local-peer checks passed. Native Windows QA
-  remains outstanding.
 
 ## 1.3 — 2026-11-25
 
 ### Prepare the embedded release number for 1.3 — 2026-11-25
 
 - Set AppReleaseVersion to 1.3, so About and --version identify subsequent Linux
-  and Windows builds as 1.3-<short commit ID>. Align current manual examples and
-  version checks. Release branding only; game behavior is unchanged.
-- Validation: version/build-info checks and all 33 shared GUI suites passed.
-  Existing Windows binaries require rebuilding.
+  and Windows builds as 1.3-<short commit ID>. Align current manual examples. Release branding only; game behavior is unchanged.
 
 ### Document the Windows version-command prompt quirk — 2026-11-25
 
 - Explain that cmd can display its prompt before the --version output, making
   ZGUI appear to hang after it has already exited. Enter redraws the prompt.
-- Documentation only; application behavior is unchanged. Validate the embedded
-  manual and rebuild the installed Linux executable with the updated Help text.
 
 ### Match SCU version reporting and Windows build entry point — 2026-11-24
 
@@ -113,16 +94,7 @@ Both editor views now identify the offending entry and stay open if the list inc
   failed-publish safeguards and the current Lazarus argument/override behavior.
   Preserve a cmd-only fallback; Windows IDE and batch builds share the existing
   native generator and configured FPC/resource compiler.
-- Applies equally to chess and draughts; game execution and GUI layout are
-  unchanged. Update documentation and version/build/startup checks.
-- Validation: full regression passed. The full GUI run passed 32 suites; the
-  fresh-start resize check inherited prior suites' saved profile and timed out
-  closing. Give it a private profile per game; both games then passed against
-  the same executable, completing all 33 suites individually. Includes actual
-  display-free --version, About, 119 integrated CLI checks, 473 tournament-tab
-  checks and 11,258 layout checks. Generator parity/archive/no-Git checks passed.
-  The shared cmd publisher passes all 12 Wine replacement scenarios. Native
-  Windows PowerShell/console QA remains outstanding; cross units are missing.
+- Update the version and build documentation.
 
 ### Configure registered engines through the interactive CLI — 2026-11-24
 
@@ -140,13 +112,6 @@ Both editor views now identify the offending entry and stay open if the list inc
 - Publish existing settings serializers through the atomic-file helper. Restore
   prior files/definition on reported multi-file write failures. Add configuration
   examples and a parameter reference to the embedded manual and startup help.
-- Validation: full regression passed, including 18 configuration storage/rollback
-  checks. All 32 GUI suites passed individually: the full run passed 31; its
-  pipe suite timed out clicking a close dialog, then passed unchanged on rerun
-  (115 checks). Focused interactive CLI checks passed (331), as did 473
-  tournament-tab and 11,258 layout checks. Windows build-script checks passed
-  under Wine; cross-compilation skipped missing target units. Native Windows
-  console/pipe verification remains outstanding.
 
 ### Require separate engine installations and fix cross-table resizing — 2026-11-24
 
@@ -161,15 +126,9 @@ Both editor views now identify the offending entry and stay open if the list inc
   reports the conflict. The legacy allow_shared_executable flag cannot waive it.
 - Reuse existing engine definitions, launch guards and editor validation. Preserve
   UCI options/environment metadata, shared-parameter compatibility and saved game
-  data. Update both games' manual and test fixtures for separate installations.
+  data. Update the manual for both games for separate installations.
 - Allow resizing the cross-table divider after Engine and preserve user widths by
   engine/statistic role across result and participant refreshes, for both games.
-- Validation: GTK2 application build and full regression passed. All 32 GUI
-  suites passed, including 26 installation/divider GUI checks, 473 tournament-tab checks and 11,258 layout checks. Tournament
-  preservation, chess tournament and 21 core installation checks passed.
-  Windows batch checks passed
-  under Wine; cross-compilation was unavailable (missing target units). Native
-  Windows verification remains outstanding.
 
 ### Configure private engine environments — 2026-11-24
 
@@ -182,14 +141,6 @@ Both editor views now identify the offending entry and stay open if the list inc
   Linux passes it to TProcess; Windows uses a Unicode child environment block.
   Apply it to editor probes, UCI/Hub runtime workers and local DXP launches, without
   changing the parent environment or remote DXP peers. Both games are supported.
-- Add isolation, inheritance, empty-value, registry, identity and end-to-end local
-  UCI/Hub/DXP launch checks plus GUI table/JSON/acceptance/editor-reuse checks.
-- Validation: application build and full regression passed; all 31 GUI suites
-  passed, including 33 environment editor checks and 11,258 layout checks. Final
-  focused environment checks passed (35), covering real UCI/Hub/local DXP launches
-  and duplicate inherited entries. Windows batch checks passed under Wine; Windows
-  cross-compilation skipped (missing target units). Native Windows environment
-  execution remains outstanding.
 
 ### Embed the Markdown manual as a resource — 2026-11-20
 
@@ -203,13 +154,6 @@ Both editor views now identify the offending entry and stay open if the list inc
 - Use the configured Windows FPC installation's fpcres.exe; Linux uses fpcres
   on PATH. Keep resource inputs separate from FPC's unit output to prevent its
   resource-copy step from overwriting an input with itself.
-- Validation: GTK2 build and full regression passed; all 30 GUI suites passed,
-  including Help/menu/search/reflow, both game contexts and 11,258 layout checks.
-  Python and native Pascal generator checks passed for Unicode/space/apostrophe
-  paths, CRLF, clean/dirty/archive/no-Git builds, missing compiler/input failures,
-  conflicting external manuals and the IDE fallback. Windows build.bat checks
-  passed under Wine. Windows cross-compilation was skipped (missing FPC target
-  units); native Windows execution remains unverified.
 
 ## 1.2 — 2026-11-18
 
@@ -222,11 +166,6 @@ Both editor views now identify the offending entry and stay open if the list inc
   and all MCTS rows. Applies to both chess and draughts.
 - Preserve the shared memo minimum when reserving annotator space, so the status
   log remains at least as tall as the actual No PV box after a font change.
-  Keep the existing two-readable-line checks and add measured failure details.
-- Add repeated shrink/grow GUI checks plus a real-executable native resize,
-  idle-CPU and clean-close probe for both games. Hidden tests can select a laptop
-  screen size. A watchdog failure now exits without GTK finalization on its
-  worker thread; expected-failure probes verify the diagnostics and exit code.
 - Keep oldest-ready precedence, while allowing one successful shared-key
   backfill behind a turn blocked by live reservations. Polls and failed launches
   do not spend the allowance; refreshes do not replenish it. Use the existing
@@ -240,12 +179,6 @@ Both editor views now identify the offending entry and stay open if the list inc
   FEN counters and strict non-ballot FEN entry remain unchanged. Add .epd to the
   chess ballot picker and document both formats and queue policy.
 - Stop tracking the obsolete PDF and ignore local minidumps.
-- Validation: GTK2 build, full regression, tournament, DXP and lifecycle checks
-  passed. All 30 GUI suites passed, including 11,258 font/window/DPI assertions,
-  287 setup/preferences checks, 203 readability checks and 473 tournament-tab
-  checks. Native application resize/idle/clean-close checks passed for both games
-  on a hidden 1366x768 display, accepting 1083x600, 1300x690 and 1366x700.
-  The 79-position ballot passed the focused 250-check test. Native Windows console and pipe testing remains outstanding.
 
 ## 1.1 — 2026-11-18
 
@@ -260,25 +193,11 @@ Both editor views now identify the offending entry and stay open if the list inc
 - Document SQLite runtime loading: 64-bit sqlite3.dll for Windows databases and
   the libsqlite3.so loader name on Linux, including Windows troubleshooting.
 - Update README and release notes for 1.1.
-- Validation: manual rendering at 40/80/140 columns, all CLI parameters present,
-  and built-in Help/menu/search checks passed. The application source retains
-  its passing full regression and 29 GUI suites. No game/engine code changes.
 
-### Align laptop test conditions and diagnose layout stalls — 2026-11-18
+### Clarify private UCI option storage — 2026-11-18
 
-- Measure fresh chess/draughts main windows and tournament tabs with their default
-  fonts before font stress. Keep font/DPI containment checks separate from the
-  laptop-height acceptance limit. Report actual fonts, dimensions and minima.
-- Add test-only bounds-count and independent deadline watchdogs with stage/control
-  diagnostics, plus subprocess checks for both failure paths. Product layout and
-  tournament behaviour remain unchanged for both games.
 - Clarify that private UCI options do not isolate engine-written logs/learning
   files. The history-editing/archive distinction is already documented.
-- Validation: GTK2 application build, full regression and all 29 GUI suites passed
-  (11,258 layout checks; 125 readability checks; 447 tab checks; both watchdog
-  probes). Inter as GTK's default font also passed readability, presentation and
-  the main-only layout matrix (1,204 checks). Native Windows CLI verification
-  remains outstanding.
 
 ### Per-engine UCI options, Game Tree deletion and tournament saves — 2026-11-17
 
@@ -293,12 +212,6 @@ Both editor views now identify the offending entry and stay open if the list inc
   finished-runner snapshots from restoring an edited history tree.
 - Capture tournament history removal and persist it once, rather than saving for
   both GameStopped and GameRemoved. Ordinary immediate saves are unchanged.
-- Strengthen laptop sizing checks for both games using the Inter font.
-- Validation: full regression, lifecycle, DXP and both tournament checks passed;
-  74 new tree-deletion checks, 102 UCI adapter checks, 54 deletion GUI checks and
-  314 end-reason/save checks. All 28 GUI suites and the GTK2 application build passed.
-  Wine build.bat checks pass; native Windows interactive CLI verification remains
-  outstanding, and Win64 cross checks lack the required compiler units.
 - Manual updated for private UCI options and tree deletion. Older ZGUI builds do
   not read private registration options: rebuild both platform versions together.
 
@@ -306,9 +219,6 @@ Both editor views now identify the offending entry and stay open if the list inc
 
 - Create database and Open game now use OK for game selection; move selection
   retains Play move. Applies to both chess and draughts.
-- Validation: GTK2 build and fresh chess-board, draughts/main-form boundaries and
-  multi-game GUI checks passed. All 27 GUI suites and both tournament checks also
-  passed. Native Windows QA remains outstanding.
 
 ### Release finished-game engine workers and stop CLI transport once — 2026-11-17
 
@@ -319,28 +229,17 @@ Both editor views now identify the offending entry and stay open if the list inc
   Finished history retains its snapshots/tree/logs without idle protocol workers;
   avoids serial worker waits on the GUI thread for retained finished games.
   Applies to chess and draughts; no pairing, clocks, results or persistence changes.
-- Validation: full regression (2,242 new lifetime checks; 60 CLI transport checks),
-  lifecycle, DXP, both tournament checks and all 27 GUI suites passed. A temporary
-  160-game Stockfish CLI match returned from 7 threads before to 6 afterward;
-  idle CPU sampled at 0.5% of a core before/after. GUI close took 0.53 s including
-  confirmations (0.053 s after the final Discard), exit code 0. GTK2 build passed;
-  native Windows QA remains outstanding.
 
 ### Keep draughts square labels clear of pieces — 2026-11-17
 
 - Move square numbers closer to the upper-left corner and size their font in
   pixels relative to the square, avoiding overlap with the pieces.
 - Draughts-only rendering change; chess rendering is unchanged.
-- Validation: the GTK2 multi-game GUI checks passed for chess and draughts.
 
 ### Fix Windows tournament-lock compilation — 2026-11-17
 
 - Qualify both environment lookups with SysUtils to resolve the string-returning
   function when the Windows unit is imported.
-- Validation: chess and draughts tournament checks passed. The full Linux GUI
-  run passed 23 suites; setup_preferences_check, gui_layout_check,
-  engine_parameter_scroll_check and main_readability_gui_check failed.
-  Native Windows compilation remains to be verified.
 
 ### Shuffle opening pairs before tournament pairing — 2026-11-17
 
@@ -356,11 +255,7 @@ Both editor views now identify the offending entry and stay open if the list inc
   existing ballot metadata. Loading, resuming, game replay and SPRT queries do
   not reshuffle. Older files default to false; no save-format version bump is
   needed because existing readers already preserve the embedded position order.
-- Update the built-in manual and both-game unit/GUI/CLI tests. GTK2 build, full
-  regression, both tournament checks and all 27 GUI suites passed (248 ballot GUI
-  checks; 263 interactive CLI checks). Ballot unit checks: 224, or 225 including
-  the actual 79-position/158-game ballot. Font/DPI layout checks and screenshot
-  inspection passed. Native Windows execution remains outstanding.
+- Update the built-in manual for shuffled opening pairs.
 
 ### Preserve terminal results before timeout adjudication — 2026-11-17
 
@@ -371,11 +266,6 @@ Both editor views now identify the offending entry and stay open if the list inc
   side whose clock expired. The default Orchestrator timeout policy is unchanged.
 - Use “Adjudicator” in evaluation reasons and manual examples. Explain terminal
   precedence and the symmetric policy in the built-in manual.
-- Validation: GTK2 build, full regression and both tournament checks passed.
-  All 27 GUI suites verified after updating the reason-prefix check/formatter
-  (464 timeout GUI checks); engine-reason checks rerun and passed. Focused timeout
-  tests: 127 assertions; the new checkmate case fails against the old orchestrator.
-  Native Windows execution remains outstanding.
 
 ### Describe SPRT progress and result in one line — 2026-11-17
 
@@ -388,10 +278,7 @@ Both editor views now identify the offending entry and stay open if the list inc
   provenance and statistical calculations. Add the requested 0/+5 Elo, 5% error
   example comparing an early stop at pair 42 with a full 79-pair tournament.
 - Use standard label drawing with end ellipsis at narrow widths, with status
-  hints disabled. Update the manual and both-game status checks.
-- Validation: GTK2 build, all 27 GUI suites (140 focused SPRT assertions), full
-  regression and both tournament checks passed. Checked normal/enlarged-font
-  captures. Native Windows execution remains outstanding.
+  hints disabled. Update the manual.
 
 ### Arrange tournament settings in six aligned rows — 2026-11-17
 
@@ -408,11 +295,6 @@ Both editor views now identify the offending entry and stay open if the list inc
 - Update the built-in manual to match the six-row arrangement.
 - Inspect the reported two-engine SB values: both equal 159*157/2 = 12481.5
   under the existing calculation; scoring code is unchanged.
-- Validation: GTK2 build, all 27 GUI suites, full regression and both tournament
-  suites pass. Focused six-row font/window/DPI inspection passes 1552 assertions
-  and populated-engine presentation checks pass 258 assertions. Inspect normal
-  and enlarged-font captures on the hidden display. Native Windows execution
-  remains outstanding.
 
 ### Refresh SPRT comparison immediately after loading — 2026-11-17
 
@@ -422,12 +304,6 @@ Both editor views now identify the offending entry and stay open if the list inc
 - Reconcile underlying keys and displayed selections even when the participant
   list is unchanged. Repeated loads of older two-engine events without SPRT
   metadata initialize exploratory defaults instead of retaining empty keys.
-- Add both-game checks for fresh stored-design loads, immediate pane opening,
-  reset/reload, repeated legacy loads, exploratory provenance and unchanged
-  source files, without queries masking the display refresh.
-- Validation: GTK2 build, all 27 GUI suites (118 focused live-SPRT assertions),
-  full regression and both tournament suites pass. Native Windows execution
-  remains outstanding.
 
 ### Open saved tournament games in Game History — 2026-11-17
 
@@ -440,11 +316,7 @@ Both editor views now identify the offending entry and stay open if the list inc
   its moves/annotations. Unplayed rows do not create placeholders.
 - Keep imported history independent of the tournament tab and leave source files
   unchanged. Reuse clock configuration while allowing history viewing with a
-  missing adjudicator. Update the manual and both-game GUI coverage.
-- Validation: GTK2 build, all 27 GUI suites (33 focused saved-history assertions,
-  including missing-adjudicator viewing; 415 complete tab assertions), full
-  regression and both tournament suites pass. No test memory leaks reported.
-  Native Windows execution remains outstanding.
+  missing adjudicator. Update the manual.
 
 ### Add optional Time forfeit adjudication — 2026-11-17
 
@@ -459,16 +331,10 @@ Both editor views now identify the offending entry and stay open if the list inc
 - Persist nondefault policies in guarded version-5 tournament documents; older
   files keep existing behavior and older binaries refuse new policies. CLI uses
   the same controls and execution, with optional ID/key engine disambiguation.
-- Clarify the live GSPRT pane button as “SPRT settings...” following user QA;
+- Clarify the live GSPRT pane button as “SPRT settings...”;
   replace its log-like status with a heading and readable pair/provenance text,
   and show LLR beside the graph. Add point markers and hover hints for opening
   number, LLR, prefix estimated logistic Elo and the first crossing, using the score-history hint behavior.
-- Validation: GTK2 application/test builds, full regression and both tournament
-  suites pass. The final combined 27 GUI suites pass, after fixes for locale,
-  native page-inset sizing and deterministic close automation (415 tab,
-  107 pipe/application, 88 graph assertions). Real protocol cancellation
-  checks pass 22 assertions and policy checks pass 68. Native Windows execution
-  remains outstanding.
 
 ### Add live paired GSPRT tournament comparison — 2026-11-17
 
@@ -485,14 +351,8 @@ Both editor views now identify the offending entry and stay open if the list inc
   metadata and reconstruct evidence on reload; label exploratory, preconfigured
   and amended comparisons. Swiss and incomplete single-leg schedules report why
   they are unavailable. No automatic stopping or new scheduler.
-- Update the built-in manual, numerical/reference tests, both-game GUI tests and
-  real pipe checks. Add a measured composite-panel boundary so the form fitter
+- Update the built-in manual. Add a measured composite-panel boundary so the form fitter
   does not override the new pane's internal native control sizing.
-- Validation: GTK2 build, all 25 GUI suites (84 live-SPRT, 255 CLI GUI,
-  107 pipe/application and 301 multi-game assertions), full regression and both
-  tournament suites pass. Independent numerical checks pass 29 assertions.
-  Inspect normal/enlarged-font screenshots on a hidden display. Native Windows
-  execution remains outstanding.
 
 ### Follow new games while watching the finished list tail — 2026-11-17
 
@@ -504,10 +364,7 @@ Both editor views now identify the offending entry and stay open if the list inc
 - Intentionally change background-arrival selection for both games, including
   across tournament tabs/game types. Preserve explicit New Game/replay selection,
   GUI layout, runners, clocks, game trees and tournament execution.
-- Extend multi-game GUI checks and update the built-in manual.
-- Validation: GTK2 build, all 24 GUI suites (301 multi-game assertions), full
-  regression and both tournament suites pass. Native Windows execution was not
-  performed.
+- Update the built-in manual.
 
 ### Expose opening-pair results in CLI tournament queries — 2026-11-17
 
@@ -518,12 +375,7 @@ Both editor views now identify the offending entry and stay open if the list inc
   opening number. Default/pairs=false response shape is unchanged. Referee edits,
   rescheduling and saved-event reloads are reflected without a second cache or
   storage schema change. No GUI layout or game execution changes for either game.
-- Add tests for colour/format normalization, equal aggregate WDL with different
-  pair evidence, saved membership versus adjacency/FEN, later pairs completing
-  first, rescheduling/reload, unchanged files and a real 79-pair pipe response.
-  Update the manual and Windows checklist; native Windows QA remains outstanding.
-- Validation: GTK2 build, all 24 GUI suites (239 CLI GUI and 105 integrated
-  application assertions), full regression and both tournament suites pass.
+- Update the manual and Windows checklist.
 
 ### Add interactive stop_tournament — 2026-11-17
 
@@ -531,21 +383,13 @@ Both editor views now identify the offending entry and stay open if the list inc
   immediately; keep engine shutdown, queue withdrawal, referee reasons and
   persistence on the existing path. Repeated stops are harmless; other events
   continue. Validate session tab/event identity and retain modal BUSY protection.
-- Add live/queued and both-game command tests, including unknown, closed,
-  replaced and malformed IDs, preserved results/files and real-executable pipes.
-  Update built-in help, the manual and Windows checklist. GUI layout and normal
-  GUI Stop behavior are unchanged for chess and draughts.
-- Validation: GTK2 build, all 24 GUI suites (133 CLI GUI and 93 integrated
-  application checks), full regression, both tournament suites, lifecycle and
-  local TCP DXP checks pass. Native Windows QA remains outstanding.
+- Update built-in Help, the manual and Windows checklist.
 
 ### Add interactive CLI command and parameter reference — 2026-11-16
 
 - Add tables for all three interactive commands, every tournament parameter,
   defaults and units, engine selectors, query response fields and separate
   startup forms. Include a start/query example for chess and draughts users.
-- Documentation only; application behavior and layout are unchanged. Manual
-  document and built-in Help checks pass.
 
 ### Document Windows interactive CLI testing — 2026-11-16
 
@@ -554,9 +398,7 @@ Both editor views now identify the offending entry and stay open if the list inc
   modal BUSY, EOF and normal close behavior for chess and draughts.
 - Include cmd pipe and multi-command-file examples, expected JSON output,
   session-ID lifetime, immediate query semantics, separate diagnostics and the
-  five-tournament stdout-isolation check. Native Windows QA remains outstanding.
-- Documentation only; application behavior and layout are unchanged. Manual
-  document and built-in Help checks pass.
+  five-tournament stdout-isolation check.
 
 ### Interactive CLI output and tournament startup errors — 2026-11-16
 
@@ -571,17 +413,11 @@ Both editor views now identify the offending entry and stay open if the list inc
   existing analysis log instead of modal popups, keeping queries available.
   Ordinary GUI sessions retain modal notices; other modal dialogs still return
   BUSY to CLI commands. Shared tournament execution and the GUI layout are unchanged.
-- Extend integrated checks to five tournaments in the harness and actual ZGUI,
-  buffered diagnostics, shutdown bytes, queued engine-failure notices, exact name
-  errors and refusal without tabs/files. Correct the test's window lookup to
-  require both process and title. Update the built-in manual and Windows checklist.
-- Validation: GTK2 build, full regression (20 terminal transport checks),
-  all 24 GUI suites including the actual executable with five tournaments, both
-  tournament suites, lifecycle and DXP passed. Windows remains unverified.
+- Update the built-in manual and Windows checklist.
 
 ### Connect interactive --cli to the existing executable — 2026-11-16
 
-- Connect the terminal to the shared actions and transport. Native Windows testing remains outstanding.
+- Connect the terminal to the shared actions and transport.
 - Enable `zgui --cli` after normal GUI initialization. The existing GUI event
   timer dispatches owned requests to list_engines, run_tournament and
   query_tournament; no second tournament execution path. Both chess and draughts
@@ -593,16 +429,9 @@ Both editor views now identify the offending entry and stay open if the list inc
   Relative ballot paths stay anchored to the launch directory even after GUI
   dialogs change the working directory; an explicit empty ballot is rejected.
 - Extend the built-in manual with commands, selectors, defaults/units, JSON
-  responses/errors, score/pair perspective, path quoting, platform behavior and
-  outstanding Windows QA.
-- Add pipe-to-GUI integration checks for both games, real modal dialogs, live
-  boards, GUI Stop, EOF and blocked/idle shutdown, plus an actual-binary smoke
-  check on isolated displays. Build, full regression suite, both tournament suites
-  and all 24 GUI checks pass. Startup parser: 64 assertions; shared CLI GUI: 91;
-  integrated sessions including the actual executable: 39. Native Windows QA
-  remains outstanding.
+  responses/errors, score/pair perspective, path quoting, platform behavior.
 
-### Shared interactive-CLI actions and transport validation — 2026-11-16
+### Shared interactive-CLI actions and transport — 2026-11-16
 
 - Add shared tournament controls for the interactive CLI, including
   typed fresh-match configuration, result-returning pairing creation, command-mode
@@ -618,30 +447,19 @@ Both editor views now identify the offending entry and stay open if the list inc
   literal. Route shutdown diagnostics to stderr.
 - Prepare the cancellable terminal/pipe transport, Unicode Windows dedicated
   console backend, and a native Windows helper.
-- Tests: application build, full regression suite, both tournament suites and all
-  23 GUI suites pass on hidden displays. Text/UTF-8: 42 checks; Linux transport:
-  20 checks, including Ctrl+C with two engine peers, background terminal input
-  and preserving shell terminal flags. Extended GUI handler check: 85 assertions. Native Windows execution is outstanding.
 
 ### CLI file handling and read-only tournament viewing — 2026-11-16
 
 - Both chess and draughts archives can open read-only when directory permissions
   prevent writing. Label the tab/caption; disable editing, Play, saving, pairing
   and referee/replay mutations. Skip automatic saves and close without a save
-  prompt. Held or uninspectable locks still refuse opening. Test missing sidecars,
-  writable/non-writable existing sidecars, mode-555 folders, permission restoration
-  and preservation of snapshot/publication bytes. Writable tournaments retain the
-  same game and tournament execution.
+  prompt. Held or uninspectable locks still refuse opening.
 - Report missing tournament files with the expanded path. Reuse the existing
   scrollable text dialog for CLI help, preserving blank lines and one OK button.
   A missing option value now says “Expected a value for --file.”
 - Acquire Linux lock descriptors atomically with O_CLOEXEC; retain checked fcntl
   fallback on other Unix systems. No change to engine process management.
 - Update the built-in manual.
-- Validation: build, full regression suite, both tournament suites and all 22
-  GUI suites pass on hidden displays; focused CLI checks: 103 assertions; parser:
-  56; layout: 10,618; tournament tabs: 392. Native Windows execution remains
-  outstanding; the local compiler has no Win64 RTL.
 
 ### Start live tournaments from the existing executable — 2026-11-16
 
@@ -661,11 +479,6 @@ Both editor views now identify the offending entry and stay open if the list inc
   remain on disk to avoid unlink races and are ignored by Git. Existing snapshot
   formats and engine installations are unchanged.
 - Extend the built-in manual.
-- Validation: application compilation, full regression suite, both tournament
-  suites and all 22 GUI suites pass (hidden displays). Parser: 54 assertions;
-  expanded live CLI/file-lock check: 52 assertions; layout: 10,618 checks; tabbed
-  tournaments: 392 checks. Native Windows execution remains outstanding; the
-  installed compiler has no Win64 RTL, so cross-compilation is unavailable.
 
 ### Reserve space for the ballot position count — 2026-11-15
 
@@ -674,11 +487,6 @@ Both editor views now identify the offending entry and stay open if the list inc
   longer actual captions and include the count cell in the row's minimum width.
   Both chess and draughts use this presentation; game/scheduling/storage
   behavior is unchanged.
-- Extend the existing GUI check for blank startup, clear/reset and text/bounds
-  fit at normal/enlarged fonts. The actual 79-position file passes 284 combined
-  assertions without reported leaks. Application compilation, all 21 GUI suites
-  and both tournament suites pass; layout sweep: 10,618 checks. All GUI execution
-  uses hidden displays. Native Windows visual confirmation remains pending.
 
 ### Opening ballot files for chess and draughts tournaments — 2026-11-15
 
@@ -697,14 +505,7 @@ Both editor views now identify the offending entry and stay open if the list inc
   does not depend on an external file. Validate snapshots before replacing state;
   older versions reject these files. Ordinary tournament formats remain unchanged.
   Clear pairing before changing/clearing a ballot; game switching resets it.
-- Add both-game parser/pairing/record checks and a GUI workflow suite, and update
-  the manual/README. Focused checks pass: 31 core assertions with the actual ballot,
-  and 94 GUI assertions including scheduler handoff, FEN export and missing files.
-  Application compilation, full both-game regressions, DXP peer checks, all 21
-  GUI suites and both tournament suites pass.
-  The actual file also passes 255 GUI assertions, including all 158 saved game
-  setups; layout sweep passes 10,618 checks and tournament tabs 392. GUI runs use
-  isolated hidden displays; native Windows visual QA remains outstanding.
+- Update the manual and README for opening ballots.
 
 ### Fit the complete MCTS grid at startup — 2026-11-02
 
@@ -712,13 +513,6 @@ Both editor views now identify the offending entry and stay open if the list inc
   statistics grid to its full content plus native borders. Include that height
   in the analysis panel's minimum. Chess and draughts retain the same grid,
   columns, labels, font, scroll behavior and engine/game infrastructure.
-- Add startup/game-switch/font/window regressions to the existing readability
-  suite. The new check reproduces 136 pixels of content in a 104-pixel viewport
-  before the fix. Afterwards all 125 focused checks pass, including full rows,
-  ancestor bounds and existing FEN/notation/laptop-height checks, without leaks.
-- Application compilation, all 20 GUI suites and both tournament suites pass.
-  Layout sweep: 10,426 checks; tournament tabs: 380 checks. GUI execution uses
-  isolated hidden displays; native Windows visual confirmation remains pending.
 
 ## 1.0 — 2026-11-01
 
@@ -732,10 +526,6 @@ Both editor views now identify the offending entry and stay open if the list inc
   release packages and scratch exports while retaining source/test fixtures.
 - Provide Linux and author-built Windows x86_64 executables and portable packages,
   with SHA1SUMS and SHA256SUMS. No engines, local preferences or piece font bundled.
-- Application functionality was verified by both-game regressions, all 20 GUI
-  suites and both tournament suites; the final Linux status-bar fix was visually
-  confirmed by the user. Native Windows build and visual QA were supplied by
-  the user. Release packaging/build checks are recorded in the release notes.
 
 ### Remove excess height inside the Linux engine status bar — 2026-11-01
 
@@ -743,10 +533,6 @@ Both editor views now identify the offending entry and stay open if the list inc
   plus native edge space, instead of accepting a potentially larger preferred
   height from GTK2's separate theme widget. Keep Windows native sizing. Both
   chess and draughts retain the same engine counts, hints and bottom alignment.
-- Extend the existing font/window/DPI sweep to check compact GTK height, not
-  merely bottom-edge placement. Focused checks pass 1,204 assertions with no
-  reported leaks. Application compilation, all 20 GUI suites and both tournament
-  suites pass. Full layout sweep: 10,426 checks; tournament tabs: 380 checks.
 
 ### Engine compatibility flags and optional DXP PV — 2026-11-01
 
@@ -766,12 +552,7 @@ Both editor views now identify the offending entry and stay open if the list inc
 - Reuse bounded output framing for Hub/UCI/DXP. Frame mixed LF/CRLF lines
   separately on Windows, preserve fragmented lines and recover after oversized
   output. Preserve existing engine ownership, game, clock and tournament logic.
-- Update built-in Help. Parser checks pass 23 assertions; both-game regressions,
-  DXP socket checks, both tournament suites and application compilation pass.
-  All 20 GUI suites pass (including 22 flags-editor, 10,410 layout and 380
-  tournament-tab checks); UCI pondering passes 188 assertions and Hub 90.
-  All GUI runs use isolated hidden displays.
-  Native Windows QA and a matching Windows executable rebuild remain pending.
+- Update built-in Help.
 
 ### Guard tournament Play and refresh switched-game titles — 2026-11-01
 
@@ -783,12 +564,6 @@ Both editor views now identify the offending entry and stay open if the list inc
 - Fix the stale game suffix after switching a tournament in place.
   Emit the existing title-change notification after reset; retain tournament name,
   duplicate-name IDs, native controls and other tabs' captions.
-- Add both-game regressions for fresh/created/loaded/cleared pairings, a direct
-  callback, both title-switch directions and the second tournament tab. The stale
-  title test fails before the fix; focused checks pass 203 assertions afterwards.
-  Application compilation, all 19 GUI suites and both tournament suites pass.
-  Final tab suite: 380 checks, with zero reported leaks. All GUI execution uses
-  hidden displays; native Windows QA remains pending.
 
 ### Show engine use in the native status bar — 2026-11-01
 
@@ -798,12 +573,6 @@ Both editor views now identify the offending entry and stay open if the list inc
 - Use native sizing with a font-measured minimum height, zero external bottom
   spacing and a measured text minimum including room for the size grip. Disable AutoHint so menu hints do not
   replace the engine count. No shared layout-helper changes are needed.
-- Extend multi-game, UCI and layout checks for the native status bar, absence of
-  the old label, bottom-edge placement, font fit and preserved counts. Focused
-  multi-game checks pass 175 assertions. Application compilation, all 19 GUI
-  suites and both tournament suites pass; layout/font/DPI checks pass 10,410
-  assertions and tournament tabs 364, with zero reported leaks on the final runs.
-  GUI tests use isolated hidden displays; native Windows visual QA is pending.
 - Update built-in Help.
 
 ### Reuse tournament controls and compact measured fields — 2026-11-01
@@ -822,11 +591,6 @@ Both editor views now identify the offending entry and stay open if the list inc
   margins. Apply to Tournament, New Game, Database, Preferences and annotator
   time. Preserve input validation and larger accepted values. Size fixed-choice
   row dropdowns to their entries rather than stretching them across the window.
-- Both games share these presentation changes. Application compilation, the full
-  headless regression, all 19 GUI suites and both tournament suites pass. Final
-  tournament-tab checks: 364; layout/font/window/DPI checks: 10,394; reported heap
-  checks show zero leaks. All GUI execution uses hidden displays. Native Windows
-  visual QA remains pending. Unrelated engine-feature work is excluded.
 
 ### Tournament controls and game-independent referee reasons — 2026-11-01
 
@@ -847,11 +611,6 @@ Both editor views now identify the offending entry and stay open if the list inc
   Engine crashes still leave `*` for referee adjudication/rescheduling.
 - Update built-in Help with controls, loading behaviour and a reference of reason
   families for chess, draughts, clocks, engines, referee actions and diagnostics.
-- Validation: application compilation, the complete headless regression, all 19
-  GUI suites and both tournament suites pass. Layout: 9,730 checks; reasons:
-  290; tournament tabs: 267; focused Stop checks: 73; chess tournament: 101.
-  Reported heap checks show zero leaks. GUI tests use separate hidden displays.
-  Native Windows QA remains pending; unrelated engine-feature work is excluded.
 
 ### Show engine use and correct startup/tournament presentation — 2026-11-01
 
@@ -867,12 +626,6 @@ Both editor views now identify the offending entry and stay open if the list inc
 - Move the existing tournament Chess/Draughts chooser to the right of
   the starting FEN, in the same measured row. Keep the complete FEN minimum and
   size the chooser to all game names plus margin; preserve settings and switching.
-- Both games share these visible corrections. Application compilation, the full
-  headless regression sweep, all 19 GUI suites and both tournament suites pass.
-  Focused multi-game checks cover 173 assertions; final layout sweep passes 9762
-  checks, with zero reported leaks. UCI GUI/Auto Play passes 128 checks and
-  tournament tabs 200. GUI execution uses hidden displays and isolated files;
-  native Windows QA remains pending. Unrelated engine-feature work is excluded.
 
 ### Retain specific tournament termination reasons — 2026-11-01
 
@@ -891,11 +644,6 @@ Both editor views now identify the offending entry and stay open if the list inc
   result policies, rules, clock handling, pairing or layout. Older saved rows
   retain their text. DXP move-cap/time-control mapping is explicitly outside
   this fix. Update the built-in manual.
-- Verification: application compilation; focused termination GUI checks (266,
-  zero unfreed blocks), direct game-end checks (61), real draughts repetition,
-  endgame/25-move draws and terminal capture; raw-code DXP peer checks. Full
-  headless regression sweep, all 19 GUI suites and both tournament suites pass.
-  GUI checks use isolated hidden displays. Native Windows QA remains outstanding.
 
 ### Reveal new tournament tabs after assembly; preserve normal window size — 2026-10-31
 
@@ -906,18 +654,10 @@ Both editor views now identify the offending entry and stay open if the list inc
 - Fix the oversized/fullscreen opening regression. Hidden page bounds
   are provisional and must not count as window chrome or inflate a hidden host.
   Use the notebook's actual client area for visible-page layout and sizing.
-- Extend the existing GUI test to preserve normal size before/after first Show
-  and when adding a tab, and to inspect the activation event: alignment must be
-  unlocked and all visible native child controls and measured bounds ready.
-  The previous build fails the new hidden-size assertion.
-- Application compilation, all 19 GUI suites and both tournament suites pass on
-  hidden displays. The focused suite passes 200 checks with zero unfreed blocks.
-  Both chess and draughts use this presentation fix; game, engine, clock, pairing and persistence code unchanged.
-  Native Windows visual confirmation remains outstanding.
 
 ### Present completed tournament tabs without visible buildup — 2026-10-31
 
-- Address the Windows QA observation that a new tab visibly builds up. Batch
+- Prevent visible buildup when adding a tab on Windows. Batch
   constructor/host alignment and engine-list population, then finish the active
   tab's measured bounds before resuming drawing. Coalesce the queued host layout
   pass when the batched update has already supplied the final measurements.
@@ -926,34 +666,17 @@ Both editor views now identify the offending entry and stay open if the list inc
   a desktop-wide drawing lock or make a hidden host visible. Apply the same
   presentation batching to New, Open and in-place game switches for both games.
   Pairing, scheduling, clocks, engine protocols and saved data are unchanged.
-- Add assertions for restored alignment, immediately measured visible bounds,
-  native visibility and hidden-host creation. The focused GTK suite passes 153
-  checks without unfreed blocks. Application compilation, all 19 GUI suites
-  and both tournament suites pass on hidden displays. Native Windows visual QA
-  remains necessary; this change makes no measured Windows latency claim.
 
 ### Keep tournament visible when changing Game — 2026-10-31
 
-- Reproduce the fresh-tournament Chess → Draughts disappearance through the
-  native GTK selector: the old handler destroys its dialog/combo inside the
-  selection callback, while GTK is still using the widget. The previous test
-  called the host directly and missed this access violation.
 - Queue replacement until the native event returns, identifying the existing tab
   by stable ID. Preserve the same tab, fresh target-game settings, Save / Discard /
   Cancel and other tournaments. A queued switch cannot recreate a closed tab.
   Apply the same safe event lifetime to both switch directions and both games.
-- Exercise the native dropdown/change/close-up path, both directions, cancellation,
-  discard and closing before the queued switch runs. Add a reusable hidden Xephyr
-  test launcher; test windows stay off the user's desktop, with child cleanup.
-- Application compilation, all 19 GUI suites and both tournament suites pass on
-  hidden displays. The focused suite passes 143 checks with zero unfreed blocks.
-  Native Windows verification of the repaired selector remains outstanding.
-  Existing game/engine/rules code unchanged.
 
 ### Named tournament tabs and oldest-waiting-first engines — 2026-10-31
 
-- After the Windows embedding check passed, embed existing
-  tournament dialogs in named tabs; retain existing pairing, game, clock,
+- Embed existing tournament dialogs in named tabs; retain existing pairing, game, clock,
   standings, publication and engine infrastructure for chess and draughts.
 - New creates a tab; changing Game updates the current tab after protecting
   existing data. Reopening Tournament selects the last-used matching-game tab.
@@ -970,12 +693,6 @@ Both editor views now identify the offending entry and stay open if the list inc
   at the back. Unrelated engines can proceed; stopped/closed turns leave the
   queue. Applies equally to chess and draughts, including DXP reservation aliases.
 - Update the built-in manual with tabs, close/recovery semantics and allocation.
-- Validation: application build, 14 checked queue assertions, and 132 checked
-  GTK tab/lifecycle assertions pass with no unfreed blocks. Three competing
-  double-round-robin tournaments per game launch 1, 2, 3, 1, 2, 3 despite reversed
-  timer order. Full headless regressions, all 19 GUI suites, and both existing
-  tournament suites pass. Native Windows production-host QA remains outstanding; the embedding
-  spike itself passed there. Unrelated unfinished feature flags are excluded.
 
 ### Fit the main window on laptop screens — 2026-10-31
 
@@ -986,13 +703,6 @@ Both editor views now identify the offending entry and stay open if the list inc
 - Refresh annotator text measurements after font changes; measure native
   edit/combo heights without carrying the previous larger minimum forward.
   Keep the existing GUI arrangement and both games' functionality unchanged.
-- Extend existing layout/readability checks for 1366×768 and 1280×800 work
-  areas, normal-font shrinking, full FEN, three/ten notation lines and font
-  round trips. The old implementation fails the new laptop-height assertion.
-- Application compilation, full headless regression, all 18 GUI suites
-  (9,602 Inter-font layout checks; 37 readability checks), and both tournament
-  suites pass. Checked builds report no unfreed blocks. Native Windows
-  confirmation remains outstanding.
 
 ### Restore game-specific views and clean up hidden controls — 2026-10-31
 
@@ -1003,16 +713,6 @@ Both editor views now identify the offending entry and stay open if the list inc
   remove the stray annotator-log control name.
 - Apply the fixes to both chess and draughts, retaining the existing GUI layout
   and game, tournament, database, engine, tree and clock infrastructure.
-- Continue the GUI test sweep after failures and report all failing suites.
-  Add regression coverage for both contexts, repeated display removal,
-  shutdown ordering, hidden close-prompt saves, frozen/pending PVs, native
-  radio-button metrics and scrolled colour swatches.
-- Validation: application compilation, full headless regression, all eighteen
-  GUI suites (140 mixed, 9,460 Inter-font layout, 476 colour/init checks), and
-  both tournament suites pass on an isolated source snapshot. Old PV attachment
-  fails the new regression; disabling preview scrolling fails the new viewport
-  assertion. Fault injection confirms the runner reports both build/run failures
-  after attempting all suites. Native Windows interaction remains untested.
 
 ### Keep visible tournament rows in view when starting games — 2026-10-31
 
@@ -1022,13 +722,6 @@ Both editor views now identify the offending entry and stay open if the list inc
   if manual scrolling has hidden or partly clipped it.
 - Apply the same view-only behavior to chess and draughts; scheduling, results,
   engines, clocks, storage and the dialog layout are unchanged.
-- Reproduce the old row-two jump and extend the existing scroll suite with actual
-  round-robin Create pairing/Play/timer flows, fake games and no engine processes.
-  Cover single/double round-robin, both games, two fonts, hidden/clipped selections,
-  offscreen starts and manual scrolling between starts (419 checks overall).
-  Application compilation, all eighteen GUI suites (including 9,148 layout
-  checks) and both tournament preservation suites pass on an isolated snapshot
-  excluding unfinished feature flags. Native Windows interaction remains untested.
 
 ### Preserve DXP termination reasons in tournament rows — 2026-10-31
 
@@ -1042,13 +735,7 @@ Both editor views now identify the offending entry and stay open if the list inc
 - No game-tree, scheduling, clock, official-result, DXP acknowledgement or storage
   schema changes. Chess/UCI and Hub keep their existing fallback labels because
   they publish no termination reason.
-- Extend real local DXP-peer checks for reason codes 0–3 and unknown codes, result
-  preservation and non-error endings. Add 114 end-to-end GUI checks for runner/
-  snapshot delivery, resets, save/reload, manual/error precedence and unchanged
-  chess/Hub fallback behavior. Update the manual to describe the separate reason.
-  Application compilation, local DXP socket checks, the full headless sweep,
-  both tournament suites and all eighteen GUI suites pass on an isolated snapshot
-  excluding unfinished feature flags.
+- Update the manual to describe the separate DXP termination reason.
 
 ### Refresh the built-in manual and show complete engine path hints — 2026-10-31
 
@@ -1065,13 +752,6 @@ Both editor views now identify the offending entry and stay open if the list inc
   width, using native LCL hint handling. This avoids relying on the platform's
   truncated-text detection and preserves headers, selection and grid sizing.
   Both chess and draughts benefit.
-- Extend the existing engine table suite with clipped/fitting Windows-style paths,
-  Unicode/external paths, empty cells and headers (331 checks including scrolling).
-  The manual rendering checks and all seventeen GUI suites pass (including 9,148
-  layout checks and Help contents/search). Application compilation passes on an
-  isolated snapshot excluding unfinished feature flags. One unrelated transient
-  setup-draft assertion passed on recheck and the final full suite passed.
-  Native Windows interaction remains untested.
 
 ### Make table scrolling immediate and consistent — 2026-10-31
 
@@ -1084,13 +764,6 @@ Both editor views now identify the offending entry and stay open if the list inc
 - Audit text panes, lists, notation/manual and settings/preferences scroll boxes:
   they use separate native handling, not the grid cursor-scroll policy. Preserve
   their existing behavior, including intentional log tailing on new output.
-- Expand the parameter scroll regression to all eight tables for both games:
-  317 checks cover first-event wheel scrolling, bounds, preserved selection/data/
-  widths, scrollbar arrows/pages, horizontal wheel, live dragging and keyboard
-  selection. Application compilation, all seventeen GUI suites (including 9,148
-  layout checks) and both tournament preservation suites pass against an isolated
-  snapshot excluding unfinished feature flags. Native Windows interaction remains
-  untested.
 
 ### Size the tournament setup fields from their content — 2026-10-31
 
@@ -1100,12 +773,6 @@ Both editor views now identify the offending entry and stay open if the list inc
 - Keep clock settings in a compact aligned label/edit group, with pairing and
   action groups beside it when they fit and wrapping below on narrower windows.
   Preserve existing controls, tournament logic, event handling and storage.
-- Extend the existing GUI layout checks with complete FEN/margin visibility,
-  full-width rows and text changes across fonts, window sizes and DPI, for both
-  games. Application compilation, all seventeen GUI suites (9,148 layout checks),
-  and the chess/draughts tournament preservation suites pass on an isolated source
-  snapshot excluding unfinished feature flags. Initial layout inspected visually;
-  native Windows interaction remains untested.
 
 ### Remove the configurable Hub initialization script — 2026-10-31
 
@@ -1116,12 +783,6 @@ Both editor views now identify the offending entry and stay open if the list inc
 - Ignore legacy values on load and omit the retired key from the parameter section
   on normal Save, preserving other settings. No local engine files are migrated
   or modified as part of this source change.
-- Extend regressions with legacy `quit` overrides, exactly one initialization
-  command in the editor's wire trace, absent GUI controls, saved-key removal and
-  preservation of unrelated settings/UCI initialization. Application compilation,
-  all seventeen chess/draughts GUI suites and the full headless regression suite
-  pass on an isolated snapshot excluding unfinished feature flags. Native Windows
-  interaction remains untested.
 
 ### Restore Hub initialization and readable GUI controls — 2026-10-31
 
@@ -1139,14 +800,6 @@ Both editor views now identify the offending entry and stay open if the list inc
   displayed FEN, with a margin. Reserve at least ten native SynEdit lines for the
   game-moves pane. Refresh geometry when the FEN or notation preferences change;
   preserve the game tree, notation content and existing pane/splitter layout.
-- Add regressions for blank/custom Hub startup, initialization persistence and
-  protocol separation, preview dimensions/pixels/picker updates in both games,
-  checkbox caption padding at two fonts, and main FEN/notation readability.
-  Baseline checks reproduce the blank-init failure and collapsed previews.
-  Application compilation, all seventeen GUI suites (including 9,056 layout,
-  385 initialization/preview and 35 main-readability checks), and the full headless
-  regression suite pass on an isolated snapshot excluding unfinished feature
-  flags. Native Windows interaction remains untested.
 
 ### Scroll engine parameters immediately with the mouse wheel — 2026-10-31
 
@@ -1154,12 +807,6 @@ Both editor views now identify the offending entry and stay open if the list inc
   wheel events moved the selected row until it reached the viewport edge, giving
   the appearance of a delay. The first event now scrolls the viewport and leaves
   the selected parameter/value unchanged, for both chess and draughts.
-- Add a regression for the first downward/upward wheel event, unchanged selection,
-  value and measured column width, and top/bottom boundaries in both games.
-  The check fails on the baseline and passes with the fix (18 checks). Application
-  compilation and all fifteen chess/draughts GUI suites pass on an independent
-  snapshot excluding unfinished feature flags. Native Windows interaction remains
-  untested.
 
 ### Start the DXP launch-test listener before its client — 2026-10-30
 
@@ -1170,13 +817,6 @@ Both editor views now identify the offending entry and stay open if the list inc
 - Use an event instead of a dummy connection: a probe would consume the test
   listener's single client. Wake only our own active listener during cancellation,
   so a failed bind does not connect to another program occupying the port.
-- Tests cover a single-attempt immediate client, repeated launches, an engine
-  exiting without connecting, connect role, bind failure and cancellation. An
-  isolated copy of Scan connects successfully as a DXP client; user engine
-  directories and settings are untouched. Application compilation, the existing
-  DXP checks and all fourteen chess/draughts GUI suites pass against an isolated
-  source snapshot excluding unfinished feature flags. Native Windows interaction
-  remains untested.
 
 ### Automatic GUI sizing for both games — 2026-10-30
 
@@ -1187,14 +827,7 @@ Both editor views now identify the offending entry and stay open if the list inc
 - Preserve the existing pane groupings and splitters; keep grids and text areas
   usable at their measured minimum sizes. Long tournament names use the grid's
   scrollbar instead of forcing the entire window wider than the screen.
-- Fix the layout-test DPI scaling loop by measuring the scaled controls before
-  alignment resumes. Grow an already visible form when wrapping raises its
-  measured minimum. Route test exceptions to the log instead of modal dialogs.
-- Validation: application build, all thirteen GUI suites (including 87 mixed-game
-  and 8,944 layout checks), and the full headless regression suite pass against an
-  isolated layout-only source snapshot. Check minimum/default/large/maximized
-  windows, font changes, every preferences page, and 96/144 DPI scaling both ways.
-  Native Windows interaction remains untested.
+- Grow an already visible form when wrapping raises its measured minimum.
 
 ### Keep the engine INI editor inside its panel — 2026-10-30
 
@@ -1202,11 +835,6 @@ Both editor views now identify the offending entry and stay open if the list inc
   so the remaining text and scrollbar are accessible after Scan's `# DXP` heading.
   This fixes the shared editor for chess and draughts while retaining the
   surrounding dialog layout and leaving engine configuration files untouched.
-- Add a self-contained GUI regression check for both games at minimum, default
-  and larger window sizes. The new check fails against the baseline and passes
-  with the fix. Application builds and all twelve chess/draughts GUI suites pass,
-  including 87 mixed-game checks, independently of unfinished feature flags.
-  Native Windows interaction remains untested.
 
 ### Separate chess and draughts preferences — 2026-10-30
 
@@ -1222,13 +850,7 @@ Both editor views now identify the offending entry and stay open if the list inc
   score-history colours, alongside their existing board/highlight colours and
   evaluation settings. Preserve legacy root values, unknown keys and the other
   game's layer; old files keep their appearance until changed.
-- Add migration, draft switching, multi-section Save, close confirmation and game-specific
-  regression checks, including inactive-popout activation; update the manual.
-- Validation: application compilation, all eleven GUI suites (including 87 mixed
-  checks) and the full headless regression suite pass. The preferences-only source
-  snapshot also compiles and passes all eleven GUI suites independently of the
-  unfinished engine feature flags.
-  Native Windows interaction remains untested.
+- Update the manual for game-specific preferences.
 
 ### Background tournament starts and a shared Engines window — 2026-10-30
 
@@ -1238,12 +860,8 @@ Both editor views now identify the offending entry and stay open if the list inc
 - Use one shared Engines window for the application-wide engine registry.
   Its Add-engine default follows the active game; reload the registry when the
   window is shown. Remove per-game copies that could overwrite each other's edits.
-- Add interactive regression checks for a hidden draughts tournament starting
-  while a chess annotator and Engines window are open, and consecutive engine
-  deletions across game switches. Mixed acceptance passes 87 checks; application
-  compilation and GUI/tournament preservation checks are run for these changes.
 
-### Complete mixed-game acceptance and ownership audit — 2026-10-30
+### Mixed-game startup and session ownership — 2026-10-30
 
 - Fix startup from the remembered draughts context to create exactly two
   standalone documents. Reapply board orientation and feature availability on
@@ -1251,18 +869,9 @@ Both editor views now identify the offending entry and stay open if the list inc
 - Make queued slot/session identity read-only. Route source-free actor snapshots
   by their exact tree reference; discard unidentified logs and retired sessions.
   Preserve snapshot ordering barriers even when an event is discarded.
-- Extend acceptance to both database formats: import, search/statistics and load
-  into the correct standalone document. Reject a real foreign version-zero
-  SQLite database unchanged, preserving both windows and the selected document.
 - Fix the reproduced Linux startup race between preference access and inherited
   temporary-file locks: use compatible shared locks with atomic publication.
   Preserve the existing shared file-publication helper and protocol worker.
-- Validation: all ten GUI suites pass, including 79 mixed checks; final mixed
-  acceptance passes twice with fake peers and with Stockfish, Arasan and both
-  Scan engines. Headless regression, lifecycle, tournament and atomic publication
-  checks pass. Windows build-script tests pass under Wine; Windows cross-build
-  is skipped because the target FPC libraries are unavailable. Native Windows
-  interaction and real GWD DXP interoperability remain unverified.
 
 ### Hub pondering through existing engine hooks — 2026-10-30
 
@@ -1273,22 +882,16 @@ Both editor views now identify the offending entry and stay open if the list inc
   scores private; reuse an early result only on a hit, retaining its evaluation.
   On a miss, retain the Hub adapter's stop/acknowledgement fence and charge its
   elapsed time. Keep protocol commands, completion rules and fences in adapters.
-- Add the failing-first Hub ponder contract suite: 69 checks pass, plus four
-  real-engine checks for each Scan installation. Existing Hub wire fixtures and
-  headless regression pass; UCI and DXP implementations are unchanged.
 
 ### Require explicit game contexts — 2026-10-30
 
 - Remove the migration constructors and nil-to-startup fallbacks from trees,
   actors, analysis bases, setups, boards and game-specific dialogs. Startup
   selects its game explicitly; linking the draughts unit no longer installs a
-  default. Migrate preservation fixtures through the same explicit APIs.
+  default.
 - Fix the database position-setup creation path exposed by the stricter API.
   Publish preferences with the existing atomic-file helper so repeated switches
   during engine process startup cannot expose a partially written preference file.
-- Validation: headless regression, all nine existing GUI suites, tournament
-  preservation and mixed GUI acceptance (62 checks, including missing-context
-  rejection) pass. Application compilation succeeds.
 
 ### Mixed chess and draughts contexts — 2026-10-30
 
@@ -1306,11 +909,6 @@ Both editor views now identify the offending entry and stay open if the list inc
 - Store board colours and evaluation range per game, retain shared preferences,
   and restore the last selected game at startup. Preserve measured engine columns
   when adding the derived Game column. Correct filtered tournament checkbox indices.
-- Validation: mixed GUI acceptance passes 59 checks with fake engines and again
-  with Stockfish, Arasan and Scan engine6/engine7. Existing headless regression,
-  chess board (716), UCI GUI (127), setup/preferences (284), database GUI (127),
-  and draughts/chess tournament suites pass. Native Windows and real GWD DXP remain
-  unverified; DXP interoperability will be tested later as agreed.
 
 ### Multi-game foundation: registration and explicit contexts — 2026-10-30
 
@@ -1320,10 +918,6 @@ Both editor views now identify the offending entry and stay open if the list inc
   copies and tournament setups. Give existing dialogs explicit target-game
   constructors; engine defaults now follow that context. Preserve legacy wrappers
   while mixed-game views are prepared. No mixed selection is exposed at this step.
-- Add multi-game registry/context checks and retain existing GUI layouts and shared
-  game, engine and tournament infrastructure. Real GWD DXP testing remains deferred.
-- Validation: new context checks pass (8), all nine existing GUI suites pass;
-  headless regression and application build are also run for this foundation.
 
 ### Include grid titles in measured engine-column widths — 2026-10-30
 
@@ -1332,11 +926,6 @@ Both editor views now identify the offending entry and stay open if the list inc
   which includes header/cell fonts and native cell padding, then add the margin.
 - Apply the same correction to measured parameter name/type columns. Preserve the
   existing filling path/value columns and the rest of both dialogs.
-- Reproduce the previous failure with empty DXP IDs and a larger bold title font.
-  Extend checks to empty registries and measure title and body widths independently.
-- Validation: the new regression fails before the fix and passes afterward.
-  Application compiles; layout/preferences GUI suite passes 284 checks and UCI GUI
-  suite passes 127. Native Windows execution remains unverified.
 
 ### Prepare two Scan engines — 2026-10-30
 
@@ -1346,11 +935,6 @@ Both editor views now identify the offending entry and stay open if the list inc
   as distinct Hub engines, preserving all prior registrations.
 - Configure international draughts, one thread and 64 MiB hash per engine; disable
   book and unavailable bitbases for testing. No shared configuration or symlinks.
-- Validation: 50 real-engine checks through existing factories, Hub adapter and
-  orchestrator pass: simultaneous initialization, scored PVs, eight clocked plies,
-  two forced wins with swapped registrations, independent options and registry
-  round-trip. Range/overflow/heap checks enabled. Native Windows is untested;
-  Hub selection in the game GUI awaits the proposed draughts entry point.
 - Engine assets and machine-local registrations remain ignored. Application source
   and the existing GUI are unchanged; no application rebuild is required.
 
@@ -1363,16 +947,6 @@ Both editor views now identify the offending entry and stay open if the list inc
 - Annotation and one-shot analysis use the requested duration plus
   the stop allowance as their watchdog budget. Keep the move-time cap for games
   and the finite-budget failure for engines that do not finish.
-- Add end-to-end Save/reload tests for selected running, stopped and checkmated
-  engine games, including a different process-default variant. Add short-budget
-  watchdog tests that distinguish analysis, one-shot and game searches.
-
-- Validation: application build, full headless regression and all nine GUI suites
-  pass, with the database suite rerun in isolation after an import-completion
-  assertion under concurrent load. UCI adapter tests pass 91 checks with runtime
-  range/overflow checking; UCI GUI tests pass 127. The long-search test
-  completes real Stockfish analysis at 70,063 ms (70-second budget), retaining
-  depth 40 and a score/PV. Native Windows execution remains unverified.
 
 ### Fit the Engines dialog columns — 2026-10-30
 
@@ -1382,10 +956,6 @@ Both editor views now identify the offending entry and stay open if the list inc
 - Remeasure when registrations refresh or the dialog font changes. Retain manual
   column resizing and show full clipped cell text in hover hints. Preserve row
   selection and the existing add/edit/delete actions.
-- Validation: application compiles and setup/preferences GUI suite passes 278
-  checks, including three
-  font sizes, long paths, 35 registrations, vertical scrolling, dialog shrink/grow
-  and complete underlying path/ID data. Native Windows execution is unverified.
 
 ### Fit engine parameter columns to the dialog — 2026-10-30
 
@@ -1395,10 +965,6 @@ Both editor views now identify the offending entry and stay open if the list inc
   needed. Preserve the fixed name column, parameter editing and manual resizing.
 - Initialize grid callbacks after the inline editor to avoid selection callbacks
   during column creation. Preserve the rest of the dialog layout.
-- Validation: application build, setup/preferences GUI suite (247 checks) and
-  UCI GUI suite (104 checks) pass. Cover three font sizes, longest text in both
-  measured columns, dialog shrink/grow, a vertical scrollbar and editing without
-  horizontal overflow. Native Windows execution remains unverified.
 
 ### Default new chess engines to UCI — 2026-10-30
 
@@ -1406,10 +972,6 @@ Both editor views now identify the offending entry and stay open if the list inc
   current game profile supports only UCI. This is shared Windows/Linux code.
 - Preserve the protocol when editing any existing engine and retain Hub as the
   new-engine default for draughts. No changes to game functionality or GUI layout.
-- Validation: application compiles and the UCI GUI suite passes 104 checks,
-  including new defaults, existing Hub/DXP/UCI registrations, profile switching,
-  discovery, analysis and clocked games. Replace the failed-discovery test's fixed
-  700 ms delay with a bounded wait for its result. Native Windows remains untested.
 
 ### Measured text sizes and quieter Auto Play notation — 2026-10-30
 
@@ -1423,11 +985,6 @@ Both editor views now identify the offending entry and stay open if the list inc
   and PVs. Keep provenance in node metadata and tree details. New nodes use the
   registered readable engine name; old registry-key origins display an executable
   name in the tree without changing their saved metadata.
-- Validation: application build, full headless regression and all nine GTK2 GUI
-  suites pass (UCI 95 checks; setup/preferences 223; database 127). The database
-  suite's earlier intermittent font-width assertion passes on the final run.
-  Windows build-script replacement checks pass all 12 cases; native Windows
-  compilation is unavailable because the cross-target FPC units are absent.
 
 ### Restore real-move Auto Play and its Stop button — 2026-10-30
 
@@ -1442,11 +999,6 @@ Both editor views now identify the offending entry and stay open if the list inc
   from the node being extended and reject late moves and cancelled snapshots.
 - Retain chess-only rule-based stopping. Document the lack of a user-facing
   undo/truncate command and the existing save/reload/discard workflow.
-- Validation: application build, full headless regression and all nine GUI
-  suites pass, including draughts variation insertion, snapshot protection,
-  ordinary/lossless PGN and save protection. Real Arasan GUI acceptance passes
-  122 checks. A failed engine discovery followed by retry also passes; the
-  reported intermittent Windows first-launch crash has not been reproduced.
 
 ### Matching Windows engine downloads — 2026-10-30
 
@@ -1454,20 +1006,12 @@ Both editor views now identify the offending entry and stay open if the list inc
   into `engine1/windows` through `engine5/windows`: Stockfish 19, Koivisto 9.0,
   Arasan 26.1, RubiChess 20240817 and Igel 3.8.0. Include required networks,
   Arasan's book, license notices, CPU guidance and per-engine download/hash records.
-- Check ZIP integrity and Windows executable headers; verify published release
-  SHA-256 digests where provided. Koivisto and RubiChess have computed hashes;
-  their matching releases do not publish GitHub digests.
-- Four engines pass UCI handshake, timed scored analysis, legal initial move and
-  clean shutdown under Wine 10.0. Stockfish's verified official Windows binary
-  exits before uciok under Wine (`std::out_of_range`, `map::at`); native Windows
-  execution remains unverified for all five. No Windows installer was run.
 - Preserve existing Linux binaries and registrations. Engine directories remain
   local ignored assets; application code and GUI are unchanged.
 
 ### Mate scores in score history and displayed-position evaluation — 2026-10-30
 
 - Retain the browsed PV's own score.
-
 - Recognize signed mate scores in the existing history control: positive mates
   reach the configured maximum, negative mates the minimum, and tooltips keep
   the mate text. Both graph/bar modes and linear/logarithmic scales are covered.
@@ -1476,10 +1020,7 @@ Both editor views now identify the offending entry and stay open if the list inc
   score; unscored Auto Play previews stay neutral. Forward this to the popout.
 - The root/variation bar correction also applies to draughts. GUI layout,
   mainline history, stored scores, game trees, PGN and databases are unchanged.
-- Update the manual and extend the existing chess GUI suite with rendering,
-  mate endpoints, displayed-node and source-specific PV browsing checks.
-- Validation: application build, full headless regression and all nine GUI
-  suites pass; chess board/PV/GUI suite passes 716 checks.
+- Update the manual.
 
 ### Respect the annotator seconds setting — 2026-10-30
 
@@ -1489,10 +1030,7 @@ Both editor views now identify the offending entry and stay open if the list inc
   position or time setting starts another search through the existing GUI.
 - Remove the obsolete infinite-search mode and keep finite-search watchdog,
   clocked-game and pondering behaviour. No GUI or shared infrastructure changes.
-- Correct the manual and test configured analysis durations, completion beyond
-  the watchdog allowance, retained scores/PVs and resumption after Auto Play.
-- Validation: application build and full headless regression pass; the UCI
-  adapter and GUI suites pass with Arasan v26.1 (91 and 111 checks respectively).
+- Correct the manual to explain the configured analysis duration.
 
 ### Ignore local SQLite databases — 2026-10-29
 
@@ -1509,30 +1047,14 @@ Both editor views now identify the offending entry and stay open if the list inc
   clock budgets for games. Position changes and cancellation still stop and
   drain bestmove before another search; process-exit and missing-stop failures
   remain errors. Preserve the GUI, shared runner and existing book policy.
-- Extend the existing UCI peers and GUI wire checks to cover indefinite analysis,
-  survival beyond finite allowances/watchdogs, stop acknowledgement, transitions
-  to/from timed searches, finite nonresponse and resumed go infinite after Escape.
-  Clarify the analysis-time edit's scope in the manual.
-- Validation: application build, full headless regression and all nine GTK GUI
-  suites pass. Actual Arasan passes 90 adapter checks (including continued
-  analysis beyond the former finite budget) and 110 GUI checks. Range, overflow
-  and heap checks pass; clocked-game and pondering regression checks are retained.
+- Clarify the analysis-time edit's scope in the manual.
 
 ### Arasan annotator opening-book replies — 2026-10-29
 
-- Reproduce the missing PV with Arasan 26.1 and its saved OwnBook=true setting:
-  from the starting position it returns a book bestmove with no scored PV.
 - In the existing UCI adapter, temporarily disable an advertised OwnBook check
   option for annotation and one-shot analysis/Auto Play. Restore the saved value
   or advertised default when switching to clocked game mode. Do not alter saved
   preferences, GUI layout or shared engine/analysis infrastructure.
-- Add a book-only UCI peer regression covering annotation, game-mode restoration
-  for saved true/false and an unsaved default, return to one-shot analysis, mixed
-  option-name case and unchanged option-file contents. Document the runtime policy.
-- Validation: real Arasan passes 83 adapter checks and 110 GUI checks. Application
-  build, full headless regression, all nine GUI suites and both tournament suites
-  pass. The database font-geometry assertion needed an isolated retry (127 checks
-  passed); no database code changes are included in this fix.
 
 ### Chess Auto Play — 2026-10-29
 
@@ -1548,18 +1070,9 @@ Both editor views now identify the offending entry and stay open if the list inc
   for chess and leaves draughts Auto Play behavior unchanged. Chess MCTS remains
   disabled; clocks, running games, tournaments and rules implementations are
   unchanged.
-- Verify the existing lossless PGN envelope already retains root/node Auto Play
+- Keep the lossless PGN envelope for root/node Auto Play
   PVs. Ordinary file exports omit analysis PVs, as before. Both database storage
   policies preserve lossless PV data and index only the played mainline.
-- Extend coordinator and UCI GUI checks with historical variation/repetition
-  paths, terminal starts, a mating preview move, cancellation of live analysis,
-  timed one-shot replies, preview-board display, late replies after Escape and
-  resumed analysis. Document the stopping and export policies in the manual.
-- Validation: application build, full headless regression, all nine GTK GUI
-  suites and both tournament suites pass. The UCI GUI suite passes 76 checks;
-  its optional Stockfish run passes 110, including Auto Play mate and terminal
-  material cases. PGN checks pass 139 assertions. Focused coordinator checks pass
-  with range/overflow/heap checks, and existing draughts Auto Play/Hub tests pass.
 
 ### Legal SAN aliases and compatible PGN storage — 2026-10-29
 
@@ -1575,34 +1088,14 @@ Both editor views now identify the offending entry and stay open if the list inc
   conventional token layout. Existing schema 7 stays readable/writable with its
   original token bytes, hash domain/version and metadata. No automatic migration
   or mixed identity versions; keep position keys, tables and search unchanged.
-- Pin a separate raw 100,000-game Lichess corpus alongside the original prepared
-  benchmark. Document supported spellings, warning behavior and schema policy in
-  the manual; the application still has no Python dependency.
-- Validation: full headless regression, all nine GTK GUI suites, both tournament
-  suites and application build pass. The alias oracle covers 1,075,439 spellings
-  over 967 positions; python-chess agrees on 6,143 positions / 180,183 legal moves
-  and 80 PGN games / 3,650 nodes. A real schema-7 fixture made by the previous
-  executable retains its rows, hashes, text, keys and metadata; the fixture's new
-  legacy write remains a duplicate in that executable. Schema-8 aliases deduplicate while changes
-  to tags/comments/NAGs/branches remain distinct. Draughts database rendering
-  matches the baseline at default/minimum sizes.
-- Full fresh schema-8 imports pass the reference performance/memory gates:
-  prepared 100k at 312.52 games/sec and 424.59 MiB; raw 100k at 307.55 games/sec
-  and 423.09 MiB. Both import all games without duplicates/errors. Raw input has
-  80,187 normalized games, each warned once; the prepared corpus remains intact.
-  Record provenance, raw measurements and database integrity/count verification
-  in the benchmark directory.
+- Document supported spellings, warning behavior and schema policy in the manual.
 
 ### Font-aware database FEN width — 2026-10-29
 
 - Measure a representative long chess FEN with the edit field's actual font once
   handles exist, with padding and a 440-pixel minimum. Size the existing window
   as needed to retain room for the continuation columns; no controls are added.
-- Keep draughts geometry unchanged. Extend the existing GUI check with a larger
-  edit font so coverage tests the measured fit rather than a particular font.
-- Validation: focused database GUI suite passes all 127 checks, including larger
-  fonts and retained continuation-column space. Pending sizing callbacks are
-  removed when the window is destroyed.
+- Keep draughts geometry unchanged.
 
 ### Chess import logging — 2026-10-29
 
@@ -1612,13 +1105,6 @@ Both editor views now identify the offending entry and stay open if the list inc
 - Use PGN labels and duplicate-record delimiters. Add game number, ending source
   byte offset and source size to chess error/warning/duplicate entries; parser
   line/column values remain relative to the game. Draughts log content is retained.
-- Extend recovery tests with fatal-error and duplicate logs and verify that a
-  recoverable syntax error reports the correct record and is counted once.
-- Clarify that the measured import speed gate applies to the documented Ryzen
-  reference host, rather than promising the same throughput on other hardware.
-- Validation: application build, full headless regression and all nine GTK GUI
-  suites pass, including 125 database GUI checks. Draughts rendering matches the
-  baseline at default/minimum sizes.
 
 ### Database stale-result display — 2026-10-29
 
@@ -1628,8 +1114,6 @@ Both editor views now identify the offending entry and stay open if the list inc
 - Display an illegal stored chess continuation as its raw move with `(?)`;
   retain the existing legality guard so it cannot execute. Keep the existing
   controls, queries, scratch position and game-loading behavior.
-- Validation: application build and all 125 database GUI checks pass, including
-  Open/Create after a changed board and invalid stored-move display/activation.
 
 ### PGN collection recovery — 2026-10-29
 
@@ -1637,9 +1121,6 @@ Both editor views now identify the offending entry and stay open if the list inc
   imports too. A broken comment or variation rejects its own game instead of
   silently merging or swallowing subsequent games. Indent literal tag-like
   lines inside multiline comments; document this collection recovery policy.
-- Add malformed-comment/variation fixtures and check recovered game names and
-  exact moves in scanner and database tests. Parser checks and import recovery
-  checks pass; later valid games survive and no malformed game is stored.
 
 ### Database continuation browsing — 2026-10-29
 
@@ -1651,13 +1132,7 @@ Both editor views now identify the offending entry and stay open if the list inc
   results after FEN/setup changes, database replacement/import or failed searches;
   ignore header/empty rows and activation during search/import. Hit-test the
   clicked cell instead of trusting the grid's retained selection.
-- Document opening exploration and the existing main-board follow behavior in
-  the manual. Test chained moves, matching games, terminal positions, special
-  chess moves, stale/busy/error cases, canonical move routing, draughts browsing
-  and unchanged main-game nodes/annotations in the existing database GUI suite.
-- Validation: application build, full headless regression and all nine GTK GUI
-  suites pass, including 119 database GUI checks with no memory leaks. Draughts
-  database images still match the baseline at default/minimum sizes.
+- Document opening exploration and the existing main-board follow behavior in the manual.
 
 ### Database FEN column width — 2026-10-29
 
@@ -1665,14 +1140,10 @@ Both editor views now identify the offending entry and stay open if the list inc
   so the complete starting FEN is visible at the default window size. Retain
   the existing controls, window size and database behavior; draughts keeps its
   previous width.
-- Adjust the existing GUI layout check for this requested difference; verify
-  that the full starting FEN fits and the continuation grid retains room for its
-  columns. Application build and focused database GUI checks pass.
 
 ### Chess database GUI integration — 2026-10-29
 
-- Enable the chess database actions after the measured import and cross-format /
-  recovery gates pass. Reuse the existing database window, board factory,
+- Enable the chess database actions. Reuse the existing database window, board factory,
   position setup, filters, sorting, modal import progress and worker lifecycle;
   preserve all control geometry. Chess labels/files use PGN and continuations
   display SAN while stored moves remain UCI.
@@ -1681,12 +1152,6 @@ Both editor views now identify the offending entry and stay open if the list inc
   Automatic search follows the displayed chess position without changing the tree.
 - Document the chess schema boundary, metadata, import identity, mainline indexing,
   occurrence counts and distinct-game list in the existing manual.
-- Validation: application build, full headless regression, all nine GTK GUI suites
-  and both tournament suites pass. The chess database GUI checks cover create,
-  import, search, SAN, setup, real main-window selection, automatic search and
-  cancelled/failed saves. Draughts database rendering matches the previous commit
-  pixel-for-pixel at default and minimum window sizes. Native Windows execution
-  was not tested.
 
 ### Chess database storage and import — 2026-10-29
 
@@ -1708,17 +1173,6 @@ Both editor views now identify the offending entry and stay open if the list inc
 - Return selected chess games as immutable memory-backed entries through the
   existing PGN validation/import path. Borrow the database's variant during entry
   validation/import; callers own and free each entry.
-- Validation: chess model, worker and injected-failure/cancellation checks pass;
-  legacy database suites and full headless regression pass. Test hand-calculated
-  occurrence/WDL counts, repeated and terminal positions, transpositions,
-  castling/en-passant/counter identity, duplicate conflict handling, annotations,
-  typed metadata and byte-preserving cross-format rejection.
-- Full fresh import of 100,000 real games / 9,170,786 position rows completes in
-  319.091 seconds: 313.39 games/sec, zero errors and 434,944 KiB peak RSS. Both
-  performance targets (250 games/sec; 512 MiB) pass. Summary counts and indexes verify;
-  zero orphan rows. All 3,865 opening-catalogue records import, covering 500 ECO
-  codes. Raw measurements and reproduction instructions are in testdata/benchmarks.
-- Keep the chess GUI feature gate for the following integration commit.
 
 ### PGN database-output milestone — 2026-10-29
 
@@ -1730,38 +1184,18 @@ Both editor views now identify the offending entry and stay open if the list inc
   once, preserve complete token-based PGN/tags/comments/NAGs/RAVs, and emit UCI
   mainline moves plus initial-through-terminal position keys. Construct no game
   tree or typed annotation model. Reuse the renderer's extracted tag quoting.
-- Add 2,903 focused checks, an independent PGN-output oracle, a benchmark runner
-  and reproducible CC0 full-game corpus preparation/provenance. The 100k-game
-  corpus averages 90.7 plies and contains 7,642 annotated games.
-- Validation: application builds, full headless regression and all eight GTK
-  suites pass. The independent output oracle passes 80 games / 3,650 nodes.
-- Measure 100,000 games / 9,070,786 plies before SQLite in 213.259 seconds:
-  468.91 games/sec and 2,848 KiB peak RSS. A scanner-only million-record run peaks
-  at 2,316 KiB. Record raw results in testdata/benchmarks. These are parser-stage
-  results, not database import throughput.
-- Keep chess database access disabled during parser testing.
 
 ### FEN error wording — 2026-10-29
 
 - Raise the specific reason from the chess FEN validator, allowing existing
   callers to supply their single "Invalid FEN:" prefix. Draughts wording and
   accepted chess positions are unchanged.
-- Validation: application builds, full headless regression and all eight GTK
-  GUI suites pass, including the 460 rules checks and 207 setup checks.
 
 ### Faster chess SAN parsing — 2026-10-29
 
 - Filter legal SAN candidates by piece and destination before using the existing
   formatter for final matching. Skip check/mate suffix calculation when input
   omits it; keep coordinate moves, castling, promotions and disambiguation rules.
-- Add a reference-formatting equivalence check covering 319,542 spellings across
-  967 positions, including special moves, malformed input and suffixes. An
-  independent PGN oracle passes 80 games / 3,650 annotated variation nodes.
-- Validation: application builds, full headless regression passes, and all 3,865
-  downloaded opening records validate through the existing PGN/rules adapter.
-- On the existing 200-ply / 676-node annotated fixture, three paired optimized
-  builds measured median validate/replay times of 574 ms before and 462 ms after.
-  This is a PGN parsing improvement, not the database import acceptance result.
 
 ### Chess FEN diagnostics — 2026-10-29
 
@@ -1769,40 +1203,24 @@ Both editor views now identify the offending entry and stay open if the list inc
   king counts, side, castling, en passant, counters and piece limits. Retain the
   EConvertError exception, validation rules and transactional position updates.
   Existing callers display the reason without GUI or shared-core changes.
-- Add 39 diagnostic cases, including both colours and failed-load preservation
-  of the current position and legal-move cache; focused rules checks pass (460).
-- Validation: application builds, full headless regression passes, and the
-  existing GTK setup/preferences suite passes all 207 checks.
 
 ### Database crash recovery — 2026-10-29
 
 - Allow SQLite to recover a hot rollback journal during database preflight.
   Schema inspection still executes queries only, before
   closing the current database or running migrations, and rolls back afterward.
-- Add an interrupted-writer child-process regression: verify a hot journal is
-  present, reopen successfully, and confirm all uncommitted game rows disappear.
-  Retain the foreign-file byte-preservation/current-database checks.
-- Validation: application builds and the full headless regression suite passes
-  on an isolated copy excluding the pending chess parsing optimization. The
-  new recovery test fails with the previous read-only flag and passes with this
-  fix. Database recovery, worker, import-performance and source-audit checks pass.
 
 ### Chess opening database test collection — 2026-10-29
 
 - Download the CC0 Lichess opening catalogue into `testdata/openings`.
-
   Include its five original tables, licence, provenance and checksums, plus a
   reproducible PGN conversion containing 3,865 named lines across A00–E99.
-- Validate every PGN entry through the existing chess reader/rules interfaces
-  and independently with python-chess: 37,700 legal plies. All results are
-  unfinished; repeated positions and transpositions are intentional.
 
 ### Database preflight protection — 2026-10-29
 
 - Inspect existing databases through a separate connection before closing the
   current database or running migrations. Reject foreign schemas without
   modifying their bytes; retain supported draughts upgrades and explicit creation.
-- Add a focused foreign-file/current-connection preservation check.
 
 ### Score-history swatch captions — 2026-10-29
 
@@ -1832,14 +1250,6 @@ Both editor views now identify the offending entry and stay open if the list inc
   by passing the profile format to the existing parser.
 - Update the manual for setup metadata, cancellation, orientation, FEN edits,
   colour preferences and PV Escape.
-- Validation: application builds; full headless regression, all eight GTK GUI
-  suites and both tournament suites pass (101 chess tournament checks). The 199
-  focused setup/preferences checks cover
-  incomplete drafts, minimum/scaled palettes, cancellation/failed saves,
-  persistence and unchanged-score colour delivery, plus PV Escape through LCL
-  application/form key dispatch. Baseline comparisons verify pixel-identical
-  draughts setup at default/minimum sizes, default line/bar graphs and chess
-  boards (eight bitmap fixtures).
 
 ### Score-history colour key — 2026-10-29
 
@@ -1870,22 +1280,12 @@ Both editor views now identify the offending entry and stay open if the list inc
 - Validate numeric/FEN settings before pairing, saving and starting; pause new
   scheduling on an invalid concurrency edit while active games finish. Busy
   participants show a temporary waiting reason in the existing row column.
-- Validation: application build, full headless regression, all seven existing
-  GTK GUI suites and legacy tournament preservation checks pass. New checks cover
-  chess results/pairings/records/storage (42 checks), concurrent games, Swiss advancement,
-  Stop/crash handling, manual results, rescheduling, runtime ponder-off and PGN
-  preservation, including a Stockfish 19/Arasan 26.1 double round robin (123 GUI
-  checks). Independent python-chess checks verify PGN roster/date, result,
-  comments, variations and clock annotations.
 
 ### Handle tournament start failures — 2026-10-29
 
 - Check executable availability and contain throwing or rejected start callbacks
   in the existing scheduler. Persist/log one unfinished row reason and allow
   independent rows to continue; timer ticks do not repeatedly retry failures.
-- Validation: application compiles and the existing tournament preservation
-  suite passes, including missing executables, throwing/nil callbacks and
-  repeated ticks. GUI layout and game/engine infrastructure remain unchanged.
 
 ### UCI pondering and annotator information — 2026-10-28
 
@@ -1908,16 +1308,6 @@ Both editor views now identify the offending entry and stay open if the list inc
 - At the user's additional request, add the annotator score/depth/time line above
   its PV by supplying a label to the same existing PV browser used by engines.
   No renderer, game-tree or analysis-coordinator changes.
-- Validation: application build, full headless regression and all seven GTK GUI
-  suites pass. Checked deterministic pondering tests cover hit/miss, early output,
-  both colours, periods, history/clock mismatches, >64 KiB idle output, faults,
-  Stop during hit/miss, analysis transitions and idle shutdown without leaks.
-  Real Stockfish 19, Arasan 26.1, RubiChess 20240817 and Igel 3.8.0 pondering
-  games exercise actual hits/misses without protocol failures. The GUI tests
-  verify saved opt-in and the annotator header's values, navigation and clearing.
-  Final checked runs pass 160 deterministic pondering checks / 165 with Stockfish
-  and 86 focused GUI checks. Miss-stop waits are bounded by the real deadline;
-  deadline expiry and cancellation during reconciliation are covered explicitly.
 
 ### Pondering infrastructure — 2026-10-28
 
@@ -1925,9 +1315,6 @@ Both editor views now identify the offending entry and stay open if the list inc
   Notify only the mover after accepted nonterminal moves without a stop request.
 - Add an optional owner-thread idle callback to the existing process worker.
   Preserve the infinite-wait path for Hub/DXP; add no process reader or worker.
-- Validation: application build, full headless regression suite and all seven
-  GTK GUI suites pass with the integration. Existing Hub worker and clocked
-  command streams remain byte-identical to their recorded baselines.
 
 ### Local UCI engine installation — 2026-10-28
 
@@ -1936,12 +1323,8 @@ Both editor views now identify the offending entry and stay open if the list inc
   registry API. Keep executables, networks and machine-specific configuration
   locally ignored. Record official sources, licenses and SHA-256 checksums.
 - Use official Linux releases for the first four; build Igel from its release
-  source/network. Its benchmark matches the reference 2325568 nodes. Configure
+  source/network. Configure
   one thread and 64 MB hash per engine; pondering remains disabled.
-- Validation: all five initialize, analyze and play legal clocked moves as both
-  colours through the existing UCI adapter/orchestrator. Registry save/reload
-  and executable checks pass; the checked harness reports no memory leaks.
-  No application source or GUI changes.
 
 ### Clocked UCI games — 2026-10-28
 
@@ -1951,7 +1334,6 @@ Both editor views now identify the offending entry and stay open if the list inc
 - Add a complete two-sided clock value with a default bridge to the existing
   single-side virtual method. Hub/DXP remain on their existing protocol paths.
   Independently record a baseline clocked Hub go-think trace. Both API paths match its exact bytes and the original worker trace.
-
 - Extend UCI with explicit game/analysis context, both clocks/increments and
   moves-to-go, fresh-clock validation, mode-aware deadlines and AnalyseMode.
   Keep finite analysis, exact primary PV tuples, option persistence and INI editing.
@@ -1971,12 +1353,6 @@ Both editor views now identify the offending entry and stay open if the list inc
   FEN, numeric fields, player kinds and engine definitions through one shared
   setup path before creating a game; keep invalid dialogs open. Enable only
   gfNewGame; pondering, Auto Play, setup, tournaments and databases stay guarded.
-- Validation: application compiles; full headless regression and all seven GTK GUI
-  suites pass. New game tests pass 69 deterministic checks / 73 with Stockfish 16;
-  expanded UCI GUI tests pass 54 deterministic checks / 80 with Stockfish. Cover
-  both colours, period transitions, custom roots, promotion, Stop, idle flags,
-  crash policy, quiet clocks, live PVs, reservations, two engines and PGN reload.
-  Checked UCI game/GUI runs report no unfreed heap blocks.
 
 ### PGN recovery and actor validation cache — 2026-10-28
 
@@ -1987,10 +1363,6 @@ Both editor views now identify the offending entry and stay open if the list inc
   and structural generation; annotation-only mutations retain the entry. Fall
   back to existing replay on a miss and invalidate on rebuild/header/topology
   changes. No validation bypass or alternate import/tree model.
-- Validation: 123 PGN checks pass with range/overflow/heap checks; full headless
-  regression passes. An optimized 137.1 MB listing takes 484 ms; validation plus
-  replay of the 200-ply / 676-node fixture takes 608 ms. Append/store/append
-  replay-count regression confirms annotations do not defeat the cache.
 
 ### UCI configuration and analysis — 2026-10-28
 
@@ -2013,23 +1385,12 @@ Both editor views now identify the offending entry and stay open if the list inc
 - Keep existing widget bounds and layout. Enable the existing chess engine editor
   and annotator; filter the analysis picker by profile. Keep clocked games,
   pondering, Auto Play, Hub MCTS, setup, tournaments and databases disabled.
-- The final Hub wire trace still matches the pre-extraction fixture.
-- Validation: application compiles; full headless and all seven GTK GUI suites
-  pass, including preserved layout/Hub lifecycle checks. UCI range/overflow/heap
-  checks pass (59 fake/registry checks, 62 including Stockfish 16). The UCI GUI
-  checks pass (29 deterministic checks, 34 including real Stockfish initial and
-  custom Black-root analysis). No unfreed heap blocks in the UCI checks.
 
 ### Hub worker extraction — 2026-10-28
 
 - Extract Hub's existing process worker, command completion, line framing,
   bounded reply queue, launch preparation and shutdown into a neutral helper
   owned by the existing engine. Preserve Hub inheritance and protocol policy.
-- Record the pre-extraction wire stream and retain an exact regression fixture
-  for launch, analysis, navigation/stop, MCTS and quit. No UCI code in this commit.
-- Validation: recorded wire bytes match; full headless and all six GUI suites
-  pass, including Hub fences, analyzer shutdown/position and process isolation.
-  Application compiles; range/overflow/heap-checked wire test passes.
 
 ### PGN recovery, indexing and annotation display — 2026-10-28
 
@@ -2041,9 +1402,6 @@ Both editor views now identify the offending entry and stay open if the list inc
   bytes still require a new candidate.
 - Retain evaluation depth, document evaluation-source and comment-order
   normalization, and show traditional NAG symbols on screen while files keep $n.
-- Validation: 110 PGN checks pass with range/overflow/heap checking; application
-  compiles. Listing 137.1 MB / 20,000 entries takes 445 ms; validation plus cached
-  replay of 200 plies / 676 nodes takes 2,000 ms in an optimized build.
 
 ### PGN integration — 2026-10-28
 
@@ -2060,7 +1418,6 @@ Both editor views now identify the offending entry and stay open if the list inc
   preserving PV/depth without turning analysis into variations.
 - Validate in a temporary existing tree, then replay immutable text through the
   displayed actor before one refresh. Invalid input preserves tree identity.
-  A checked 200-ply two-pass import takes about four seconds with debug checks.
 - Reuse the existing multi-game browser and deferred selection, with a 16 MiB
   per-game limit. Supply file capabilities, reader/export policy, board factory
   and click policy through a GUI composition profile; enable PGN Open/Save
@@ -2068,16 +1425,7 @@ Both editor views now identify the offending entry and stay open if the list inc
 - Use the Seven Tag Roster, matching termination result, paired SetUp/FEN tags,
   numeric NAGs and token-boundary wrapping near column 80. Indivisible
   comments/tokens may exceed that width; their literal text is preserved.
-- Extend headless and existing GUI tests for round trips, literal annotations,
-  metadata isolation, malformed imports, deferred collections, save/append,
-  replacement/close cancellation and failed saves. Reuse the existing standalone
-  display transition; cancelled saves retain the browsed position and view.
-  Update README and manual.
-- Validation: application compilation, full headless regression and all six GUI
-  suites pass (691 chess GUI checks). The 96 PGN adapter checks also pass with
-  range/overflow/heap checks and zero unfreed blocks. Independent python-chess
-  comparison matches 80 games / 3,650 nodes, including SAN, headers, comments,
-  NAGs, variations, evaluations and clocks.
+- Reuse the existing standalone display transition. Cancelled saves retain the browsed position and view. Update README and manual.
 
 ### PGN adapter foundation — 2026-10-28
 
@@ -2085,11 +1433,6 @@ Both editor views now identify the offending entry and stay open if the list inc
   comments, move symbols/numbers, NAGs, variations and results. Retain UTF-8,
   report source locations and bound token sizes. This is syntax scanning;
   semantic game parsing and GUI Open/Save are not enabled yet.
-- Add 1,193 scanner checks to the normal regression suite, including escaped
-  strings, line endings, traditional annotations, malformed input and bounded
-  progress. The standalone suite also passes range/overflow and heap checks.
-- Validation: full headless regression sweep, source audit, build-info/archive
-  checks and application compilation pass.
 
 ### Default to Cancel when discarding a chess game — 2026-10-28
 
@@ -2099,10 +1442,6 @@ Both editor views now identify the offending entry and stay open if the list inc
   and OK prompts retain their accept-button default.
 - Clarify the question as “Discard the current board and its moves?” to cover
   custom root FENs as well as explored moves.
-- Test actual modal dialogs and their default/focused buttons, both discard
-  entry points, explicit discard, and unchanged legacy save/OK defaults.
-- Validation: all six GUI suites pass (673 chess checks, range/overflow
-  checking, zero unfreed heap blocks), plus application build and source audit.
 
 ### Protect chess explorations and improve coordinate contrast — 2026-10-28
 
@@ -2113,11 +1452,6 @@ Both editor views now identify the offending entry and stay open if the list inc
   an untouched standard board does not prompt. Draughts save prompts remain.
 - Choose black or white chess-coordinate text from the actual square
   background, preserving layout and improving contrast with custom themes.
-- Extend GUI tests for cancellation, explicit discard, invalid replacement,
-  custom roots and rendered coordinate contrast in both orientations.
-- Validation: application build, all six GUI suites (647 chess checks with
-  range/overflow checking and zero unfreed heap blocks), manual document checks
-  and the source audit pass. Existing draughts save/close tests remain intact.
 
 ### Select standalone chess exploration — 2026-10-28
 
@@ -2126,12 +1460,7 @@ Both editor views now identify the offending entry and stay open if the list inc
   with the existing GUI layout, board/list input, promotions, FEN and navigation.
 - Document working exploration features and the disabled pending chess adapters
   in README and the manual. State that exploration is not yet saved as games.
-- Add the chess GUI suite to the standard GUI runner; retain all five existing
-  draughts suites. Record the original vector artwork's GPLv3 licence.
-- Validation: application compilation/startup smoke test, full headless suite,
-  all six GTK GUI suites, and eight nonblank reference bitmap comparisons pass.
-  The 534-check chess GUI suite also passes range/overflow checking with zero
-  unfreed heap blocks. Native Windows GUI execution was not tested.
+- Record the original vector artwork's GPLv3 licence.
 
 ### Chess board and shared PV integration — 2026-10-28
 
@@ -2147,11 +1476,6 @@ Both editor views now identify the offending entry and stay open if the list inc
 - Centralize GUI capability guards for not-yet-connected chess features,
   including automatic database search and PDN save/replace/close paths. Keep
   all existing controls and layout. Standalone exploration is this step's scope.
-- Migrate GUI assertions to the shared position interface. Harden bitmap
-  capture against stale raw-image caches; nonblank saved fixtures match the
-  previous renderer exactly. The new chess GUI suite passes 534 checks,
-  including equal control bounds across both games. Existing GUI and full
-  headless suites pass. Score history is retained and tested unchanged.
 - Keep trees, runners, clocks, tournaments, databases and engine process
   implementations unchanged; these are view bindings, not replacement systems.
 
@@ -2162,9 +1486,6 @@ Both editor views now identify the offending entry and stay open if the list inc
   snapshots and game-specific geometry/piece/coordinate hooks.
 - Preserve `TDraughtsBoardControl.Board` for existing setup/database consumers;
   refresh its legacy board snapshot before paint so pieces and marker agree.
-- Eight rendered bitmap fixtures match the previous renderer
-  byte-for-byte. All five existing GTK GUI suites and the application build pass
-  with draughts still selected. No game/tree/runner/database logic changed.
 - Remove the inherited GWDGUI changelog entries through version 3.4 as requested.
 
 ### Chess position and rules adapter — 2026-10-28
@@ -2178,21 +1499,9 @@ Both editor views now identify the offending entry and stay open if the list inc
   fortresses are not solved; FEN checks do not prove historical reachability.
 - Keep chess opt-in and unregistered: no GUI, default-variant, game runner,
   tree, tournament, database or engine infrastructure changes.
-- Extend the existing interface contract tests with chess/perft fixtures and
-  add focused rules and shared-core integration tests to the regression suite.
-  Supply an optional independent python-chess differential check.
-- Validation: application build and full regression suite passed, including
-  643238 interface-contract checks and 226 focused chess checks. Range/overflow
-  and heap checks passed. The independent oracle matched 6143 positions and
-  180183 legal moves, SAN strings and resulting FENs. All existing production
-  Pascal units and application composition remain byte-for-byte unchanged.
 
 ### ZGUI baseline — 2026-10-28
 
 - Import GWDGUI 3.4 as an exact upstream baseline.
-
 - Rename the application, Lazarus project and executable to ZGUI / `zgui`;
-  update build scripts, help branding and existing branding checks.
-- Validation: Linux GTK2 build, full headless regression suite (before and after
-  branding), and all five existing GTK GUI suites passed. The inherited
-  experimental SynEdit warning remains. Native Windows execution was not tested.
+  update build scripts and help branding.
