@@ -28,7 +28,7 @@ type
   end;
 function CliError(const Code,MessageText:string;const Command:string=''):string;
 implementation
-uses uTimeForfeit,Forms,Math,uCliDefinitions,uCliBinder,uCliTokenizer,
+uses uGameOrchestrator,uTimeForfeit,Forms,Math,uCliDefinitions,uCliBinder,uCliTokenizer,
  uGamePosition,uGameGuiProfile,LazFileUtils,uEngineConfiguration,uEngineParamsJson,uEngineFeatureFlags,JSONParser;
 type ECliRequest=class(Exception)
   Code:string;
@@ -195,7 +195,7 @@ begin
    TokenizeCommand(Line,Tokens);if Tokens.Count=0 then Fail('BAD_ARGUMENT','Empty command');
    Name:=LowerCase(Tokens[0]);Spec:=TCommandDefinition.Create(Name);
    if Name='run_tournament' then AddParams(['engine1','engine2','engine1_id','engine2_id','engine1_key','engine2_key',
-      'name','ballot','shuffle_opening_pairs','fixed_depth','time','moves','increment','concurrent','allow_shared_executable',
+      'name','ballot','shuffle_opening_pairs','fixed_depth','fixed_depth_timeout','time','moves','increment','concurrent','allow_shared_executable',
       'time_forfeit','time_forfeit_id','time_forfeit_key','adjudication_time','adjudication_threshold'])
    else if Name='configure_engine' then AddParams(['engine','engine_id','engine_key','options','environment','feature_flags','file','dry_run'])
    else if (Name='query_tournament') or (Name='stop_tournament') then begin
@@ -271,6 +271,12 @@ begin
      Settings.HasConcurrency:=Cmd.HasArgument('concurrent');if Settings.HasConcurrency then Settings.Concurrency:=IntegerValue('concurrent');
      Settings.TimeForfeit:=DefaultTimeForfeit;
      Settings.HasTimeForfeit:=Cmd.HasArgument('time_forfeit') or Cmd.HasArgument('time_forfeit_id') or Cmd.HasArgument('time_forfeit_key') or Cmd.HasArgument('adjudication_time') or Cmd.HasArgument('adjudication_threshold');
+     if Cmd.HasArgument('fixed_depth_timeout') then begin
+       if not Cmd.HasArgument('fixed_depth') then Fail('BAD_ARGUMENT','fixed_depth_timeout requires fixed_depth');
+       Settings.DepthTimeoutSeconds:=IntegerValue('fixed_depth_timeout');
+       if Settings.DepthTimeoutSeconds>MaxDepthTimeoutSeconds then
+         Fail('BAD_ARGUMENT','fixed_depth_timeout exceeds '+IntToStr(MaxDepthTimeoutSeconds)+' seconds');
+     end;
      if Cmd.HasArgument('fixed_depth') then begin
        Settings.FixedDepth:=IntegerValue('fixed_depth');
        if Settings.FixedDepth<1 then Fail('BAD_ARGUMENT','fixed_depth must be at least 1');

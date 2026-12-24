@@ -4,6 +4,15 @@ ZGUI changes, newest first, starting from the GWDGUI 3.4 baseline.
 
 ## Unreleased
 
+### Fixed-depth search timeout — 2026-12-24
+
+- Set **Timeout (s)** or `fixed_depth_timeout=N` to limit each UCI or Hub
+  search in fixed-depth tournaments. Zero keeps the default unlimited wait.
+  The tournament saves the setting.
+- On timeout, ZGUI shuts down the engines, identifies the player and limit
+  in the Reason column and leaves the game at `*` for the referee. Other
+  eligible games can continue.
+
 ### Window resizing and fixed-depth play — 2026-12-24
 
 - Keep the chess and draughts game details pane tall enough during resizing to

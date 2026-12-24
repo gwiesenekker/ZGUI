@@ -8,7 +8,7 @@ function TournamentPdnTag(const AName, AValue: string): string;
 function UnusedTournamentPdnPath(const ACandidate: string; AFormat:TGameFileFormat=gffPdn): string;
 function TournamentPdnMatchesId(const AFileName, AId: string; AFormat:TGameFileFormat=gffPdn): Boolean;
 implementation
-uses uTimeForfeit,uSprt, Classes, SysUtils, JSONParser, uTournamentTypes, uTournamentResults, uDraughtsPdn, uChessPgn, Math;
+uses uGameOrchestrator,uTimeForfeit,uSprt, Classes, SysUtils, JSONParser, uTournamentTypes, uTournamentResults, uDraughtsPdn, uChessPgn, Math;
 
 function TournamentDocumentText(AData: TJSONData): string;
 var
@@ -206,12 +206,19 @@ var
 begin
   ReadSprtConfig(Data.Find('sprt_view'));ReadTimeForfeit(Data.Find('time_forfeit'));
   CheckInteger(Data, 'storage_version', 1);
-  if Data.Get('storage_version', 1) > 7 then
+  if Data.Get('storage_version', 1) > 8 then
     raise EConvertError.Create('Unsupported tournament storage version');
-  if Data.Get('storage_version',1)=7 then begin
+  if Data.Get('storage_version',1)=8 then begin
+    CheckInteger(Data,'fixed_depth_timeout',1);
+    if (Data.Find('fixed_depth_timeout')=nil) or
+       (Data.Get('fixed_depth_timeout',0)>MaxDepthTimeoutSeconds) then
+      raise EConvertError.Create('Invalid fixed-depth search timeout');
+  end else if Data.Find('fixed_depth_timeout')<>nil then
+    raise EConvertError.Create('Fixed-depth timeout requires tournament storage version 8');
+  if Data.Get('storage_version',1)>=7 then begin
     CheckInteger(Data,'fixed_depth',1);
     if (Data.Find('fixed_depth')=nil) or (Data.Find('time_forfeit')<>nil) then
-      raise EConvertError.Create('Version 7 requires fixed depth without time forfeits');
+      raise EConvertError.Create('Storage versions 7 and 8 require fixed depth without time forfeits');
   end else if Data.Find('fixed_depth')<>nil then
     raise EConvertError.Create('Fixed depth requires tournament storage version 7');
   if Data.Get('storage_version',1)>=4 then begin
@@ -254,7 +261,7 @@ begin
     raise EConvertError.Create('Time-forfeit adjudication requires tournament storage version 5');
   CheckField(Data,'instance_generations',[jtObject]);CheckField(Data,'instance_evidence_amended',[jtBoolean]);
   if (Data.Get('storage_version',1)=6) or
-    ((Data.Get('storage_version',1)=7) and (Data.Find('instance_generations')<>nil)) then begin
+    ((Data.Get('storage_version',1)>=7) and (Data.Find('instance_generations')<>nil)) then begin
     Value:=Data.Find('instance_generations');
     if (Value=nil) or (Value.Count=0) then raise EConvertError.Create('Version 6 requires engine instance generation metadata');
     for I:=0 to Value.Count-1 do begin

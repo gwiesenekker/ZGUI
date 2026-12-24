@@ -205,7 +205,7 @@ begin
 end;
 procedure FixedDepth;
 const Invalid:array[1..5] of string=('0','-1','1.5','$a','99999999999');
-var D:TTournamentDialog;Depth,Minutes:TEdit;List:TCheckListBox;Setup:TGameSetup;
+var D:TTournamentDialog;Depth,Minutes,Limit:TEdit;List:TCheckListBox;Setup:TGameSetup;
     Msg,FileName,Bad:string;Doc:TJSONObject;
 begin
  Peers(True);
@@ -213,6 +213,8 @@ begin
  try
   D.Show;Pump;
   Depth:=TEdit(D.FindComponent('TournamentFixedDepth'));
+  Limit:=TEdit(D.FindComponent('TournamentFixedDepthTimeout'));
+  Check((Limit.Text='0') and not Limit.Enabled,'No search timeout for timed games');
   Minutes:=TEdit(D.FindComponent('TournamentMinutes'));
   List:=TCheckListBox(D.FindComponent('TournamentEngines'));
   Check(Depth.Visible and (Depth.Text='') and Minutes.Enabled,'Timed draughts by default');
@@ -222,12 +224,22 @@ begin
    Check(not D.CreatePairing(Msg,True) and (Pos('depth',Msg)>0),'Reject invalid depth '+Bad+' '+Msg);
   end;
   Depth.Text:='9';
+  Check(Limit.Enabled,'Depth enables timeout');
+  for Bad in Invalid do if Bad<>'0' then begin
+    Limit.Text:=Bad;
+    Check(not D.CreatePairing(Msg,True) and (Pos('timeout',Msg)>0),'Invalid timeout '+Bad+' '+Msg);
+  end;
+  Limit.Text:='0';
   Check(not Minutes.Enabled and not TComboBox(D.FindComponent('TournamentTimeForfeit')).Enabled,'Depth disables clocks and adjudication');
   Check((List.Count=3) and not List.Checked[2] and not List.ItemEnabled[2] and List.Checked[0] and List.Checked[1],'DXP visible but excluded');
   Depth.Clear;
-  Check(Minutes.Enabled and List.ItemEnabled[2] and not List.Checked[2],'Clearing restores availability without selecting DXP');
+  Check(not Limit.Enabled and Minutes.Enabled and List.ItemEnabled[2] and not List.Checked[2],'Clearing restores availability without selecting DXP');
   Depth.Text:='1';
   Check(D.CreatePairing(Msg,True),'Minimum depth pairs Hub engines '+Msg);
+  Limit.Text:='60';
+  Check(not TButton(D.FindComponent('TournamentPlay')).Enabled,'Changing the timeout invalidates the pairing');
+  Limit.Text:='0';
+  Check(TButton(D.FindComponent('TournamentPlay')).Enabled,'Restoring the timeout enables Play again');
   Check(D.GameSetupForRow(1,Setup) and (Setup.FixedDepth=1) and (Setup.TimeForfeitEngine=nil),'Depth reaches normal game setup');
   FileName:=Directory+'/depth.json';D.SaveTournamentToFile(FileName);
   Doc:=ReadTournamentDocument(FileName,gffPdn);
@@ -235,15 +247,15 @@ begin
   finally Doc.Free;end;
   D.ResetForVariant(RegisteredGame(0));
   Check(Depth.Visible and (Depth.Text='') and Minutes.Enabled,'Switching to chess resets the depth');
-  Depth.Text:='8';
+  Depth.Text:='8';Limit.Text:='42';
   Check(not Minutes.Enabled and D.CreatePairing(Msg,True),'Chess depth replaces the clock');
   D.SaveTournamentToFile(Directory+'/chess-depth.json');
   D.ResetForVariant(RegisteredGame(0));D.LoadTournamentFromFile(Directory+'/chess-depth.json');
   Check((Depth.Text='8') and not Minutes.Enabled and D.GameSetupForRow(1,Setup) and
-    (Setup.FixedDepth=8) and Setup.ForcePonderOff,'Saved UCI depth keeps tournament pondering off');
+    (Setup.FixedDepth=8) and (Setup.DepthTimeoutSeconds=42) and Setup.ForcePonderOff,'Saved UCI depth keeps tournament pondering off');
   D.ResetForVariant(RegisteredGame(1));D.LoadTournamentFromFile(FileName);
   Check((Depth.Text='1') and not Minutes.Enabled and not List.ItemEnabled[2] and
-    D.GameSetupForRow(1,Setup) and (Setup.FixedDepth=1),'Reload restores fixed depth');
+    D.GameSetupForRow(1,Setup) and (Setup.FixedDepth=1) and (Setup.DepthTimeoutSeconds=0),'Reload restores fixed depth');
  finally D.Free;end;
 end;
 

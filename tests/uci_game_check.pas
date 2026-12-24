@@ -62,7 +62,7 @@ begin L:=TStringList.Create; try L.LoadFromFile(Trace); Result:=L.Text; finally 
 function Count(const S,Sub: string): Integer;
 var I: Integer;
 begin Result:=0; for I:=1 to Length(S)-Length(Sub)+1 do if Copy(S,I,Length(Sub))=Sub then Inc(Result); end;
-procedure Orchestrated(const Mode,Fen: string; Expected: TGameOrchestratorState; Depth:Integer=0);
+procedure Orchestrated(const Mode,Fen: string; Expected: TGameOrchestratorState; Depth:Integer=0;Limit:Integer=0);
 var G: TGameOrchestrator; E: TUciEngine; D: TExternalEngineDefinition; C: TTimeControl;
   Params: TEngineParamArray; Token: TCancellationToken; Stopper: TCancel; Reply: string; Tick: QWord; Raised: Boolean;
 begin
@@ -76,7 +76,7 @@ begin
     C:=DefaultTimeControl; C.MovesPerPeriod:=0; C.MinutesPerPeriod:=0.02; C.IncrementSeconds:=0;
     if (Mode='silent') or (Depth>0) then C.MinutesPerPeriod:=0.001;
     if Depth>0 then begin
-      G.FixedDepth:=Depth;
+      G.FixedDepth:=Depth;G.DepthTimeoutSeconds:=Limit;
       E.SetMoveTimeLimit(5);
     end;
     G.TimeControl:=C;
@@ -88,7 +88,10 @@ begin
     Check(G.State=Expected,'Game state for '+Mode+': '+OrchestratorStateToString(G.State));
     if Mode='cancel' then Check((G.GameResult='*') and not E.MoveTimedOut and (G.UsedSeconds[gsWhite]>0) and (G.MoveHistory.Count=0),'Stop accounts elapsed time without a move or timeout/result');
     if Mode='crash' then Check(Raised and (G.GameResult='*') and not E.MoveTimedOut,'Crash policy is error with unfinished result');
-    if Mode='silent' then Check(E.MoveTimedOut and (G.GameResult='0-1') and (G.MoveHistory.Count=0),'Silent engine flags without playing');
+    if (Mode='silent') and (Depth>0) then
+      Check(E.MoveTimedOut and (G.GameResult='*') and (G.MoveHistory.Count=0) and
+        (GetTickCount64-Tick>=1000) and (Pos('timeout',G.GameEndReason)>0),'Silent fixed-depth search remains unresolved')
+    else if Mode='silent' then Check(E.MoveTimedOut and (G.GameResult='0-1') and (G.MoveHistory.Count=0),'Silent engine flags without playing');
     if Expected=gosRunning then begin
       Check((G.MoveHistory.Count=1) and (Reply<>''),'Move uses existing history');
       Check(G.MoveHistory.ExportData[0].HasClockInfo=(Depth=0),'Only timed moves retain clocks');
@@ -223,7 +226,9 @@ begin
     Orchestrated('normal',ChessStartingFEN,gosRunning);
     Orchestrated('slow',ChessStartingFEN,gosRunning);
     Orchestrated('slow',ChessStartingFEN,gosRunning,8);
-    Orchestrated('cancel',ChessStartingFEN,gosStopped,20);
+    Orchestrated('slow',ChessStartingFEN,gosRunning,8,2);
+    Orchestrated('silent',ChessStartingFEN,gosGameOver,8,1);
+    Orchestrated('cancel',ChessStartingFEN,gosStopped,20,2);
     Orchestrated('crash',ChessStartingFEN,gosError,5);
     Orchestrated('normal','4k3/8/8/8/8/8/8/R3K3 b - - 0 37',gosRunning);
     Orchestrated('promotion','7k/P7/8/8/8/8/8/7K w - - 0 1',gosRunning);

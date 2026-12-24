@@ -214,6 +214,16 @@ begin
     Check((Pos('message=level time=',Text)=0) and (Pos('message=level moves=',Text)=0),'No clock level at fixed depth');
     Check(Game.State=gosRunning,'No time forfeit after slow reply');
   finally Game.Free; end;
+  Game:=TGameOrchestrator.Create(DefaultGameVariant);
+  try
+    Engine:=CreateEngine('--silent-hub');
+    Game.Engine[gsWhite]:=Engine;
+    Check(Engine.LaunchAndInit,'Timeout fixture launch');
+    Game.FixedDepth:=8;Game.DepthTimeoutSeconds:=1;
+    Game.NewGame(DefaultStartingFEN);
+    Check((Game.PlayNextMove='') and (Game.State=gosGameOver) and (Game.GameResult='*') and
+      (Game.MoveHistory.Count=0) and (Pos('after 1 s',Game.GameEndReason)>0),'Late Hub stop reply cannot score a timeout');
+  finally Game.Free; end;
 end;
 
 procedure CheckStartupTimeout;

@@ -697,13 +697,13 @@ begin
     DiscardDoneLinesBeforeNewSearch('before go think');SendLine('go think');
   end;
   ChangeState(esWaitingForDone,'search started; waiting for done');
-  // Depth searches have no clock deadline. Stop and process exit still interrupt the wait.
-  if FGameMode and (FClock.FixedDepth>0) then Budget:=-1;
+  if FGameMode and (FClock.FixedDepth>0) then Budget:=FClock.DepthWaitMs;
   if not WaitForDoneMove(Budget,Result) then begin
     Failure:=FLastWaitFailure;
     if Failure='timeout' then begin
       MarkMoveTimedOut;
-      try DoStopSearch;except on E:Exception do Log('timed-out search could not be stopped; message='+E.Message);end;
+      if FGameMode and (FClock.FixedDepth>0) then FWorker.StopProcess
+      else try DoStopSearch;except on E:Exception do Log('timed-out search could not be stopped; message='+E.Message);end;
     end;
     ChangeState(esError,'waiting for done move failed; reason='+Failure);Result:='';
   end;

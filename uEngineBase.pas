@@ -27,6 +27,7 @@ type
     Remaining,Used,Increment: array[TGameSide] of Double;
     MovesRemaining: Integer;
     FixedDepth: Integer;
+    DepthWaitMs: Integer; // Negative means unlimited, as in WaitForLine.
   end;
   TEngineCapability=(ecAnalysis,ecHubMcts);
   TEngineCapabilities=set of TEngineCapability;

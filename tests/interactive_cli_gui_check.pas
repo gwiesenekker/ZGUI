@@ -9,13 +9,14 @@ var Chess,Draughts:TGameVariant;Checks:Integer=0;Directory:string;Main:TMainForm
 procedure Check(B:Boolean;const S:string);
 begin Inc(Checks);if not B then raise Exception.Create(S);end;
 procedure Peer;
-var L,Mode,Move,Fen,Raw,Whites,Blacks:string;P:TGamePosition;Parts:TStringList;I,N:Integer;Active:Boolean;
+var L,Mode,Move,Fen,Raw,Whites,Blacks:string;P:TGamePosition;Parts:TStringList;I,N:Integer;Active,Hang:Boolean;
 begin
-  Mode:=ParamStr(2);Parts:=TStringList.Create;Active:=False;
+  Hang:=False;Mode:=ParamStr(2);Parts:=TStringList.Create;Active:=False;
   if Mode='uci' then P:=TChessPosition.Create else P:=TDraughtsPosition.Create;
   try
     while not EOF(Input) do begin
       ReadLn(L);
+      if L='level depth=99' then Hang:=True;
       if L='uci' then begin WriteLn('id name Mixed UCI');WriteLn('uciok');end
       else if L='hub' then begin WriteLn('id name=Mixed version=1');WriteLn('wait');end
       else if L='init' then WriteLn('ready') else if L='isready' then WriteLn('readyok')
@@ -35,6 +36,8 @@ begin
         Raw:=ExtractHubArgument(L,'moves');ExtractStrings([' '],[],PChar(Raw),Parts);
         for I:=0 to Parts.Count-1 do P.PlayMoveText(Parts[I]);
       end else if Copy(L,1,3)='go ' then begin
+        // A wedged search never reads stop or quit. Only process termination releases it.
+        if Hang or (L='go depth 99') then Sleep(30000);
         Move:='';if P.LegalMoveCount>0 then Move:=P.LegalMove(0);
         if (Mode='uci') and P.IsLegal('f7g7') then Move:='f7g7';
         Active:=True;
@@ -97,6 +100,31 @@ begin
  J:=Response('query_tournament id='+IntToStr(Id),'OK');
  try Check(J.Get('games_active',-1)=0,'Stopped tournament remains queryable with no active games');finally J.Free;end;
 end;
+procedure CheckDepthTimeout(First:Integer);
+var J:TJSONObject;D:TTournamentDialog;Grid:TStringGrid;Id,I:Integer;Tick:QWord;Reason:string;
+begin
+ J:=Response('run_tournament engine1_id='+IntToStr(First)+' engine2_id='+IntToStr(First+1)+
+   ' fixed_depth=99 fixed_depth_timeout=1','OK');
+ try Id:=J.Get('tournament',0);finally J.Free;end;
+ D:=Main.TournamentHost.Dialogs[Main.TournamentHost.Count-1];
+ Grid:=TStringGrid(D.FindComponent('TournamentPairings'));
+ Tick:=GetTickCount64;
+ while D.IsRunning and (GetTickCount64-Tick<15000) do Pump;
+ Check(not D.IsRunning,'Two unresponsive games finish without manual Stop');
+ Check(Grid.RowCount=3,'Both colours scheduled');
+ for I:=1 to 2 do begin
+   Reason:=Grid.Cells[TournamentColReason,I];
+   Check((Grid.Cells[TournamentColResult,I]='*') and (Pos('Fixed-depth search timeout',Reason)>0) and
+     (Pos('CLI ',Reason)>0) and (Pos('after 1 s',Reason)>0),'Unresolved timeout with player and limit: '+Reason);
+ end;
+ J:=Response('query_tournament id='+IntToStr(Id)+' pairs=true','OK');
+ try
+   Check((J.Get('state','')='attention') and (J.Get('unresolved_games',0)=2) and
+     (J.Get('games_active',-1)=0) and (J.Get('games_completed',-1)=0) and
+     (J.Get('pairs_completed',-1)=0),'Timeout releases slots without awarding games or pairs: '+J.AsJSON);
+ finally J.Free;end;
+end;
+
 procedure LocaleSettings;
 var D:TTournamentDialog;Engines:TExternalEngineList;Settings:TTournamentMatchSettings;Old:Char;
 begin
@@ -341,7 +369,7 @@ begin
  try
   FileName:=Directory+'/concurrent-'+GameVariantId(V)+'.fen';
   for I:=1 to 5 do Ballot.Add(V.DefaultStartingFEN);Ballot.SaveToFile(FileName);
-  Args:='engine1="'+A+'" engine2="'+B+'" ballot="'+FileName+'" fixed_depth=7 concurrent=2';
+  Args:='engine1="'+A+'" engine2="'+B+'" ballot="'+FileName+'" fixed_depth=7 fixed_depth_timeout=60 concurrent=2';
   BeforeGames:=Main.TestGameCount;
   J:=Response('run_tournament '+Args,'OK');try Id:=J.Get('tournament',0);finally J.Free;end;
   D:=Main.TournamentHost.Dialogs[Main.TournamentHost.Count-1];StopByCli(Id,D);
@@ -349,7 +377,7 @@ begin
   Grid:=TStringGrid(D.FindComponent('TournamentPairings'));
   for I:=1 to Grid.RowCount-1 do Check(Copy(Grid.Cells[TournamentColReason,I],1,26)<>'Preparing engine instances','Stopped preparation does not leave a preparing label');
   Check(D.GameSetupForRow(1,Setup),'Stopped match retains its engine definitions');
-  Check((Setup.FixedDepth=7) and
+  Check((Setup.FixedDepth=7) and (Setup.DepthTimeoutSeconds=60) and
     (TEdit(D.FindComponent('TournamentFixedDepth')).Text='7'),'CLI depth reaches the dialog and game setup');
   Fixture:=ExtractFilePath(Setup.WhiteEngine.ExePath)+'budget-test.bin';
   Stream:=TFileStream.Create(Fixture,fmCreate);
@@ -589,6 +617,10 @@ begin
    Error('run_tournament engine1_id=1 engine2_id=3','GAME_MISMATCH');
    Error('run_tournament engine1_id=1 engine2_id=1','BAD_ARGUMENT');
    Error('run_tournament engine1_id=1 engine2_id=2 fixed_depth=7 increment=0','BAD_ARGUMENT');
+   Error('run_tournament engine1_id=1 engine2_id=2 fixed_depth_timeout=1','BAD_ARGUMENT');
+   Error('run_tournament engine1_id=1 engine2_id=2 fixed_depth=7 fixed_depth_timeout=-1','BAD_ARGUMENT');
+   Error('run_tournament engine1_id=3 engine2_id=4 fixed_depth=7 fixed_depth_timeout=1.5','BAD_ARGUMENT');
+   Error('run_tournament engine1_id=3 engine2_id=4 fixed_depth=7 fixed_depth_timeout=2147484','BAD_ARGUMENT');
    Error('run_tournament engine1_id=3 engine2_id=4 fixed_depth=0','BAD_ARGUMENT');
    Error('run_tournament engine1_id=3 engine2_id=4 fixed_depth=1.5','BAD_ARGUMENT');
    Error('run_tournament engine1_id=3 engine2_id=4 fixed_depth=7 time=60','BAD_ARGUMENT');
@@ -617,6 +649,7 @@ begin
    LocaleSettings;RelativeBallot;ConfigurationChecks;RegistryChecks;Check(Main.TournamentHost.Count=0,'Registry errors create no tabs');
    Match(Chess,'CLI Chess 0','CLI Chess 1');Match(Draughts,'CLI Draughts 2','CLI Draughts 3');
    ConcurrentMatch(Chess,'CLI Chess 0','CLI Chess 1');ConcurrentMatch(Draughts,'CLI Draughts 2','CLI Draughts 3');
+   CheckDepthTimeout(1);CheckDepthTimeout(3);
    GuiTestConfirmationOnShow:=@Probe.Show;
    try ShowGuiOkDialog(Main,'Modal test','Commands must return BUSY');finally GuiTestConfirmationOnShow:=nil;end;
    J:=Response('list_engines','OK');J.Free;

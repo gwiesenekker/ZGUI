@@ -473,8 +473,8 @@ begin
   end else StartSearch;
   if not FSearching then Exit('');
   Elapsed:=GetTickCount64-StartTick;
-  // A depth limit replaces the clock. Stop and process exit still interrupt the wait.
-  if FixedDepthSearch then WaitMs:=-1
+  // The optional safety limit starts with go depth, independent of game clocks.
+  if FixedDepthSearch then WaitMs:=FClock.DepthWaitMs
   else if Elapsed>=QWord(SearchWaitMs) then WaitMs:=0
   else WaitMs:=SearchWaitMs-Integer(Elapsed);
   if (WaitMs=0) or not FWorker.WaitForLine('bestmove',WaitMs,Line) then begin

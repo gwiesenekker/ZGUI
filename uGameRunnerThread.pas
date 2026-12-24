@@ -862,6 +862,7 @@ begin
       AddGameLogLines(FOrchestrator.Log);
       FOrchestrator.TimeControl := FSetup.TimeControl;
       FOrchestrator.FixedDepth := FSetup.FixedDepth;
+      FOrchestrator.DepthTimeoutSeconds := FSetup.DepthTimeoutSeconds;
       if FSetup.TimeForfeit.EngineKey<>'' then FOrchestrator.OnTimeForfeit:=@AdjudicateTimeForfeit;
       CreateEngines;
       if FStopToken.IsCancelled then

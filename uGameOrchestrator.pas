@@ -8,6 +8,8 @@ uses
   Classes, SysUtils,
   uEngineBase, uGameMoveHistory, uGamePosition, uPdnText;
 
+const MaxDepthTimeoutSeconds = High(Integer) div 1000;
+
 type
   TClockIncrementMode = (
     cimFromStart,
@@ -60,7 +62,7 @@ type
     FStartingFEN: string;
     FState: TGameOrchestratorState;
     FTimeControl: TTimeControl;
-    FFixedDepth: Integer;
+    FFixedDepth, FDepthTimeoutSeconds: Integer;
     FTotalMovesBySide: array[TGameSide] of Integer;
     FUsedSeconds: array[TGameSide] of Double;
     procedure ApplyTimeUsed(ASide: TGameSide; ASecondsUsed: Double);
@@ -126,6 +128,7 @@ type
     property RemainingSeconds[ASide: TGameSide]: Double read GetRemainingSeconds;
     property StartingFEN: string read FStartingFEN;
     property State: TGameOrchestratorState read FState;
+    property DepthTimeoutSeconds: Integer read FDepthTimeoutSeconds write FDepthTimeoutSeconds;
     property FixedDepth: Integer read FFixedDepth write FFixedDepth;
     property TimeControl: TTimeControl read FTimeControl write FTimeControl;
     property UsedSeconds[ASide: TGameSide]: Double read GetUsedSeconds;
@@ -526,6 +529,9 @@ function TGameOrchestrator.EngineClock(Side: TGameSide): TEngineGameClockState;
 var S: TGameSide;
 begin
   Result.FixedDepth:=FFixedDepth;
+  Result.DepthWaitMs:=-1;
+  if (FFixedDepth>0) and (FDepthTimeoutSeconds>0) then
+    Result.DepthWaitMs:=FDepthTimeoutSeconds*1000;
   Result.SideToMove:=Side; Result.MovesRemaining:=GetMovesRemaining(Side);
   for S:=Low(TGameSide) to High(TGameSide) do begin
     Result.Remaining[S]:=FRemainingSeconds[S]; Result.Used[S]:=FUsedSeconds[S];
@@ -558,6 +564,12 @@ var
 
   procedure FinishOnEngineTimeout;
   begin
+    if FFixedDepth>0 then begin
+      FinishGame('*',Format('Fixed-depth search timeout for %s (%s) after %d s',
+        [LEngine.EngineName,SideToString(LSide),FDepthTimeoutSeconds]));
+      Result:='';
+      Exit;
+    end;
     FUsedSeconds[LSide] := FUsedSeconds[LSide] +
       (GetTickCount64 - LStartTick) / 1000;
     FRemainingSeconds[LSide] := 0;
@@ -618,7 +630,7 @@ begin
     Result := LEngine.StartThinking;
     LElapsedSeconds := (GetTickCount64 - LStartTick) / 1000;
     if LEngine.StopRequested then begin FinishStopped; Exit; end;
-    if (FFixedDepth=0) and LEngine.MoveTimedOut then
+    if LEngine.MoveTimedOut then
     begin
       FinishOnEngineTimeout;
       Exit;

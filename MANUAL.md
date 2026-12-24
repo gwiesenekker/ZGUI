@@ -120,7 +120,7 @@ the same game: UCI is chess; Hub and DXP are draughts. Without a ballot it creat
 an ordinary double round-robin; a ballot creates two colour-reversed game rows per
 position, preserving the position's side to move and duplicate entries.
 
-Optional settings: `name`, `ballot`, `shuffle_opening_pairs`, `fixed_depth`, `time` (seconds per period), `moves` (zero for
+Optional settings: `name`, `ballot`, `shuffle_opening_pairs`, `fixed_depth`, `fixed_depth_timeout`, `time` (seconds per period), `moves` (zero for
 sudden death), `increment` (fractional seconds allowed) and `concurrent`. Omitted
 clock settings use the selected game's existing GUI defaults. Use a decimal point
 in commands even if GUI edits use a decimal comma. Relative paths use the launch
@@ -131,7 +131,7 @@ Conflicting registrations are rejected before pairing. The legacy
 For two UCI engines or two Hub engines, you can replace the clock settings with a fixed search depth.
 
 ```text
-run_tournament engine1="GWD candidate" engine2="GWD baseline" ballot="ballot2.fen" fixed_depth=8 concurrent=2
+run_tournament engine1="GWD candidate" engine2="GWD baseline" ballot="ballot2.fen" fixed_depth=8 fixed_depth_timeout=120 concurrent=2
 ```
 
 This interactive `run_tournament` form creates a match. The separate one-shot
@@ -377,6 +377,7 @@ spaces. Supply exactly one selector for each engine:
 | `name="Test match"` | Optional tournament name; generated automatically when omitted. |
 | `ballot="C:\Matches\ballot2.fen"` | Optional opening-position file (`.fen` for either game; `.epd` also accepted for chess). Omit for a double round-robin from the game's default starting position. Relative paths use the launch directory; an explicitly empty filename is rejected. |
 | `fixed_depth=8` | Search to a fixed depth with two UCI engines or two Hub engines. Use a positive integer. Omit time, moves, increment, time_forfeit and adjudication options. |
+| `fixed_depth_timeout=120` | Maximum whole seconds per search. Requires `fixed_depth`. Zero or omitted means unlimited. |
 | `shuffle_opening_pairs=true` | Shuffle ballot entries before creating pairings, keeping both colour-reversed games together. Accepts true or false; default: false. True requires a ballot. The actual order is saved and reused on load, resume and SPRT replay. |
 | `time=300` | Positive finite number of seconds per time-control period, not minutes. Omitted: selected game's GUI default. |
 | `moves=75` | Nonnegative integer moves per period; 0 means sudden death. Omitted: selected game's GUI default. |
@@ -1406,7 +1407,17 @@ engines selectable again. Select them again if you want to include them.
 
 The clock labels show the requested depth. The PV shows the engine's reported
 search depth. The tournament file saves the fixed depth. Hub engines must
-support this optional command. If an engine does not finish, use **Stop**.
+support this optional command.
+
+**Timeout (s)** limits each fixed-depth search independently. Enter a whole
+number from 0 to 2147483 seconds. The default **0** allows unlimited time.
+You can still use **Stop**. ZGUI saves the limit with the tournament.
+
+If a search times out, ZGUI sends stop and quit and forces the engine to exit
+if it does not respond. Cleanup can take a few more seconds. The game stays
+`*` for the referee and the tournament continues with eligible games. The pair
+does not count toward SPRT until both results are known. This timeout never
+awards a time forfeit.
 
 Available pairing types are:
 
@@ -1683,6 +1694,7 @@ asserting an independently verified rule cause.
 | Closing | **Stopped: tournament closed**. |
 | Scheduling | **Running**, **Waiting for engine Name**, optionally **in use by …**, **Waiting for engine allocation**, optionally naming a tournament, **Stopping**, **Stopped**, or a blank pending row. |
 | Configuration / failures | **Missing engine**, **Could not start: …**, **Capture failed: …**, or the actual runtime diagnostic, for example an unexpected process exit. Details are open-ended. |
+| Fixed-depth timeout | **Orchestrator: Fixed-depth search timeout for GWD (white) after 120 s**. The result remains `*`. |
 | Fallback / imported records | **Game finished**, **Draw**, **Unknown result**, **Played result**, legacy **Manual result**, or the saved reason. **Bye** identifies an unplayed Swiss bye. |
 
 This reference describes displayed causes; it does not add adjudication rules.

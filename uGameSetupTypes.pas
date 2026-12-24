@@ -13,6 +13,7 @@ type
     LaunchPlan:IEngineLaunchPlan; // Ephemeral runtime binding; never saved in history.
     Variant:TGameVariant; // Application-owned, outlives this setup and its runner.
     ForcePonderOff: Boolean;
+    DepthTimeoutSeconds: Integer;
     FixedDepth: Integer; // Zero selects ordinary clock play.
     StartingFEN: string;
     WhitePlayer: TPlayerKind;
@@ -47,6 +48,9 @@ var P: TGamePosition;
   end;
 begin
   if GameSetupVariant(Setup)<>Variant then raise EConvertError.Create('Game setup variant mismatch');
+  if (Setup.DepthTimeoutSeconds<0) or (Setup.DepthTimeoutSeconds>MaxDepthTimeoutSeconds) or
+    ((Setup.DepthTimeoutSeconds>0) and (Setup.FixedDepth=0)) then
+    raise EConvertError.Create('Invalid fixed-depth search timeout');
   if (Setup.FixedDepth<0) or ((Setup.FixedDepth>0) and
     ((Setup.WhitePlayer<>pkRegistered) or (Setup.BlackPlayer<>pkRegistered) or
      (Setup.TimeForfeit.EngineKey<>''))) then
