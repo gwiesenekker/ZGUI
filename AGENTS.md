@@ -34,7 +34,7 @@ Do not ask again for work already covered by an explicit approval or named waive
 work to be implemented without the prior review, for example "implement the
 multi-game proposal without requesting approval".
 - Record the authorisation, in the user's words, with its date and scope, in the work
-  notes (`chatgpt/`) and the changelog entry.
+  notes (`chatgpt/`) only. Keep requests and approval records out of `CHANGELOG.md`.
 - It covers only that named scope. Shared changes outside it still need the review
   gate.
 - Claude reviews the resulting commits afterwards, and findings are fixed as usual.

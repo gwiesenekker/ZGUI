@@ -6,7 +6,7 @@ ZGUI changes, newest first, starting from the GWDGUI 3.4 baseline.
 
 ### Changelog workflow — 2026-12-24
 
-Each implementation and its changelog entry now share a single commit. New entries omit commit IDs.
+Each implementation and its changelog entry now share a single commit. New entries omit commit IDs. Quoted requests and approvals belong in the work notes.
 
 ### Windows symbolic links for read-only engine data — 2026-12-24
 
@@ -14,7 +14,6 @@ Commit: `59a4379`.
 
 - Concurrent chess and draughts tournaments try symbolic links for each declared file or folder in each private instance, including when concurrency increases. Windows tries unprivileged creation first, then standard permissions. Unavailable links fall back to private copies within the shared copy budget.
 - Both platforms keep declared data out of the frozen template. Executables and writable settings stay private. The manual and editor explain the behaviour.
-- Authorization on 2026-12-24 — “Could you implement symbolic links for gui-readonly-data on Windows, falling back to private copies if necessary? Prior review waived.”
 
 ### Tournament preparation, copy budget and test fixes — 2026-12-23
 
@@ -25,25 +24,16 @@ Commit: `791ea9e`.
 - D15 adds **Engine instance copy budget...** to the Engines context menu. All tournaments share a persistent limit of 1024 MiB by default. Errors report the batch estimate and existing reservations. Each instance retains its private executable and the template stays separate.
 - C16 checks the chess save version against instance metadata, allows slower native window startup and shutdown, and reports failing layout assertions and suite exit codes.
 
-Authorization on 2026-12-23 — “Could you fix the two issues you identified and address Claude's findings C16 and D15? Prior review waived.”
-
 ### Read-only data editor validation — 2026-12-23
 
 Commit: `c40a7b4`.
 
 Both editor views now identify the offending entry and stay open if the list includes the registered executable or a folder containing it. Applies to chess and draughts.
 
-On 2026-12-23 the user authorized this scope: “Please reject the executable or any folder containing it when saving gui-readonly-data in either editor. Prior review waived.”
-
 ### Automatic private tournament instances — 2026-12-23
 
 Commit: `d5c266f`.
 
-- Authorization: “I waive it!” for Claude's requested stage-one checkpoint,
-  after the named automatic-instance scope was explained. Continue the approved
-  proposal through preparation, runtime bindings, shared execution, persistence,
-  configuration protection, documentation and tests. Earlier gui-readonly-data
-  waiver remains in force. Local record: chatgpt/ENGINE_INSTANCES_IMPLEMENTATION.md.
 - Prepare private UCI/Hub instances in the background at Play when concurrency
   exceeds 1. Every such player starts from a frozen template, including the first.
   Reuse the existing tournament queue, launch staggering, runner, clocks and
@@ -94,8 +84,7 @@ Commit: `f60ff4a`.
   identity; acquire installation/executable/endpoint leases before launch and
   release them after process/connection closure, with idempotent destructor
   cleanup. Reuse existing factories, workers, runner and tournament scheduler.
-- Authorization: “Implement setting now; waive prior review” for gui-readonly-data.
-  Add a per-registration JSON list of engine-relative read-only files/folders,
+- Add a per-registration JSON list of engine-relative read-only files/folders,
   reusing the environment table/JSON dialog. Reject absolute paths, traversal,
   wildcards, duplicates/overlaps and controls. Defaults are empty for every
   protocol. Preserve the list through save/load and definition copies; never send
@@ -120,7 +109,6 @@ Commit: `f60ff4a`.
 
 Commit: `62a3738`.
 
-- Request: “Could you update the embedded release number and commit?”
 - Set AppReleaseVersion to 1.3, so About and --version identify subsequent Linux
   and Windows builds as 1.3-<short commit ID>. Align current manual examples and
   version checks. Release branding only; game behavior is unchanged.
@@ -140,10 +128,6 @@ Commit: `0fc5279`.
 
 Commit: `ad90bd6`.
 
-- Authorization: “Implement now; waive prior review” for release-short-commit
-  reporting in About/--version on Linux and Windows, builds without Git, and
-  retained full-commit/dirty details. Follow-up: “Could you also update build.bat
-  in the same way as for SCU?” Local note: chatgpt/SCU_STYLE_VERSION_BUILD.md.
 - Report 1.2-<seven-character commit> using the current release number, or
   1.2-unknown when unidentified. --version prints one line before GUI startup;
   About retains the full commit, build description and modification status.
@@ -170,9 +154,6 @@ Commit: `ad90bd6`.
 
 Commit: `3c8daa6`.
 
-- Authorization: “Please proceed!” in response to the named configure_engine
-  implementation/review choice, selecting implementation with prior review waived.
-  Local note: chatgpt/CONFIGURE_ENGINE_IMPLEMENTATION.md (outside Git).
 - Add configure_engine to the existing --cli dispatcher and pipe transport, using
   its name/ID/key selectors. Inspect settings, merge captured native option values,
   replace environment overrides or feature flags, load JSON patches from a file,
@@ -199,11 +180,7 @@ Commit: `3c8daa6`.
 
 Commit: `16efd78`.
 
-- Authorization: “Implement now; waive prior review” for one registration and
-  configuration per installed directory. Additional steering: do not allow two
-  registrations sharing an executable to have different overrides. Existing
-  settings storage is retained; no user registrations/configurations are deleted.
-  Local note: chatgpt/ENGINE_INSTALLATION_UNIQUENESS.md (outside Git).
+- Each installation has one configuration. Registrations sharing an executable cannot have separate overrides.
 - Reject duplicate directories or executables across all engine protocols before
   registration acceptance or editor probe launch. Compare filesystem identities
   to catch directory aliases, executable symlinks and hard links. Separate actual
@@ -215,8 +192,7 @@ Commit: `16efd78`.
 - Reuse existing engine definitions, launch guards and editor validation. Preserve
   UCI options/environment metadata, shared-parameter compatibility and saved game
   data. Update both games' manual and test fixtures for separate installations.
-- Additional GUI authorization: “Apply now; waive prior review” for the cross-table
-  divider after Engine. Enable fixed-column sizing and preserve user widths by
+- Allow resizing the cross-table divider after Engine and preserve user widths by
   engine/statistic role across result and participant refreshes, for both games.
 - Validation: GTK2 application build and full regression passed. All 32 GUI
   suites passed, including 26 installation/divider GUI checks, 473 tournament-tab checks and 11,258 layout checks. Tournament
@@ -225,15 +201,10 @@ Commit: `16efd78`.
   under Wine; cross-compilation was unavailable (missing target units). Native
   Windows verification remains outstanding.
 
-
 ### Configure private engine environments — 2026-11-24
 
 Commit: `0df24c6`.
 
-- Authorization: “Implement now; waive prior review”. Scope: gui-environment JSON,
-  name/value editor, private local UCI/Hub/DXP launch overrides on Linux/Windows,
-  identity checks, documentation and tests. Local note:
-  chatgpt/ENGINE_ENVIRONMENT_IMPLEMENTATION.md (kept outside Git).
 - Add a Variables/JSON editor through the existing engine parameter grid. Validate
   portable variable names and string values; preserve empty values and Unicode.
 - Save overrides per registration in engines.json, including Hub and DXP; exclude
@@ -252,14 +223,10 @@ Commit: `0df24c6`.
   cross-compilation skipped (missing target units). Native Windows environment
   execution remains outstanding.
 
-
 ### Embed the Markdown manual as a resource — 2026-11-20
 
 Commit: `cf9c828`.
 
-- Authorization: “Implement now; waive prior review”. Scope: manual RCDATA
-  embedding, Linux/Windows build integration, loading and tests. Local work note:
-  chatgpt/MANUAL_RESOURCE_IMPLEMENTATION.md (kept outside Git).
 - Replace generated Pascal manual string literals with a named ZGUI_MANUAL
   RCDATA resource compiled by FPC's resource compiler. Keep the small generated
   build-identity include and keep generated files in the build directories.
@@ -284,9 +251,6 @@ Commit: `cf9c828`.
 
 Commit: `ce95148`.
 
-- Request: “Could you comment on the latest review from Claude and address all
-  issues you agree with?” Prior review: claude/REVIEWS.md, review-c18a013.
-  Local work note: chatgpt/REVIEW_C18A013_RESPONSE.md (kept outside Git).
 - U29/U26: remove child-pane resizing from ChangeBounds; queue guarded adjustments
   after viewport negotiation and use the existing guarded measurement hook.
   Treat the PV graph's height as a preference, measure its label minimum, and
@@ -348,9 +312,6 @@ Commit: `0d31973`.
 
 Commit: `55e173c`.
 
-- Request: “review Claude's latest review, update ISSUES.md, and address the
-  findings you agree with”; reviewed C15 in claude/REVIEWS.md, review-ffccb25.
-  Notes: chatgpt/REVIEW_FFCCB25_RESPONSE.md.
 - Measure fresh chess/draughts main windows and tournament tabs with their default
   fonts before font stress. Keep font/DPI containment checks separate from the
   laptop-height acceptance limit. Report actual fonts, dimensions and minima.
@@ -369,10 +330,6 @@ Commit: `55e173c`.
 
 Commit: `043134f`.
 
-- Authorization: “Could you now review ISSUES.md and address all open issues you
-  agree with. You do not need to ask for approval from Claude.” Scope: C14, C11,
-  F6, F7, U26, D6, U21 and F8. Notes:
-  chatgpt/OPEN_ISSUES_IMPLEMENTATION_NOTES.md.
 - Save UCI options inside each engine registration, so registrations sharing an
   executable can have independent settings. Existing registrations keep reading
   the legacy executable-side file until saved in the editor; that file is left
@@ -399,8 +356,6 @@ Commit: `043134f`.
 
 Commit: `3875399`.
 
-- Authorization: “Apply now; waive prior Claude review” for the shared choice
-  dialog caption fix; notes: chatgpt/CHOICE_DIALOG_CAPTION_NOTES.md.
 - Create database and Open game now use OK for game selection; move selection
   retains Play move. Applies to both chess and draughts.
 - Validation: GTK2 build and fresh chess-board, draughts/main-form boundaries and
@@ -408,16 +363,10 @@ Commit: `3875399`.
   passed with these edits during the shutdown-review validation. Earlier layout
   failures did not recur in that run. Native Windows QA remains outstanding.
 
-
 ### Release finished-game engine workers and stop CLI transport once — 2026-11-17
 
 Commit: `e4d55b0`.
 
-- Authorization: “address the findings you agree with” and “Please update
-  CHANGELOG.md, compile, test, and commit.”
-  Prior Claude review: claude/review-f875efe-shutdown.md (C14, F6, F7); opening-pair
-  review claude/review-e4991b9.md reports no new defects. Notes:
-  chatgpt/SHUTDOWN_REVIEW_F875EFE_NOTES.md.
 - Make CLI Stop idempotent after a successful wait, preserving the main form's
   early transport stop without a second join during terminal destruction (C14).
 - After stopping a completed game's engines, detach runtime log callbacks and
@@ -436,7 +385,6 @@ Commit: `e4d55b0`.
   confirmations (0.053 s after the final Discard), exit code 0. GTK2 build passed;
   native Windows QA remains outstanding.
 
-
 ### Keep draughts square labels clear of pieces — 2026-11-17
 
 Commit: `71b0544`.
@@ -450,8 +398,6 @@ Commit: `71b0544`.
 
 Commit: `71b0544`.
 
-- Authorization: “Apply the two-call fix now; waive prior Claude review”.
-  Scope and notes: chatgpt/WINDOWS_ENVIRONMENT_LOOKUP_NOTES.md.
 - Qualify both environment lookups with SysUtils to resolve the string-returning
   function when the Windows unit is imported.
 - Validation: chess and draughts tournament checks passed. The full Linux GUI
@@ -463,9 +409,6 @@ Commit: `71b0544`.
 
 Commit: `f53fa0a`.
 
-- Authorization: “Implement now; waive prior review” for the named GUI/CLI shuffle
-  option, keeping reversed-colour games paired and saving the order for SPRT.
-  Notes: chatgpt/OPENING_PAIR_SHUFFLE_NOTES.md.
 - Add an opt-in **Shuffle opening pairs** checkbox in the pairing row for both
   chess and draughts, enabled only with a ballot before pairings exist. Default
   remains file order. Clear ballot and game switching reset the option.
@@ -488,9 +431,6 @@ Commit: `f53fa0a`.
 
 Commit: `066fb47`.
 
-- Authorization: “Please implement the terminal-position safeguard and Adjudicator
-  wording, keeping symmetric adjudication. Prior review waived.” Scope and checks:
-  chatgpt/TIME_FORFEIT_TERMINAL_SAFEGUARD_NOTES.md.
 - Before optional timeout analysis, reuse the orchestrator's existing rules-result
   check. Preserve terminal wins/draws and their reason without invoking the
   adjudicator. Applies to chess and draughts; no GUI or game-specific rule changes.
@@ -508,10 +448,7 @@ Commit: `066fb47`.
 
 Commit: `f0907f6`.
 
-- User approved the one-line status proposal with “Please proceed!”, within the
-  live-SPRT scope previously authorized with “Implement now; waive prior review”.
-  User subsequently requested “I would remove the hover text.” Remove the status
-  hint; retain graph point hints. Notes: chatgpt/SPRT_SINGLE_LINE_STATUS_NOTES.md.
+- Remove the status hint and retain graph point hints.
 - Replace the heading/paragraph block with one descriptive line for running,
   blocked, completed-inconclusive, stopped-incomplete and boundary-crossed
   comparisons. Read the existing tournament running state and show the current
@@ -529,9 +466,6 @@ Commit: `f0907f6`.
 
 Commit: `7e080b8`.
 
-- User waiver: “Apply now; waive prior review” for the named six-row tournament
-  layout cleanup, measured sizing/vertical alignment and retained concurrency
-  field. Work notes: chatgpt/TOURNAMENT_SIX_ROW_LAYOUT_NOTES.md.
 - Arrange Chess/Draughts and tournament name first; starting FEN, ballot path,
   browse/clear buttons and position count second; time controls third; Time
   forfeit fourth; pairing options and stacked Create/Clear actions fifth;
@@ -555,9 +489,6 @@ Commit: `7e080b8`.
 
 Commit: `8bc7286`.
 
-- Correct the loaded-pane QA finding within the live-SPRT scope already
-  authorized with “Implement now; waive prior review”. Work notes:
-  chatgpt/SPRT_LOAD_REFRESH_NOTES.md.
 - Refresh the comparison after the load/reset guard is released. Previously,
   loading updated the controls while retaining the earlier unavailable report;
   a later CLI query or selection change happened to refresh it.
@@ -575,9 +506,6 @@ Commit: `8bc7286`.
 
 Commit: `44e1607`.
 
-- User waiver: “Apply now; waive prior review” for saved tournament-game
-  double-click selection through the shared history path, for chess and draughts.
-  Scope and reuse details: chatgpt/TOURNAMENT_HISTORY_NOTES.md.
 - Reuse saved-record PGN/PDN rendering, existing importers and the existing
   finished-game history container. Double-click loads the game with its effective
   result, mainline, comments and variations without starting or reserving engines.
@@ -597,11 +525,6 @@ Commit: `44e1607`.
 
 Commit: `1dd5baf`.
 
-- User waiver: “Implement now; waive prior review” for optional clock-expiry
-  adjudication through an existing Hub/UCI engine, rules-based default, saved/CLI
-  policy and explicit reasons. User named the controls/arguments Time forfeit,
-  time_forfeit, adjudication_time and adjudication_threshold. Full scope and
-  design notes: chatgpt/TIME_FORFEIT_NOTES.md.
 - Add a measured tournament row for chess and draughts. Orchestrator preserves
   normal timeout rules; an engine enables the 1.0-second/200-cp defaults. Reuse
   existing setup, runner, protocol search, cancellation and engine reservations.
@@ -628,11 +551,6 @@ Commit: `1dd5baf`.
 
 Commit: `720eddf`.
 
-- User waiver: “Implement now; waive prior review” for the live SPRT view,
-  independent candidate/baseline selection, shared calculation and CLI report,
-  saved settings/provenance and both games, without automatic stopping. The user
-  confirmed “Please proceed with the live SPRT view using GSPRT.” Scope and
-  references: chatgpt/LIVE_SPRT_VIEW_NOTES.md.
 - Add a collapsible, splitter-sized pane below the games table for chess and
   draughts, with independent selectors, Swap, measured five-category counts,
   hypothesis/error settings and an LLR graph. Preserve standings checkboxes and
@@ -659,10 +577,6 @@ Commit: `720eddf`.
 
 Commit: `06438c2`.
 
-- User waiver: “Implement now; waive prior review” for conditional automatic
-  following of newly posted background games, for chess and draughts. The user
-  clarified browsing means clicking in the move list. Record the scope and
-  refinement in chatgpt/AUTOMATIC_GAME_FOLLOW_NOTES.md.
 - Before appending a game, check that the previous selection is the list's last
   game, fully finished and in live-follow mode with no PV preview. Reuse the
   existing new-game selection path when eligible. Clicked moves, including a
@@ -680,9 +594,6 @@ Commit: `06438c2`.
 
 Commit: `b4b9744`.
 
-- User waiver: “Implement now; waive prior review”. Scope: optional pairs=true
-  on query_tournament for both games, using existing snapshots; keep SPRT in the
-  external runner. Details: chatgpt/CLI_PAIR_SNAPSHOT_NOTES.md.
 - Return all scheduled pairs with their opening number, stored FEN, game
   numbers and engine1 scores (1/0.5/0; null for unfinished/unresolved). Reuse the
   existing format-aware effective-result pass and saved opening validation.
@@ -701,9 +612,6 @@ Commit: `b4b9744`.
 
 Commit: `cb32a86`.
 
-- User waiver: “Implement now; waive prior review”. Scope: stop_tournament id=N
-  for both games, using the existing GUI Stop action, retaining tabs/results and
-  query-based shutdown progress. Record it in chatgpt/CLI_STOP_TOURNAMENT_NOTES.md.
 - Share one StopTournament method between the existing button and CLI. Return
   immediately; keep engine shutdown, queue withdrawal, referee reasons and
   persistence on the existing path. Repeated stops are harmless; other events
@@ -723,10 +631,7 @@ Commit: `e880527`.
 - Review review-00e3d3e.md: Claude confirms C13, T16, T17 and U28 are fixed and
   raises no new findings. No application behavior or GUI changes are needed for
   either game. Record the assessment in chatgpt/CLI_REVIEW_00E3D3E_NOTES.md.
-- Update the open C11 Coder comments in both review tables; retain native Windows
-  QA as outstanding under the existing waiver. Preserve closed comments and
-  reviewer-owned statuses/evidence. Optional form-resource logging cleanup and
-  the historical full review remain outside this follow-up.
+- Native Windows QA for C11 remains outstanding.
 - Fresh GTK2 build, CLI GUI (97 checks), integrated application (65 checks),
   terminal transport (20 checks) and manual checks pass. Both games and the
   actual executable are covered; native Windows validation remains outstanding.
@@ -758,11 +663,7 @@ Commit: `f52cb29`.
 
 Commit: `3627fda`.
 
-- Authorized by: “Could you review Claude's latest review of the CLI
-  implementation and address the findings you agree with? Please update the
-  comment column, CHANGELOG.md, compile, test, and commit.” Scope: reviewed C13,
-  U28, T16 and T17. The earlier native-Windows prerequisite waiver remains in
-  effect; Windows execution is still outstanding.
+- Address C13, U28, T16 and T17. Native Windows testing remains outstanding.
 - C13: reserve original stdout privately before Lazarus initializes. Send ordinary
   OS/RTL diagnostics to stderr through shutdown; responses use only the private,
   noninheritable handle. Normal GUI startup keeps its existing output behavior.
@@ -787,10 +688,7 @@ Commit: `3627fda`.
 
 Commit: `92751e1`.
 
-- User waiver: “Waive prerequisite; finish integration with Windows QA
-  outstanding”. Scope: complete the reviewed terminal/startup connection; native
-  Windows execution remains unverified. The approved shared actions/transport
-  are in `0d80b72`.
+- Connect the terminal to the shared actions and transport from `0d80b72`. Native Windows testing remains outstanding.
 - Enable `zgui --cli` after normal GUI initialization. The existing GUI event
   timer dispatches owned requests to list_engines, run_tournament and
   query_tournament; no second tournament execution path. Both chess and draughts
@@ -803,14 +701,13 @@ Commit: `92751e1`.
   dialogs change the working directory; an explicit empty ballot is rejected.
 - Extend the built-in manual with commands, selectors, defaults/units, JSON
   responses/errors, score/pair perspective, path quoting, platform behavior and
-  outstanding Windows QA. Record the waiver in the implementation notes.
+  outstanding Windows QA.
 - Add pipe-to-GUI integration checks for both games, real modal dialogs, live
   boards, GUI Stop, EOF and blocked/idle shutdown, plus an actual-binary smoke
   check on isolated displays. Build, full regression suite, both tournament suites
   and all 24 GUI checks pass. Startup parser: 64 assertions; shared CLI GUI: 91;
   integrated sessions including the actual executable: 39. Native Windows QA
   remains outstanding.
-
 
 ### Shared interactive-CLI actions and transport validation — 2026-11-16
 
@@ -829,15 +726,12 @@ Commit: `0d80b72`.
   normal GUI launches. Adapt SCU tokenization so unquoted Windows backslashes are
   literal (C12). Route shutdown diagnostics to stderr.
 - Prepare the cancellable terminal/pipe transport, Unicode Windows dedicated
-  console backend (C11), and a native Windows helper. The executable's interactive
-  `--cli` connection remains gated on the reviewed native Windows transport check
-  or an explicit user waiver; neither is assumed complete.
+  console backend (C11), and a native Windows helper.
 - Tests: application build, full regression suite, both tournament suites and all
   23 GUI suites pass on hidden displays. Text/UTF-8: 42 checks; Linux transport:
   20 checks, including Ctrl+C with two engine peers, background terminal input
   and preserving shell terminal flags. Extended GUI handler check: 85 assertions. Native Windows execution is outstanding.
 - Notes: `chatgpt/INTERACTIVE_CLI_IMPLEMENTATION_NOTES.md`.
-
 
 ### CLI review fixes and read-only tournament viewing — 2026-11-16
 
@@ -866,15 +760,11 @@ Commit: `2770b5a`.
   56; layout: 10,618; tournament tabs: 392. Native Windows execution remains
   outstanding; the local compiler has no Win64 RTL.
 
-
 ### Start live tournaments from the existing executable — 2026-11-16
 
 Commit: `8a06c4d`.
 
-- User authorisation: “Please proceed with the approved CLI changes and your
-  refinements, reusing the existing tournament execution. Please update
-  CHANGELOG.md, compile, test, and commit.” Implement Claude's conditional
-  approval (T12, S1, C8, C9), with the agreed file-lock and parsing refinements.
+- Apply the file-lock and parsing refinements from T12, S1, C8 and C9.
 - Add `zgui run_tournament file="tournament.json"` (also positional and `--file`),
   `--help` and `help run_tournament`. Bind Unicode process arguments with the SCU
   44eba85 parser subset, preserve toolkit options and show help/errors in the GUI.
@@ -898,13 +788,11 @@ Commit: `8a06c4d`.
   tournaments: 392 checks. Native Windows execution remains outstanding; the
   installed compiler has no Win64 RTL, so cross-compilation is unavailable.
 
-
 ### Reserve space for the ballot position count — 2026-11-15
 
 Commit: `e233ed9`.
 
-- Follow-up within the authorised opening-ballot feature: “OK, but you should
-  leave more space otherwise '79 positions' won't fit.” Leave the empty status
+- Leave the empty ballot status
   blank and reserve measured count space plus a font-based margin. Account for
   longer actual captions and include the count cell in the row's minimum width.
   Both chess and draughts use this presentation; game/scheduling/storage
@@ -916,14 +804,10 @@ Commit: `e233ed9`.
   uses hidden displays. Native Windows visual confirmation remains pending.
 - Notes: `chatgpt/TOURNAMENT_OPENING_BALLOT_NOTES.md`.
 
-
 ### Opening ballot files for chess and draughts tournaments — 2026-11-15
 
 Commit: `5df84c1`.
 
-- User authorisation: “Implement now; waive prior review” for the opening-ballot
-  tournament extension, with the user's follow-up requesting chess applicability.
-  Scope and design: `chatgpt/TOURNAMENT_OPENING_BALLOT_NOTES.md`.
 - Add Ballot file / Clear ballot to the existing tournament setup. Validate and
   normalize one full FEN per line with the selected game's existing position
   adapter; report invalid lines, ignore blanks/comment lines and accept UTF-8 BOM.
@@ -948,14 +832,10 @@ Commit: `5df84c1`.
   setups; layout sweep passes 10,618 checks and tournament tabs 392. GUI runs use
   isolated hidden displays; native Windows visual QA remains outstanding.
 
-
 ### Fit the complete MCTS grid at startup — 2026-11-02
 
 Commit: `e6a1724`.
 
-- User authorisation: “Apply now; waive prior review” for fitting all eight
-  measured MCTS rows and reserving analysis-panel height in both games.
-  Scope: `chatgpt/MCTS_GRID_STARTUP_SIZING_NOTES.md`.
 - After the existing layout pass measures row heights, resize the existing
   statistics grid to its full content plus native borders. Include that height
   in the analysis panel's minimum. Chess and draughts retain the same grid,
@@ -987,14 +867,10 @@ Commit: `4462544`.
   confirmed by the user. Native Windows build and visual QA were supplied by
   the user. Release packaging/build checks are recorded in the release notes.
 
-
 ### Remove excess height inside the Linux engine status bar — 2026-11-01
 
 Commit: `07b90ab`.
 
-- Follow-up within the authorised engine readout: “Can we remove the extra
-  space below the engine-count label” and “Could we move it to the TStatusBar?”
-  User screenshots show an internal blank strip on Linux; Windows fits correctly.
 - For GTK2 only, set the existing native status bar to its measured font height
   plus native edge space, instead of accepting a potentially larger preferred
   height from GTK2's separate theme widget. Keep Windows native sizing. Both
@@ -1006,16 +882,11 @@ Commit: `07b90ab`.
 - Notes: `chatgpt/ENGINE_ACTIVITY_INDICATOR_PROPOSAL.md`. The user's Linux theme
   needs visual confirmation after restart; supplied Windows appearance is retained.
 
-
 ### Engine compatibility flags and optional DXP PV — 2026-11-01
 
 Commit: `79c336c`.
 
-- User authorisation: “Waiver granted for these changes!” for finishing the
-  existing engine feature flags, checkbox editor, ponder overrides, DXP stdout
-  PV and shared parsers before release 1.0. The user requested renaming
-  `gui-gwd-dxp-pv` to `dxp-pv`. Scope and review notes:
-  `chatgpt/ENGINE_COMPATIBILITY_FLAGS_NOTES.md`.
+- Rename the DXP feature flag from `gui-gwd-dxp-pv` to `dxp-pv`.
 - Add `gui-feature-flags`, a JSON string containing an array of names, to the
   existing engine parameter grid. Clicking its name/value opens a font-measured
   checkbox dialog. Validate input, preserve unknown flags and retain the exact
@@ -1038,20 +909,16 @@ Commit: `79c336c`.
   All GUI runs use isolated hidden displays.
   Native Windows QA and a matching Windows executable rebuild remain pending.
 
-
 ### Guard tournament Play and refresh switched-game titles — 2026-11-01
 
 Commit: `bdba1f7`.
 
-- User authorisation: “Apply now; waive prior review” for the named pairing-required
-  Play guard in chess and draughts. Scope: `chatgpt/TOURNAMENT_PLAY_PAIRING_GUARD_NOTES.md`.
 - Disable Play when the existing pairing grid is empty, retaining the current
   running/shutdown and settings-change conditions. Guard the click handler too,
   so an empty schedule cannot start scheduling or create automatic-save files.
   Creating/loading pairings enables Play; clearing/reloading an empty schedule
   disables it. No pairing, scheduler, clock or game-result policy changes.
-- Fix the related stale game suffix after switching a tournament in place, within
-  the earlier “Implement in-place switching; waive prior review” authorisation.
+- Fix the stale game suffix after switching a tournament in place.
   Emit the existing title-change notification after reset; retain tournament name,
   duplicate-name IDs, native controls and other tabs' captions.
 - Add both-game regressions for fresh/created/loaded/cleared pairings, a direct
@@ -1061,14 +928,11 @@ Commit: `bdba1f7`.
   Final tab suite: 380 checks, with zero reported leaks. All GUI execution uses
   hidden displays; native Windows QA remains pending.
 
-
 ### Show engine use in the native status bar — 2026-11-01
 
 Commit: `2b56236`.
 
-- Follow-up within the authorised engine-use readout: “Can we remove the extra
-  space below the engine-count label” and “Could we move it to the TStatusBar?”
-  Use Lazarus TStatusBar in the main window, replacing the padded label. Keep
+- Use Lazarus TStatusBar in the main window, replacing the padded label. Keep
   its count, breakdown and explanatory hint; leave engine lifecycle/counting
   unchanged. Both chess and draughts use the same global status bar.
 - Use native sizing with a font-measured minimum height, zero external bottom
@@ -1082,15 +946,10 @@ Commit: `2b56236`.
   GUI tests use isolated hidden displays; native Windows visual QA is pending.
 - Update built-in Help and `chatgpt/ENGINE_ACTIVITY_INDICATOR_PROPOSAL.md`.
 
-
 ### Reuse tournament controls and compact measured fields — 2026-11-01
 
 Commit: `68035d0`.
 
-- User authorisations: “Apply now; waive prior review” for the requested tournament
-  layout and consistent measured numeric widths; “Implement in-place switching;
-  waive prior review” for resetting the existing tournament dialog. Scope and
-  verification are recorded in `chatgpt/TABBED_TOURNAMENTS_IMPLEMENTATION.md`.
 - Switching chess/draughts now clears and repopulates the existing controls and
   preserves their native handles, rather than destroying/recreating the dialog.
   Keep Save/Discard/Cancel, stop/capture/save of the old game, tab/name identity,
@@ -1111,17 +970,10 @@ Commit: `68035d0`.
   checks show zero leaks. All GUI execution uses hidden displays. Native Windows
   visual QA remains pending. Unrelated engine-feature work is excluded.
 
-
 ### Tournament controls and game-independent referee reasons — 2026-11-01
 
 Commit: `06e5b89`.
 
-- User authorisation: “Apply the tournament update now; waive prior review”.
-  Named scope: one-line time controls with minutes/seconds, separate Play /
-  concurrency / Stop row and stopped-game reasons. Subsequent user requests add
-  Save/Load disabling during play/shutdown, the chooser left of FEN, and
-  “Use Referee for tournament actions” with generic win/loss/draw declarations.
-  Exact scope and implementation notes: `chatgpt/TOURNAMENT_TIME_AND_REFEREE_CONTROLS_NOTES.md`.
 - Both games now show moves, duration with minutes/seconds (minutes default),
   increment and increment mode on one row; Play, concurrency, Stop, Save and Load
   occupy the next row. Preserve canonical clock values and old-file compatibility;
@@ -1145,17 +997,10 @@ Commit: `06e5b89`.
   Reported heap checks show zero leaks. GUI tests use separate hidden displays.
   Native Windows QA remains pending; unrelated engine-feature work is excluded.
 
-
 ### Show engine use and correct startup/tournament presentation — 2026-11-01
 
 Commit: `5cd5be5`.
 
-- User authorisation: “Please proceed with the small toolbar readout. We could
-  also show it in the bottom area of the window?” Implement this named readout in
-  the bottom status area, with subsequent Claude review. Separate explicit waiver:
-  “Apply the Auto Play correction too; waive prior review”. Scope and user words
-  recorded in `chatgpt/ENGINE_ACTIVITY_INDICATOR_PROPOSAL.md` and
-  `chatgpt/AUTOPLAY_STARTUP_BUTTON_PROPOSAL.md`.
 - Show a measured global “Engines in use” total with game/annotator breakdown.
   Count player slots across chess, draughts and all tournaments, plus visible and
   hidden annotator/MCTS sessions. Include pondering, idle opponents and sessions
@@ -1165,15 +1010,11 @@ Commit: `5cd5be5`.
 - Reapply the existing Auto Play availability check after game-feature refresh;
   startup and profile switches no longer enable it without an annotator. Preserve
   the existing Auto Play/Stop conditions and all game/analysis behavior.
-- Additional layout authorisation: “Apply the layout change now; waive prior
-  review”. Move the existing tournament Chess/Draughts chooser to the right of
+- Move the existing tournament Chess/Draughts chooser to the right of
   the starting FEN, in the same measured row. Keep the complete FEN minimum and
   size the chooser to all game names plus margin; preserve settings and switching.
   Scope and verification recorded in `chatgpt/TOURNAMENT_GAME_CHOOSER_LAYOUT_NOTES.md`.
-- At the user's request, update AGENTS.md: first ask whether to implement the
-  named shared change with prior review waived or seek review first. Write a
-  proposal only when the review-first route is chosen; preserve existing named
-  approvals, both-game verification and reuse requirements.
+- Update AGENTS.md to require a choice of review route before shared changes.
 - Both games share these visible corrections. Application compilation, the full
   headless regression sweep, all 19 GUI suites and both tournament suites pass.
   Focused multi-game checks cover 173 assertions; final layout sweep passes 9762
@@ -1181,16 +1022,10 @@ Commit: `5cd5be5`.
   tournament tabs 200. GUI execution uses hidden displays and isolated files;
   native Windows QA remains pending. Unrelated engine-feature work is excluded.
 
-
 ### Retain specific tournament termination reasons — 2026-11-01
 
 Commit: `07ea315`.
 
-- User authorisation: “Please proceed!” on 2026-11-01, in direct response to the
-  named termination-reason proposal and prior-review waiver request. Scope:
-  rule/clock causes, ending engine name/colour and raw protocol reason codes;
-  shared implementation authorised for subsequent Claude review. Work notes:
-  `chatgpt/TOURNAMENT_GAME_END_REASON_PROPOSAL.md`.
 - Retain the existing adjudication reason through the existing orchestrator,
   owned runner snapshots and running-game accessors. Both chess and draughts
   tournament rows now show the actual clock/rule cause instead of generic
@@ -1198,10 +1033,8 @@ Commit: `07ea315`.
 - Engine endings show the configured name and colour. DXP reasons also retain
   the raw code, for example “GWD (Black) claimed draw (DXP reason 2)”. Log the
   source and raw code alongside the existing raw DXP packet interpretation.
-  Keep actual errors and operator results ahead of descriptive reasons. Follow-up
-  user request: “Orchestrator declared draw by repetition” and “if the user modifies
-  '*' to 0-2 the reason should be updated to 'GWD claimed win. Operator set result
-  to ..'”. Label orchestrator decisions in both games and preserve original claims
+  Keep actual errors and operator results ahead of descriptive reasons.
+  Label orchestrator decisions in both games and preserve original claims
   with “Operator set result to …” through later edits, completion and save/reload.
   Clearing an override restores the original reason.
 - Save the resulting text in the existing tournament row field. No new schema,
@@ -1219,7 +1052,6 @@ Commit: `07ea315`.
   discrepancy/source in the work notes for a separate reviewed rules fix;
   adjudication remains outside this reason-display change.
 
-
 ### Propose specific tournament termination reasons — 2026-10-31
 
 Commit: `0dbb468`.
@@ -1232,10 +1064,7 @@ Commit: `0dbb468`.
   protocol reason code alongside its interpretation, as additionally requested.
   Cover both chess and draughts. Note that DXP GAMEREQ's move count is a whole-game
   cap, unlike the GUI's recurring clock period; changing that mapping is separate.
-- Document scope and verification in
-  `chatgpt/TOURNAMENT_GAME_END_REASON_PROPOSAL.md`. No production source changes;
-  shared metadata requires Claude review or a named user waiver under AGENTS.md.
-
+- Document scope and verification in `chatgpt/TOURNAMENT_GAME_END_REASON_PROPOSAL.md`.
 
 ### Reveal new tournament tabs after assembly; preserve normal window size — 2026-10-31
 
@@ -1257,7 +1086,6 @@ Commit: `fdcd5a6`.
   Both chess and draughts use this presentation fix; game, engine, clock, pairing and persistence code unchanged.
   Native Windows visual confirmation remains outstanding.
 
-
 ### Present completed tournament tabs without visible buildup — 2026-10-31
 
 Commit: `a8a23e4`.
@@ -1276,7 +1104,6 @@ Commit: `a8a23e4`.
   checks without unfreed blocks. Application compilation, all 19 GUI suites
   and both tournament suites pass on hidden displays. Native Windows visual QA
   remains necessary; this change makes no measured Windows latency claim.
-
 
 ### Keep tournament visible when changing Game — 2026-10-31
 
@@ -1298,13 +1125,11 @@ Commit: `eea92df`.
   Native Windows verification of the repaired selector remains outstanding.
   Existing game/engine/rules code unchanged.
 
-
 ### Named tournament tabs and oldest-waiting-first engines — 2026-10-31
 
 Commit: `d816265`.
 
-- Implement the approved tabbed-tournament proposal after the user's successful
-  native Windows embedding check (“No errors on Windows!”). Embed existing
+- After the Windows embedding check passed, embed existing
   tournament dialogs in named tabs; retain existing pairing, game, clock,
   standings, publication and engine infrastructure for chess and draughts.
 - New creates a tab; changing Game updates the current tab after protecting
@@ -1316,8 +1141,7 @@ Commit: `d816265`.
   before saving/removing tabs; save failure leaves stopped tabs open. Discard
   retains existing files without automatic recovery offers. Closed unfinished
   rows save `*` and `Stopped: tournament closed`; resume preserves completed rows.
-- User's additional named shared-code authorisation, 2026-10-31:
-  “Please implement oldest-waiting-first!” Queue competing tournament turns by
+- Queue competing tournament turns by
   arrival, preserving age across refreshes and giving the whole engine pair
   together through existing reservations. After one start, the next turn rejoins
   at the back. Unrelated engines can proceed; stopped/closed turns leave the
@@ -1331,7 +1155,6 @@ Commit: `d816265`.
   timer order. Full headless regressions, all 19 GUI suites, and both existing
   tournament suites pass. Native Windows production-host QA remains outstanding; the embedding
   spike itself passed there. Unrelated unfinished feature flags are excluded.
-
 
 ### Fix U26: let the main window fit laptop screens — 2026-10-31
 
@@ -1383,10 +1206,7 @@ Commit: `8cb24be`.
 - Record the user's clarification: changing Chess/Draughts updates the current
   tab's settings; only New tournament creates another tab. Preserve data through
   the confirmed close/save policy before replacing incompatible settings.
-- Add `chatgpt/TOURNAMENT_EMBEDDING_WINDOWS_CHECK.md`. User chose “I will run the
-  Windows check”; native Windows validation remains a prerequisite to the full
-  tab integration. Record busy-engine ownership messages, Discard/no automatic
-  resume, and saved close-stopped rows as the other approval conditions.
+- Add `chatgpt/TOURNAMENT_EMBEDDING_WINDOWS_CHECK.md` for native Windows validation.
 - Keep unfinished engine feature flags, user files and engine directories out
   of this work. No application behaviour or installed executable changed here.
 
@@ -1420,9 +1240,6 @@ Commit: `9606f3b`.
   Add regression coverage for both contexts, repeated display removal,
   shutdown ordering, hidden close-prompt saves, frozen/pending PVs, native
   radio-button metrics and scrolled colour swatches.
-- User authorisation, 2026-10-31: “Could you address all these findings?”
-  Scope: the seven review findings listed above and C7's test-runner change.
-  Preserve the separate unfinished feature-flag work and local engine files.
 - Validation: application compilation, full headless regression, all eighteen
   GUI suites (140 mixed, 9,460 Inter-font layout, 476 colour/init checks), and
   both tournament suites pass on an isolated source snapshot. Old PV attachment
@@ -1440,9 +1257,6 @@ Commit: `239f666`.
   if manual scrolling has hidden or partly clipped it.
 - Apply the same view-only behavior to chess and draughts; scheduling, results,
   engines, clocks, storage and the dialog layout are unchanged.
-- User request on 2026-10-31: “QA: when you create a tournament using round-robin
-  pairing and click play, the first row scrolls out of view?” Scope: tournament
-  viewport presentation under the earlier GUI-only authorisation without approval.
 - Reproduce the old row-two jump and extend the existing scroll suite with actual
   round-robin Create pairing/Play/timer flows, fake games and no engine processes.
   Cover single/double round-robin, both games, two fonts, hidden/clipped selections,
@@ -1455,8 +1269,6 @@ Commit: `239f666`.
 
 Commit: `0baedbf`.
 
-- User confirmed the engine-path hint fix works on Windows and asked: “Perhaps
-  we can check if the fix is also needed everywhere else we show hints?”
 - Audit engine argument/INI help, analysis time, game-tree help, game-file
   warnings, score-history tooltips and disabled-feature hints. These already
   supply explicit hint text; no other grid uses truncation-only cell hints.
@@ -1479,10 +1291,6 @@ Commit: `2ad2512`.
 - No game-tree, scheduling, clock, official-result, DXP acknowledgement or storage
   schema changes. Chess/UCI and Hub keep their existing fallback labels because
   they publish no termination reason.
-- User authorisation on 2026-10-31: “Could you fix that?” Following the shared-code
-  proposal, the user explicitly waived prior review: “Implement this fix; waive
-  prior review”. Scope: the DXP termination-reason metadata path documented in
-  chatgpt/DXP_TERMINATION_REASON_PROPOSAL.md; Claude may review the final commit.
 - Extend real local DXP-peer checks for reason codes 0–3 and unknown codes, result
   preservation and non-error endings. Add 114 end-to-end GUI checks for runner/
   snapshot delivery, resets, save/reload, manual/error precedence and unchanged
@@ -1508,13 +1316,6 @@ Commit: `4553021`.
   width, using native LCL hint handling. This avoids relying on the platform's
   truncated-text detection and preserves headers, selection and grid sizing.
   Both chess and draughts benefit.
-- User authorisation on 2026-10-31: “QA: hovering over the engine path does not
-  show a hint text on Windows.”; “I think the manual is out of date BTW? Could
-  you generate a new manual?”; “Built-in Help manual”; “For example UCI engines
-  were missing in the manual.” Further QA identified draughts-only tournament
-  result labels; the manual now lists both games' results and points.
-  Scope: GUI hints and documentation, continuing
-  the authorised GUI-only fixes without prior approval.
 - Extend the existing engine table suite with clipped/fitting Windows-style paths,
   Unicode/external paths, empty cells and headers (331 checks including scrolling).
   The manual rendering checks and all seventeen GUI suites pass (including 9,148
@@ -1536,10 +1337,6 @@ Commit: `966bb10`.
 - Audit text panes, lists, notation/manual and settings/preferences scroll boxes:
   they use separate native handling, not the grid cursor-scroll policy. Preserve
   their existing behavior, including intentional log tailing on new output.
-- User authorisation on 2026-10-31: “QA: does the scrollbar in the Tournament event
-  games list-view have the same issue as the engine parameter scroll-bar? If so,
-  could we revisit the behaviour of all scroll-bars?” Scope: scrollbar/wheel GUI
-  behavior, continuing the previously authorised GUI-only work without approval.
 - Expand the parameter scroll regression to all eight tables for both games:
   317 checks cover first-event wheel scrolling, bounds, preserved selection/data/
   widths, scrollbar arrows/pages, horizontal wheel, live dragging and keyboard
@@ -1558,10 +1355,6 @@ Commit: `8493db9`.
 - Keep clock settings in a compact aligned label/edit group, with pairing and
   action groups beside it when they fit and wrapping below on narrower windows.
   Preserve existing controls, tournament logic, event handling and storage.
-- User authorisation on 2026-10-31: “QA: the starting field FEN width is too small
-  in the Tournament setup dialog box. Also, could you review the layout of that
-  box while you are at it?” Scope: tournament GUI geometry, continuing the
-  previously authorised automatic-sizing work without prior approval.
 - Extend the existing GUI layout checks with complete FEN/margin visibility,
   full-width rows and text changes across fonts, window sizes and DPI, for both
   games. Application compilation, all seventeen GUI suites (9,148 layout checks),
@@ -1580,9 +1373,6 @@ Commit: `2b6afa2`.
 - Ignore legacy values on load and omit the retired key from the parameter section
   on normal Save, preserving other settings. No local engine files are migrated
   or modified as part of this source change.
-- User authorisation on 2026-10-31: “Lets for now get rid of gui-hub-init”. Scope:
-  remove this setting/control and restore fixed Hub protocol initialization;
-  Claude can review the resulting commit afterwards.
 - Extend regressions with legacy `quit` overrides, exactly one initialization
   command in the editor's wire trace, absent GUI controls, saved-key removal and
   preservation of unrelated settings/UCI initialization. Application compilation,
@@ -1608,11 +1398,6 @@ Commit: `6472dbd`.
   displayed FEN, with a margin. Reserve at least ten native SynEdit lines for the
   game-moves pane. Refresh geometry when the FEN or notation preferences change;
   preserve the game tree, notation content and existing pane/splitter layout.
-- User authorisation on 2026-10-31: “Please fix. QA: I believe we lost the colour
-  preview in the preferences dialog box?” Scope: Hub initialization defaults/field
-  and colour previews. Subsequent QA adds the clipped “Italic” caption and the
-  main FEN/ten-line notation sizing; these remain within the user-authorised
-  automatic GUI resizing work (“You do not need approvals”, 2026-10-30).
 - Add regressions for blank/custom Hub startup, initialization persistence and
   protocol separation, preview dimensions/pixels/picker updates in both games,
   checkbox caption padding at two fonts, and main FEN/notation readability.
@@ -1630,9 +1415,6 @@ Commit: `6bbaa04`.
   wheel events moved the selected row until it reached the viewport edge, giving
   the appearance of a delay. The first event now scrolls the viewport and leaves
   the selected parameter/value unchanged, for both chess and draughts.
-- User authorisation on 2026-10-31: “Please fix!” following the reproduced wheel
-  behaviour and explanation of the shared-GUI review gate. Scope: this one-line
-  parameter-grid scrolling fix; Claude can review the resulting commit afterwards.
 - Add a regression for the first downward/upward wheel event, unchanged selection,
   value and measured column width, and top/bottom boundaries in both games.
   The check fails on the baseline and passes with the fix (18 checks). Application
@@ -1651,10 +1433,6 @@ Commit: `961ae95`.
 - Use an event instead of a dummy connection: a probe would consume the test
   listener's single client. Wake only our own active listener during cancellation,
   so a failed bind does not connect to another program occupying the port.
-- User authorisation on 2026-10-30: “Yes, correct, we should first make sure the
-  listener is running. Perhaps we can try a connect before launching the engine or
-  will the listener already error out?” Scope: this DXP editor startup fix,
-  separately from GUI resizing; Claude can review the resulting commit.
 - Tests cover a single-attempt immediate client, repeated launches, an engine
   exiting without connecting, connect role, bind failure and cancellation. An
   isolated copy of Scan connects successfully as a DXP client; user engine
@@ -1677,9 +1455,6 @@ Commit: `a1430fe`.
 - Fix the layout-test DPI scaling loop by measuring the scaled controls before
   alignment resumes. Grow an already visible form when wrapping raises its
   measured minimum. Route test exceptions to the log instead of modal dialogs.
-- User authorisation on 2026-10-30: “As this is GUI only: could you implement
-  automatic resizing of the GUI as discussed? You do not need approvals.” Scope:
-  GUI geometry only, for both games; Claude can review the resulting commit.
 - Validation: application build, all thirteen GUI suites (including 87 mixed-game
   and 8,944 layout checks), and the full headless regression suite pass against an
   isolated layout-only source snapshot. Check minimum/default/large/maximized
@@ -1694,9 +1469,6 @@ Commit: `5534b2a`.
   so the remaining text and scrollbar are accessible after Scan's `# DXP` heading.
   This fixes the shared editor for chess and draughts while retaining the
   surrounding dialog layout and leaving engine configuration files untouched.
-- User authorisation on 2026-10-30: “Please fix!” in response to the reproduced
-  INI clipping issue and review-gate explanation. Scope: the INI viewport fix;
-  Claude can review the resulting commit afterwards.
 - Add a self-contained GUI regression check for both games at minimum, default
   and larger window sizes. The new check fails against the baseline and passes
   with the fix. Application builds and all twelve chess/draughts GUI suites pass,
@@ -1823,8 +1595,7 @@ Commit: `1bf8de8`.
 
 Commit: `4e12462`.
 
-- Implement revised proposal stages 1–2 under the user's authorization to proceed
-  without intermediate review gates. Register both application-owned game variants
+- Register both application-owned game variants
   with disjoint protocol mappings; release them after windows and runners.
 - Pass variant identity through setups, validation, runners, running trees, replay
   copies and tournament setups. Give existing dialogs explicit target-game
@@ -1834,7 +1605,6 @@ Commit: `4e12462`.
   game, engine and tournament infrastructure. Real GWD DXP testing remains deferred.
 - Validation: new context checks pass (8), all nine existing GUI suites pass;
   headless regression and application build are also run for this foundation.
-
 
 ### Include grid titles in measured engine-column widths — 2026-10-30
 
@@ -1850,7 +1620,6 @@ Commit: `616724d`.
 - Validation: the new regression fails before the fix and passes afterward.
   Application compiles; layout/preferences GUI suite passes 284 checks and UCI GUI
   suite passes 127. Native Windows execution remains unverified.
-
 
 ### Review the multi-game proposal and prepare two Scan engines — 2026-10-30
 
@@ -1874,7 +1643,6 @@ Record: `7f29ccf` (documentation; local review and engine assets are ignored).
   Hub selection in the game GUI awaits the proposed draughts entry point.
 - Engine assets and machine-local registrations remain ignored. Application source
   and the existing GUI are unchanged; no application rebuild is required.
-
 
 ### Fix engine-game Save format and long annotator budgets — 2026-10-30
 
@@ -1900,7 +1668,6 @@ Commit: `1be52cb`.
   completes real Stockfish analysis at 70,063 ms (70-second budget), retaining
   depth 40 and a score/PV. Native Windows execution remains unverified.
 
-
 ### Fit the Engines dialog columns — 2026-10-30
 
 Commit: `ef2e9ca`.
@@ -1916,7 +1683,6 @@ Commit: `ef2e9ca`.
   font sizes, long paths, 35 registrations, vertical scrolling, dialog shrink/grow
   and complete underlying path/ID data. Native Windows execution is unverified.
 
-
 ### Fit engine parameter columns to the dialog — 2026-10-30
 
 Commit: `9621f03`.
@@ -1931,7 +1697,6 @@ Commit: `9621f03`.
   UCI GUI suite (104 checks) pass. Cover three font sizes, longest text in both
   measured columns, dialog shrink/grow, a vertical scrollbar and editing without
   horizontal overflow. Native Windows execution remains unverified.
-
 
 ### Default new chess engines to UCI — 2026-10-30
 
@@ -1968,7 +1733,6 @@ Commit: `2ea8d5d`.
   suite's earlier intermittent font-width assertion passes on the final run.
   Windows build-script replacement checks pass all 12 cases; native Windows
   compilation is unavailable because the cross-target FPC units are absent.
-
 
 ### Restore real-move Auto Play and its Stop button — 2026-10-30
 
@@ -2684,7 +2448,6 @@ Commit: `62b20b9`.
   crash policy, quiet clocks, live PVs, reservations, two engines and PGN reload.
   Checked UCI game/GUI runs report no unfreed heap blocks.
 
-
 ### PGN recovery and actor validation cache review — 2026-10-28
 
 Commit: `d7bc078`.
@@ -2701,7 +2464,6 @@ Commit: `d7bc078`.
   replay of the 200-ply / 676-node fixture takes 608 ms. Append/store/append
   replay-count regression confirms annotations do not defeat the cache.
 
-
 ### Clocked UCI games proposal — 2026-10-28
 
 - Prepare a local proposal for Claude against bc177c4, reusing the existing game
@@ -2711,7 +2473,6 @@ Commit: `d7bc078`.
   anchors and existing-dialog/profile bindings. Preserve GUI layout and defer
   pondering, Auto Play, tournaments, databases and position setup.
 - Documentation only; no production changes or compile/test run in this step.
-
 
 ### Reviewed UCI configuration and analysis — 2026-10-28
 
@@ -2743,7 +2504,6 @@ Commit: `76ea792`.
   checks pass (59 fake/registry checks, 62 including Stockfish 16). The UCI GUI
   checks pass (29 deterministic checks, 34 including real Stockfish initial and
   custom Black-root analysis). No unfreed heap blocks in the UCI checks.
-
 
 ### Reviewed Hub worker extraction (D3) — 2026-10-28
 
