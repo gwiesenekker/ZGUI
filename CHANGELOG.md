@@ -6,18 +6,14 @@ ZGUI changes, newest first, starting from the GWDGUI 3.4 baseline.
 
 ### Changelog workflow — 2026-12-24
 
-Each implementation and its changelog entry now share a single commit. New entries omit commit IDs. Quoted requests and approvals belong in the work notes.
+Each implementation and its changelog entry now share a single commit. Changelog entries omit commit IDs. Quoted requests and approvals belong in the work notes.
 
 ### Windows symbolic links for read-only engine data — 2026-12-24
-
-Commit: `59a4379`.
 
 - Concurrent chess and draughts tournaments try symbolic links for each declared file or folder in each private instance, including when concurrency increases. Windows tries unprivileged creation first, then standard permissions. Unavailable links fall back to private copies within the shared copy budget.
 - Both platforms keep declared data out of the frozen template. Executables and writable settings stay private. The manual and editor explain the behaviour.
 
 ### Tournament preparation, copy budget and test fixes — 2026-12-23
-
-Commit: `791ea9e`.
 
 - Chess and draughts can retry failed instance preparation with **Play** after correcting the cause. The retry clears preparation failures only.
 - Read the workspace marker through its existing exclusive handle so Windows can clean up abandoned instances.
@@ -26,13 +22,9 @@ Commit: `791ea9e`.
 
 ### Read-only data editor validation — 2026-12-23
 
-Commit: `c40a7b4`.
-
 Both editor views now identify the offending entry and stay open if the list includes the registered executable or a folder containing it. Applies to chess and draughts.
 
 ### Automatic private tournament instances — 2026-12-23
-
-Commit: `d5c266f`.
 
 - Prepare private UCI/Hub instances in the background at Play when concurrency
   exceeds 1. Every such player starts from a frozen template, including the first.
@@ -76,8 +68,6 @@ Commit: `d5c266f`.
 
 ### Engine launch leases and read-only data declarations — 2026-12-23
 
-Commit: `f60ff4a`.
-
 - Proceed with stage 1 approved by Claude's automatic-engine-instances review,
   retaining its explicit review checkpoint before directory copying. Bind UCI,
   Hub and DXP adapters to owned launch definitions with their original logical
@@ -107,8 +97,6 @@ Commit: `f60ff4a`.
 
 ### Prepare the embedded release number for 1.3 — 2026-11-25
 
-Commit: `62a3738`.
-
 - Set AppReleaseVersion to 1.3, so About and --version identify subsequent Linux
   and Windows builds as 1.3-<short commit ID>. Align current manual examples and
   version checks. Release branding only; game behavior is unchanged.
@@ -117,16 +105,12 @@ Commit: `62a3738`.
 
 ### Document the Windows version-command prompt quirk — 2026-11-25
 
-Commit: `0fc5279`.
-
 - Explain that cmd can display its prompt before the --version output, making
   ZGUI appear to hang after it has already exited. Enter redraws the prompt.
 - Documentation only; application behavior is unchanged. Validate the embedded
   manual and rebuild the installed Linux executable with the updated Help text.
 
 ### Match SCU version reporting and Windows build entry point — 2026-11-24
-
-Commit: `ad90bd6`.
 
 - Report 1.2-<seven-character commit> using the current release number, or
   1.2-unknown when unidentified. --version prints one line before GUI startup;
@@ -152,8 +136,6 @@ Commit: `ad90bd6`.
 
 ### Configure registered engines through the interactive CLI — 2026-11-24
 
-Commit: `3c8daa6`.
-
 - Add configure_engine to the existing --cli dispatcher and pipe transport, using
   its name/ID/key selectors. Inspect settings, merge captured native option values,
   replace environment overrides or feature flags, load JSON patches from a file,
@@ -178,8 +160,6 @@ Commit: `3c8daa6`.
 
 ### Require separate engine installations and fix cross-table resizing — 2026-11-24
 
-Commit: `16efd78`.
-
 - Each installation has one configuration. Registrations sharing an executable cannot have separate overrides.
 - Reject duplicate directories or executables across all engine protocols before
   registration acceptance or editor probe launch. Compare filesystem identities
@@ -203,8 +183,6 @@ Commit: `16efd78`.
 
 ### Configure private engine environments — 2026-11-24
 
-Commit: `0df24c6`.
-
 - Add a Variables/JSON editor through the existing engine parameter grid. Validate
   portable variable names and string values; preserve empty values and Unicode.
 - Save overrides per registration in engines.json, including Hub and DXP; exclude
@@ -224,8 +202,6 @@ Commit: `0df24c6`.
   execution remains outstanding.
 
 ### Embed the Markdown manual as a resource — 2026-11-20
-
-Commit: `cf9c828`.
 
 - Replace generated Pascal manual string literals with a named ZGUI_MANUAL
   RCDATA resource compiled by FPC's resource compiler. Keep the small generated
@@ -248,8 +224,6 @@ Commit: `cf9c828`.
 ## 1.2 — 2026-11-18
 
 ### Address the catch-up review findings — 2026-11-18
-
-Commit: `ce95148`.
 
 - U29/U26: remove child-pane resizing from ChangeBounds; queue guarded adjustments
   after viewport negotiation and use the existing guarded measurement hook.
@@ -291,8 +265,6 @@ Commit: `ce95148`.
 
 ### Refresh the manual and prepare release 1.1 — 2026-11-18
 
-Commit: `0d31973`.
-
 - Reviewed the manual against current GUI/CLI, engine storage, database context
   selection and recent changes. Correct stale shared-UCI-settings descriptions,
   Auto Play deletion instructions, chess opening-ballot support, engine identity
@@ -310,8 +282,6 @@ Commit: `0d31973`.
 
 ### Align laptop test conditions and diagnose layout stalls — 2026-11-18
 
-Commit: `55e173c`.
-
 - Measure fresh chess/draughts main windows and tournament tabs with their default
   fonts before font stress. Keep font/DPI containment checks separate from the
   laptop-height acceptance limit. Report actual fonts, dimensions and minima.
@@ -328,8 +298,6 @@ Commit: `55e173c`.
 
 ### Address the remaining agreed open review findings — 2026-11-17
 
-Commit: `043134f`.
-
 - Save UCI options inside each engine registration, so registrations sharing an
   executable can have independent settings. Existing registrations keep reading
   the legacy executable-side file until saved in the editor; that file is left
@@ -343,7 +311,7 @@ Commit: `043134f`.
   both GameStopped and GameRemoved. Ordinary immediate saves are unchanged (F8).
 - Strengthen both-game Inter-font laptop sizing checks. The current layout passes
   the reported cases; no speculative layout change is made (U26). C14/F6 and the
-  reported F7 close delay remain covered by e4d55b0 and its recorded measurements.
+  reported F7 close delay remain covered by earlier fixes and measurements.
 - Validation: full regression, lifecycle, DXP and both tournament checks passed;
   74 new tree-deletion checks, 102 UCI adapter checks, 54 deletion GUI checks and
   314 end-reason/save checks. All 28 GUI suites and the GTK2 application build passed.
@@ -354,8 +322,6 @@ Commit: `043134f`.
 
 ### Correct shared choice-dialog button labels — 2026-11-17
 
-Commit: `3875399`.
-
 - Create database and Open game now use OK for game selection; move selection
   retains Play move. Applies to both chess and draughts.
 - Validation: GTK2 build and fresh chess-board, draughts/main-form boundaries and
@@ -364,8 +330,6 @@ Commit: `3875399`.
   failures did not recur in that run. Native Windows QA remains outstanding.
 
 ### Release finished-game engine workers and stop CLI transport once — 2026-11-17
-
-Commit: `e4d55b0`.
 
 - Make CLI Stop idempotent after a successful wait, preserving the main form's
   early transport stop without a second join during terminal destruction (C14).
@@ -387,16 +351,12 @@ Commit: `e4d55b0`.
 
 ### Keep draughts square labels clear of pieces — 2026-11-17
 
-Commit: `71b0544`.
-
 - Move square numbers closer to the upper-left corner and size their font in
   pixels relative to the square, avoiding overlap with the pieces.
 - Draughts-only rendering change; chess rendering is unchanged.
 - Validation: the GTK2 multi-game GUI checks passed for chess and draughts.
 
 ### Fix Windows tournament-lock compilation — 2026-11-17
-
-Commit: `71b0544`.
 
 - Qualify both environment lookups with SysUtils to resolve the string-returning
   function when the Windows unit is imported.
@@ -406,8 +366,6 @@ Commit: `71b0544`.
   Native Windows compilation remains to be verified.
 
 ### Shuffle opening pairs before tournament pairing — 2026-11-17
-
-Commit: `f53fa0a`.
 
 - Add an opt-in **Shuffle opening pairs** checkbox in the pairing row for both
   chess and draughts, enabled only with a ballot before pairings exist. Default
@@ -429,8 +387,6 @@ Commit: `f53fa0a`.
 
 ### Preserve terminal results before timeout adjudication — 2026-11-17
 
-Commit: `066fb47`.
-
 - Before optional timeout analysis, reuse the orchestrator's existing rules-result
   check. Preserve terminal wins/draws and their reason without invoking the
   adjudicator. Applies to chess and draughts; no GUI or game-specific rule changes.
@@ -445,8 +401,6 @@ Commit: `066fb47`.
   Native Windows execution remains outstanding.
 
 ### Describe SPRT progress and result in one line — 2026-11-17
-
-Commit: `f0907f6`.
 
 - Remove the status hint and retain graph point hints.
 - Replace the heading/paragraph block with one descriptive line for running,
@@ -463,8 +417,6 @@ Commit: `f0907f6`.
   captures. Native Windows execution remains outstanding.
 
 ### Arrange tournament settings in six aligned rows — 2026-11-17
-
-Commit: `7e080b8`.
 
 - Arrange Chess/Draughts and tournament name first; starting FEN, ballot path,
   browse/clear buttons and position count second; time controls third; Time
@@ -487,8 +439,6 @@ Commit: `7e080b8`.
 
 ### Refresh SPRT comparison immediately after loading — 2026-11-17
 
-Commit: `8bc7286`.
-
 - Refresh the comparison after the load/reset guard is released. Previously,
   loading updated the controls while retaining the earlier unavailable report;
   a later CLI query or selection change happened to refresh it.
@@ -503,8 +453,6 @@ Commit: `8bc7286`.
   remains outstanding.
 
 ### Open saved tournament games in Game History — 2026-11-17
-
-Commit: `44e1607`.
 
 - Reuse saved-record PGN/PDN rendering, existing importers and the existing
   finished-game history container. Double-click loads the game with its effective
@@ -522,8 +470,6 @@ Commit: `44e1607`.
   Native Windows execution remains outstanding.
 
 ### Add optional Time forfeit adjudication — 2026-11-17
-
-Commit: `1dd5baf`.
 
 - Add a measured tournament row for chess and draughts. Orchestrator preserves
   normal timeout rules; an engine enables the 1.0-second/200-cp defaults. Reuse
@@ -549,8 +495,6 @@ Commit: `1dd5baf`.
 
 ### Add live paired GSPRT tournament comparison — 2026-11-17
 
-Commit: `720eddf`.
-
 - Add a collapsible, splitter-sized pane below the games table for chess and
   draughts, with independent selectors, Swap, measured five-category counts,
   hypothesis/error settings and an LLR graph. Preserve standings checkboxes and
@@ -575,8 +519,6 @@ Commit: `720eddf`.
 
 ### Follow new games while watching the finished list tail — 2026-11-17
 
-Commit: `06438c2`.
-
 - Before appending a game, check that the previous selection is the list's last
   game, fully finished and in live-follow mode with no PV preview. Reuse the
   existing new-game selection path when eligible. Clicked moves, including a
@@ -591,8 +533,6 @@ Commit: `06438c2`.
   performed.
 
 ### Expose opening-pair results in CLI tournament queries — 2026-11-17
-
-Commit: `b4b9744`.
 
 - Return all scheduled pairs with their opening number, stored FEN, game
   numbers and engine1 scores (1/0.5/0; null for unfinished/unresolved). Reuse the
@@ -610,8 +550,6 @@ Commit: `b4b9744`.
 
 ### Add interactive stop_tournament — 2026-11-17
 
-Commit: `cb32a86`.
-
 - Share one StopTournament method between the existing button and CLI. Return
   immediately; keep engine shutdown, queue withdrawal, referee reasons and
   persistence on the existing path. Repeated stops are harmless; other events
@@ -626,19 +564,14 @@ Commit: `cb32a86`.
 
 ### Record Claude's verification of the CLI fixes — 2026-11-16
 
-Commit: `e880527`.
+- Claude confirmed that C13, T16, T17 and U28 were fixed and raised no new findings.
 
-- Review review-00e3d3e.md: Claude confirms C13, T16, T17 and U28 are fixed and
-  raises no new findings. No application behavior or GUI changes are needed for
-  either game. Record the assessment in chatgpt/CLI_REVIEW_00E3D3E_NOTES.md.
 - Native Windows QA for C11 remains outstanding.
 - Fresh GTK2 build, CLI GUI (97 checks), integrated application (65 checks),
   terminal transport (20 checks) and manual checks pass. Both games and the
   actual executable are covered; native Windows validation remains outstanding.
 
 ### Add interactive CLI command and parameter reference — 2026-11-16
-
-Commit: `c8e938b`.
 
 - Add tables for all three interactive commands, every tournament parameter,
   defaults and units, engine selectors, query response fields and separate
@@ -647,8 +580,6 @@ Commit: `c8e938b`.
   document and built-in Help checks pass.
 
 ### Document Windows interactive CLI testing — 2026-11-16
-
-Commit: `f52cb29`.
 
 - Add a Windows walkthrough to the built-in manual: launch --cli, list engines,
   start/query a short tournament, use an opening ballot, and check GUI Stop,
@@ -660,8 +591,6 @@ Commit: `f52cb29`.
   document and built-in Help checks pass.
 
 ### Address Claude's interactive CLI implementation review — 2026-11-16
-
-Commit: `3627fda`.
 
 - Address C13, U28, T16 and T17. Native Windows testing remains outstanding.
 - C13: reserve original stdout privately before Lazarus initializes. Send ordinary
@@ -682,13 +611,10 @@ Commit: `3627fda`.
 - Validation: GTK2 build, full regression (20 terminal transport checks),
   all 24 GUI suites including the actual executable with five tournaments, both
   tournament suites, lifecycle and DXP passed. Windows remains unverified.
-  Details: chatgpt/CLI_REVIEW_AC38270_NOTES.md.
 
 ### Connect interactive --cli to the existing executable — 2026-11-16
 
-Commit: `92751e1`.
-
-- Connect the terminal to the shared actions and transport from `0d80b72`. Native Windows testing remains outstanding.
+- Connect the terminal to the shared actions and transport. Native Windows testing remains outstanding.
 - Enable `zgui --cli` after normal GUI initialization. The existing GUI event
   timer dispatches owned requests to list_engines, run_tournament and
   query_tournament; no second tournament execution path. Both chess and draughts
@@ -710,8 +636,6 @@ Commit: `92751e1`.
   remains outstanding.
 
 ### Shared interactive-CLI actions and transport validation — 2026-11-16
-
-Commit: `0d80b72`.
 
 - Implement the approved shared GUI seams from Claude's interactive-CLI review:
   typed fresh-match configuration, result-returning pairing creation, command-mode
@@ -735,11 +659,8 @@ Commit: `0d80b72`.
 
 ### CLI review fixes and read-only tournament viewing — 2026-11-16
 
-Commit: `2770b5a`.
+- Address Claude’s T13, T14, U27 and C10 findings and update the open-issue comments.
 
-- Address Claude's T13, T14, U27 and C10 from the review of `66654d7`, as
-  requested: “address all issues you agree with”. Update the latest review's
-  open-issue Coder comments; preserve reviewer statuses, evidence and closed rows.
 - Both chess and draughts archives can open read-only when directory permissions
   prevent writing. Label the tab/caption; disable editing, Play, saving, pairing
   and referee/replay mutations. Skip automatic saves and close without a save
@@ -752,7 +673,7 @@ Commit: `2770b5a`.
   A missing option value now says “Expected a value for --file.”
 - Acquire Linux lock descriptors atomically with O_CLOEXEC; retain checked fcntl
   fallback on other Unix systems. No change to engine process management.
-- Update the built-in manual and `chatgpt/CLI_REVIEW_66654D7_NOTES.md`.
+- Update the built-in manual.
   Interactive `--cli` remains a proposal. Older findings explicitly deferred by
   Claude's review, including U26's Inter-font layout behavior, are not claimed fixed.
 - Validation: build, full regression suite, both tournament suites and all 22
@@ -762,12 +683,10 @@ Commit: `2770b5a`.
 
 ### Start live tournaments from the existing executable — 2026-11-16
 
-Commit: `8a06c4d`.
-
 - Apply the file-lock and parsing refinements from T12, S1, C8 and C9.
 - Add `zgui run_tournament file="tournament.json"` (also positional and `--file`),
   `--help` and `help run_tournament`. Bind Unicode process arguments with the SCU
-  44eba85 parser subset, preserve toolkit options and show help/errors in the GUI.
+  parser subset, preserve toolkit options and show help/errors in the GUI.
 - Reuse the existing tournament host, tab loading, timer, scheduler, engine queue,
   clocks and game runners through one public StartTournament action shared with
   GUI Play. No controller rewrite, second executable or GUI command/audit pipeline.
@@ -790,8 +709,6 @@ Commit: `8a06c4d`.
 
 ### Reserve space for the ballot position count — 2026-11-15
 
-Commit: `e233ed9`.
-
 - Leave the empty ballot status
   blank and reserve measured count space plus a font-based margin. Account for
   longer actual captions and include the count cell in the row's minimum width.
@@ -805,8 +722,6 @@ Commit: `e233ed9`.
 - Notes: `chatgpt/TOURNAMENT_OPENING_BALLOT_NOTES.md`.
 
 ### Opening ballot files for chess and draughts tournaments — 2026-11-15
-
-Commit: `5df84c1`.
 
 - Add Ballot file / Clear ballot to the existing tournament setup. Validate and
   normalize one full FEN per line with the selected game's existing position
@@ -834,8 +749,6 @@ Commit: `5df84c1`.
 
 ### Fit the complete MCTS grid at startup — 2026-11-02
 
-Commit: `e6a1724`.
-
 - After the existing layout pass measures row heights, resize the existing
   statistics grid to its full content plus native borders. Include that height
   in the analysis panel's minimum. Chess and draughts retain the same grid,
@@ -852,8 +765,6 @@ Commit: `e6a1724`.
 
 ### First ZGUI release
 
-Commit: `4462544`.
-
 - Publish chess and international draughts together as ZGUI 1.0, based on
   GWDGUI 3.4 and the existing shared infrastructure.
 - Refresh README installation/features/build instructions and correct obsolete
@@ -869,8 +780,6 @@ Commit: `4462544`.
 
 ### Remove excess height inside the Linux engine status bar — 2026-11-01
 
-Commit: `07b90ab`.
-
 - For GTK2 only, set the existing native status bar to its measured font height
   plus native edge space, instead of accepting a potentially larger preferred
   height from GTK2's separate theme widget. Keep Windows native sizing. Both
@@ -883,8 +792,6 @@ Commit: `07b90ab`.
   needs visual confirmation after restart; supplied Windows appearance is retained.
 
 ### Engine compatibility flags and optional DXP PV — 2026-11-01
-
-Commit: `79c336c`.
 
 - Rename the DXP feature flag from `gui-gwd-dxp-pv` to `dxp-pv`.
 - Add `gui-feature-flags`, a JSON string containing an array of names, to the
@@ -911,8 +818,6 @@ Commit: `79c336c`.
 
 ### Guard tournament Play and refresh switched-game titles — 2026-11-01
 
-Commit: `bdba1f7`.
-
 - Disable Play when the existing pairing grid is empty, retaining the current
   running/shutdown and settings-change conditions. Guard the click handler too,
   so an empty schedule cannot start scheduling or create automatic-save files.
@@ -930,8 +835,6 @@ Commit: `bdba1f7`.
 
 ### Show engine use in the native status bar — 2026-11-01
 
-Commit: `2b56236`.
-
 - Use Lazarus TStatusBar in the main window, replacing the padded label. Keep
   its count, breakdown and explanatory hint; leave engine lifecycle/counting
   unchanged. Both chess and draughts use the same global status bar.
@@ -947,8 +850,6 @@ Commit: `2b56236`.
 - Update built-in Help and `chatgpt/ENGINE_ACTIVITY_INDICATOR_PROPOSAL.md`.
 
 ### Reuse tournament controls and compact measured fields — 2026-11-01
-
-Commit: `68035d0`.
 
 - Switching chess/draughts now clears and repopulates the existing controls and
   preserves their native handles, rather than destroying/recreating the dialog.
@@ -971,8 +872,6 @@ Commit: `68035d0`.
   visual QA remains pending. Unrelated engine-feature work is excluded.
 
 ### Tournament controls and game-independent referee reasons — 2026-11-01
-
-Commit: `06e5b89`.
 
 - Both games now show moves, duration with minutes/seconds (minutes default),
   increment and increment mode on one row; Play, concurrency, Stop, Save and Load
@@ -999,8 +898,6 @@ Commit: `06e5b89`.
 
 ### Show engine use and correct startup/tournament presentation — 2026-11-01
 
-Commit: `5cd5be5`.
-
 - Show a measured global “Engines in use” total with game/annotator breakdown.
   Count player slots across chess, draughts and all tournaments, plus visible and
   hidden annotator/MCTS sessions. Include pondering, idle opponents and sessions
@@ -1023,8 +920,6 @@ Commit: `5cd5be5`.
   native Windows QA remains pending. Unrelated engine-feature work is excluded.
 
 ### Retain specific tournament termination reasons — 2026-11-01
-
-Commit: `07ea315`.
 
 - Retain the existing adjudication reason through the existing orchestrator,
   owned runner snapshots and running-game accessors. Both chess and draughts
@@ -1054,8 +949,6 @@ Commit: `07ea315`.
 
 ### Propose specific tournament termination reasons — 2026-10-31
 
-Commit: `0dbb468`.
-
 - Trace generic “Game finished” / “Draw” rows: rule and clock causes already reach
   the orchestrator log, but only engine-supplied reasons survive through snapshots.
 - Propose forwarding the existing game-end reason through the existing snapshot
@@ -1068,13 +961,11 @@ Commit: `0dbb468`.
 
 ### Reveal new tournament tabs after assembly; preserve normal window size — 2026-10-31
 
-Commit: `fdcd5a6`.
-
 - Address the user's Windows follow-up: redraw suppression alone still exposed
   buildup when adding another tab. Keep its page hidden while native controls
   and measured layout are prepared; select/reveal it only after alignment resumes.
   Keep existing tabs and the deferred game-switch lifetime fix intact.
-- Fix the oversized/fullscreen opening regression from a8a23e4. Hidden page bounds
+- Fix the oversized/fullscreen opening regression. Hidden page bounds
   are provisional and must not count as window chrome or inflate a hidden host.
   Use the notebook's actual client area for visible-page layout and sizing.
 - Extend the existing GUI test to preserve normal size before/after first Show
@@ -1087,8 +978,6 @@ Commit: `fdcd5a6`.
   Native Windows visual confirmation remains outstanding.
 
 ### Present completed tournament tabs without visible buildup — 2026-10-31
-
-Commit: `a8a23e4`.
 
 - Address the Windows QA observation that a new tab visibly builds up. Batch
   constructor/host alignment and engine-list population, then finish the active
@@ -1107,8 +996,6 @@ Commit: `a8a23e4`.
 
 ### Keep tournament visible when changing Game — 2026-10-31
 
-Commit: `eea92df`.
-
 - Reproduce the fresh-tournament Chess → Draughts disappearance through the
   native GTK selector: the old handler destroys its dialog/combo inside the
   selection callback, while GTK is still using the widget. The previous test
@@ -1126,8 +1013,6 @@ Commit: `eea92df`.
   Existing game/engine/rules code unchanged.
 
 ### Named tournament tabs and oldest-waiting-first engines — 2026-10-31
-
-Commit: `d816265`.
 
 - After the Windows embedding check passed, embed existing
   tournament dialogs in named tabs; retain existing pairing, game, clock,
@@ -1158,8 +1043,6 @@ Commit: `d816265`.
 
 ### Fix U26: let the main window fit laptop screens — 2026-10-31
 
-Commit: `844853d`.
-
 - Treat existing splitter panes' heights as preferences, preserving their
   measured content minimums. Let notation shrink to three lines; prefer ten
   when space allows. Budget the existing panes before native resizing and
@@ -1173,12 +1056,9 @@ Commit: `844853d`.
 - Application compilation, full headless regression, all 18 GUI suites
   (9,602 Inter-font layout checks; 37 readability checks), and both tournament
   suites pass. Checked builds report no unfreed blocks. Native Windows
-  confirmation remains outstanding. Record review response and the separate
-  tournament-tab Windows prerequisite in `chatgpt/REVIEW_559F6AA_RESPONSE.md`.
+  confirmation remains outstanding.
 
 ### Correct the Windows embedding spike's caption check — 2026-10-31
-
-Commit: `9d317c0`.
 
 - The user's native Windows/Lazarus 4.8 run stopped at the generic button
   caption assertion. A platform's preferred button width can include a
@@ -1194,10 +1074,8 @@ Commit: `9d317c0`.
 
 ### Prepare the approved tournament-tab embedding spike — 2026-10-31
 
-Commit: `8cb24be`.
+- Claude verified the previous seven fixes, raised U26 and approved tournament tabs with four conditions.
 
-- Review `claude/review-559f6aa.md`: the previous seven findings are verified
-  fixed; U26 is new, and tournament tabs are approved with four conditions.
 - Add a standalone two-tab spike reusing existing TTournamentDialog instances
   and main-form ownership, with active-tab default/cancel roles and measured
   host minimum sizes. No production tournament integration in this step.
@@ -1212,8 +1090,6 @@ Commit: `8cb24be`.
 
 ### Propose named tournament tabs and explicit closing — 2026-10-31
 
-Commit: `1fc4d0f`.
-
 - Prepare `chatgpt/TABBED_TOURNAMENTS_PROPOSAL.md` for Claude's review:
   multiple named chess/draughts tournament tabs reuse the existing dialog,
   scheduler, reservations and storage, with explicit session ownership.
@@ -1225,8 +1101,6 @@ Commit: `1fc4d0f`.
   Shared ownership/lifecycle changes await review under AGENTS.md.
 
 ### Address Claude's remaining GUI/context review findings — 2026-10-31
-
-Commit: `9606f3b`.
 
 - Address A2, U25, C7, T6, F5, U24 and U23 from Claude's latest review:
   restore each game's PV memo/label and browsing selection on switching;
@@ -1249,8 +1123,6 @@ Commit: `9606f3b`.
 
 ### Keep visible tournament rows in view when starting games — 2026-10-31
 
-Commit: `239f666`.
-
 - Stop placing every newly started game at the top of the tournament grid.
   Keep the current viewport when its selected row is already visible; let native
   row selection reveal an offscreen start. Also reveal an already-selected row
@@ -1267,8 +1139,6 @@ Commit: `239f666`.
 
 ### Audit the remaining tooltip controls — 2026-10-31
 
-Commit: `0baedbf`.
-
 - Audit engine argument/INI help, analysis time, game-tree help, game-file
   warnings, score-history tooltips and disabled-feature hints. These already
   supply explicit hint text; no other grid uses truncation-only cell hints.
@@ -1278,8 +1148,6 @@ Commit: `0baedbf`.
   not a claim that every native Windows tooltip was exercised.
 
 ### Preserve DXP termination reasons in tournament rows — 2026-10-31
-
-Commit: `2ad2512`.
 
 - Carry a separate, lock-protected engine termination reason through the existing
   engine interface, orchestrator, runner snapshot and running-game view. The DXP
@@ -1300,8 +1168,6 @@ Commit: `2ad2512`.
   excluding unfinished feature flags.
 
 ### Refresh the built-in manual and show complete engine path hints — 2026-10-31
-
-Commit: `4553021`.
 
 - Replace the accumulated chess-port addendum with a current combined manual.
   Add a dedicated UCI subsection to the engine chapter alongside Hub and DXP;
@@ -1326,8 +1192,6 @@ Commit: `4553021`.
 
 ### Make table scrolling immediate and consistent — 2026-10-31
 
-Commit: `966bb10`.
-
 - Apply the parameter editor's native viewport wheel scrolling to tournament
   games/cross-table, registered engines, PGN/PDN games, database games/results and
   analysis statistics. The first wheel event scrolls without changing selection.
@@ -1347,8 +1211,6 @@ Commit: `966bb10`.
 
 ### Size the tournament setup fields from their content — 2026-10-31
 
-Commit: `8493db9`.
-
 - Give the existing tournament name and starting FEN full-width rows. Measure the
   FEN using its actual font, a representative chess FEN and a margin; update its
   minimum width when the text, font or DPI changes. Both chess and draughts benefit.
@@ -1363,8 +1225,6 @@ Commit: `8493db9`.
   native Windows interaction remains untested.
 
 ### Remove the configurable Hub initialization script — 2026-10-31
-
-Commit: `2b6afa2`.
 
 - Remove the Hub initialization field and retire `gui-hub-init`. Both the editor
   launch test and the Hub adapter now send the mandatory `init` command directly
@@ -1381,8 +1241,6 @@ Commit: `2b6afa2`.
   interaction remains untested.
 
 ### Restore Hub initialization and readable GUI controls — 2026-10-31
-
-Commit: `6472dbd`.
 
 - Show the existing initialization memo as **Hub init** for Hub engines. Empty or
   whitespace-only scripts default to `init` in both the editor and Hub adapter,
@@ -1409,8 +1267,6 @@ Commit: `6472dbd`.
 
 ### Scroll engine parameters immediately with the mouse wheel — 2026-10-31
 
-Commit: `6bbaa04`.
-
 - Set the existing parameter grid's native MouseWheelOption to mwGrid. Previously
   wheel events moved the selected row until it reached the viewport edge, giving
   the appearance of a delay. The first event now scrolls the viewport and leaves
@@ -1423,8 +1279,6 @@ Commit: `6bbaa04`.
   untested.
 
 ### Start the DXP launch-test listener before its client — 2026-10-30
-
-Commit: `961ae95`.
 
 - In the engine editor's DXP listen role, start the existing socket-test thread
   and wait for its successful Listen signal before launching the client process.
@@ -1442,8 +1296,6 @@ Commit: `961ae95`.
   remains untested.
 
 ### Automatic GUI sizing for both games — 2026-10-30
-
-Commit: `a1430fe`.
 
 - Reuse the existing controls and event handlers with native LCL panels, alignment,
   measured rows, wrapping toolbars and scrollable settings pages. Adapt the main
@@ -1463,8 +1315,6 @@ Commit: `a1430fe`.
 
 ### Keep the engine INI editor inside its panel — 2026-10-30
 
-Commit: `5534b2a`.
-
 - Anchor the INI/config text box explicitly to the bottom of its existing panel,
   so the remaining text and scrollbar are accessible after Scan's `# DXP` heading.
   This fixes the shared editor for chess and draughts while retaining the
@@ -1476,8 +1326,6 @@ Commit: `5534b2a`.
   Native Windows interaction remains untested.
 
 ### Separate chess and draughts preferences — 2026-10-30
-
-Commit: `b801cd1`.
 
 - Implement Claude's approved preferences proposal with a flat game selector and
   the existing Appearance, Evaluation, Notation and Score history pages. Keep an
@@ -1501,8 +1349,6 @@ Commit: `b801cd1`.
 
 ### Address Claude review T5 and C6 — 2026-10-30
 
-Commit: `8368778`.
-
 - T5: tournament callbacks start games through the existing runner path without
   selecting them. Preserve the visible document, annotator, dialogs and last-game
   preference. User-started New Game and Replay retain automatic selection.
@@ -1515,8 +1361,6 @@ Commit: `8368778`.
   compilation and GUI/tournament preservation checks are run for these changes.
 
 ### Complete mixed-game acceptance and ownership audit — 2026-10-30
-
-Commit: `e62bbc5`.
 
 - Fix startup from the remembered draughts context to create exactly two
   standalone documents. Reapply board orientation and feature availability on
@@ -1539,8 +1383,6 @@ Commit: `e62bbc5`.
 
 ### Hub pondering through existing engine hooks — 2026-10-30
 
-Commit: `e008b93`.
-
 - Implement Hub `go ponder` / `ponder-hit` only when the engine advertises a
   Boolean ponder option, that option is enabled, and the game permits it.
   Validate predictions against the full actual history and own clock budget.
@@ -1554,8 +1396,6 @@ Commit: `e008b93`.
 
 ### Require explicit game contexts — 2026-10-30
 
-Commit: `d2164a7`.
-
 - Remove the migration constructors and nil-to-startup fallbacks from trees,
   actors, analysis bases, setups, boards and game-specific dialogs. Startup
   selects its game explicitly; linking the draughts unit no longer installs a
@@ -1568,8 +1408,6 @@ Commit: `d2164a7`.
   rejection) pass. Application compilation succeeds.
 
 ### Mixed chess and draughts contexts — 2026-10-30
-
-Commit: `1bf8de8`.
 
 - Enable both games in one process using the existing runners, clocks, trees,
   analysis coordinator, database and tournament implementations. Keep a standalone
@@ -1593,8 +1431,6 @@ Commit: `1bf8de8`.
 
 ### Multi-game foundation: registration and explicit contexts — 2026-10-30
 
-Commit: `4e12462`.
-
 - Register both application-owned game variants
   with disjoint protocol mappings; release them after windows and runners.
 - Pass variant identity through setups, validation, runners, running trees, replay
@@ -1608,8 +1444,6 @@ Commit: `4e12462`.
 
 ### Include grid titles in measured engine-column widths — 2026-10-30
 
-Commit: `616724d`.
-
 - Fix clipped DXP headers: column titles are stored separately from cell text, so
   measuring `Cols[].Text` missed them. Use the existing grid's native autosizing,
   which includes header/cell fonts and native cell padding, then add the margin.
@@ -1622,8 +1456,6 @@ Commit: `616724d`.
   suite passes 127. Native Windows execution remains unverified.
 
 ### Review the multi-game proposal and prepare two Scan engines — 2026-10-30
-
-Record: `7f29ccf` (documentation; local review and engine assets are ignored).
 
 - Review Claude's `MULTI_GAME_PROPOSAL.md` against the current source. Record six
   findings and revised staging in `chatgpt/MULTI_GAME_PROPOSAL_REVIEW.md`: atomic
@@ -1646,8 +1478,6 @@ Record: `7f29ccf` (documentation; local review and engine assets are ignored).
 
 ### Fix engine-game Save format and long annotator budgets — 2026-10-30
 
-Commit: `1be52cb`.
-
 - Address Claude's P17: use one existing-renderer helper for standalone and engine
   game exports, taking PGN/PDN from the tree's variant profile. Save dialog title,
   filter and extension also follow the selected tree, rather than the process
@@ -1659,8 +1489,8 @@ Commit: `1be52cb`.
   engine games, including a different process-default variant. Add short-budget
   watchdog tests that distinguish analysis, one-shot and game searches.
 - Prepare `chatgpt/DELETE_FROM_HERE_PROPOSAL.md` for U21 as requested by Claude;
-  no shared removal interface is implemented before review. Document remaining
-  issue dispositions in `chatgpt/REVIEW_58BD22E_RESPONSE.md`.
+  no shared removal interface is implemented before review.
+
 - Validation: application build, full headless regression and all nine GUI suites
   pass, with the database suite rerun in isolation after an import-completion
   assertion under concurrent load. UCI adapter tests pass 91 checks with runtime
@@ -1669,8 +1499,6 @@ Commit: `1be52cb`.
   depth 40 and a score/PV. Native Windows execution remains unverified.
 
 ### Fit the Engines dialog columns — 2026-10-30
-
-Commit: `ef2e9ca`.
 
 - Size executable and protocol-ID columns to their longest header/value plus a
   font-based margin. Let the path column fill the remaining client width using
@@ -1685,8 +1513,6 @@ Commit: `ef2e9ca`.
 
 ### Fit engine parameter columns to the dialog — 2026-10-30
 
-Commit: `9621f03`.
-
 - Measure the name and type column headers/values with the grid font and add a
   margin to each. Use the existing grid's automatic filling for the value column
   so it takes the remaining client width, including when vertical scrolling is
@@ -1700,8 +1526,6 @@ Commit: `9621f03`.
 
 ### Default new chess engines to UCI — 2026-10-30
 
-Commit: `b1ea570`.
-
 - Apply the requested engine-editor default, previously left as a review
   candidate: use UCI with no Hub `init` command for new registrations when the
   current game profile supports only UCI. This is shared Windows/Linux code.
@@ -1713,8 +1537,6 @@ Commit: `b1ea570`.
   700 ms delay with a bounded wait for its result. Native Windows remains untested.
 
 ### Measured text sizes and quieter Auto Play notation — 2026-10-30
-
-Commit: `2ea8d5d`.
 
 - Apply the user's approved font-based sizing: a reusable text/font measurement
   helper accepts CRLF, CR and LF, including a trailing empty line. Reserve two
@@ -1735,8 +1557,6 @@ Commit: `2ea8d5d`.
   compilation is unavailable because the cross-target FPC units are absent.
 
 ### Restore real-move Auto Play and its Stop button — 2026-10-30
-
-Commit: `bba007b`.
 
 - Implement Claude's approved restoration for both chess and draughts, as
   confirmed by the user. Auto Play appends real mainline moves at the tip;
@@ -1787,10 +1607,8 @@ Commit: `bba007b`.
 
 ### Mate scores in score history and displayed-position evaluation — 2026-10-30
 
-Commit: `e1a4e8a`.
+- Apply the reviewed score-display change and retain the browsed PV's own score.
 
-- Apply the shared score-display candidate approved in Claude's review of
-  `93795c2`, including the condition to retain the browsed PV's own score.
 - Recognize signed mate scores in the existing history control: positive mates
   reach the configured maximum, negative mates the minimum, and tooltips keep
   the mate text. Both graph/bar modes and linear/logarithmic scales are covered.
@@ -1805,8 +1623,6 @@ Commit: `e1a4e8a`.
   suites pass; chess board/PV/GUI suite passes 716 checks.
 
 ### Respect the annotator seconds setting — 2026-10-30
-
-Commit: `f61dec0`.
 
 - Replace indefinite UCI annotation with `go movetime` using the seconds field
   beside Auto Play, through the existing analysis interface. Completed searches
@@ -1839,8 +1655,6 @@ Commit: `f61dec0`.
 
 ### Indefinite live UCI annotation — 2026-10-29
 
-Commit: `64c5eeb`.
-
 - Correct live UCI annotation to send go infinite and exclude that search from
   the finite-search watchdog. The previous adapter incorrectly applied the
   Auto Play time allowance to live annotation, causing Arasan to stop with
@@ -1860,8 +1674,6 @@ Commit: `64c5eeb`.
 
 ### Arasan annotator opening-book replies — 2026-10-29
 
-Commit: `3930073`.
-
 - Reproduce the missing PV with Arasan 26.1 and its saved OwnBook=true setting:
   from the starting position it returns a book bestmove with no scored PV.
 - In the existing UCI adapter, temporarily disable an advertised OwnBook check
@@ -1877,8 +1689,6 @@ Commit: `3930073`.
   passed); no database code changes are included in this fix.
 
 ### Chess Auto Play — 2026-10-29
-
-Commit: `08fce14`.
 
 - Enable the existing Auto Play button for stopped chess games with a UCI
   annotator. Reuse timed annotator searches, search references, PV browsing,
@@ -1907,8 +1717,6 @@ Commit: `08fce14`.
   with range/overflow/heap checks, and existing draughts Auto Play/Hub tests pass.
 
 ### Legal SAN aliases and compatible PGN storage (P14/P16) — 2026-10-29
-
-Commit: `4ac129c`.
 
 - Implement Claude's approved compatibility policy through the existing chess
   position adapter, PGN parser/token writer and database importer. Accept only
@@ -1942,8 +1750,6 @@ Commit: `4ac129c`.
 
 ### Font-aware database FEN width (U20) — 2026-10-29
 
-Commit: `7cf4f40`.
-
 - Measure a representative long chess FEN with the edit field's actual font once
   handles exist, with padding and a 440-pixel minimum. Size the existing window
   as needed to retain room for the continuation columns; no controls are added.
@@ -1954,8 +1760,6 @@ Commit: `7cf4f40`.
   removed when the window is destroyed.
 
 ### Chess import logging (D9) — 2026-10-29
-
-Commit: `6edae32`.
 
 - Log and count the failing chess record before propagating a fatal import error,
   matching the existing draughts failure behavior. Keep syntax/hash conflicts
@@ -1973,8 +1777,6 @@ Commit: `6edae32`.
 
 ### Database stale-result display (U19) — 2026-10-29
 
-Commit: `4f40d5a`.
-
 - Clear old continuations after a successful database Open/Create, when the
   search board changes, after accepted setup and before import. Rendering stale
   moves can no longer turn a successful database switch into an apparent failure.
@@ -1986,8 +1788,6 @@ Commit: `4f40d5a`.
 
 ### PGN collection recovery (P15) — 2026-10-29
 
-Commit: `15c9443`.
-
 - Use the existing browser's column-one tag-prefix recovery boundary for streaming
   imports too. A broken comment or variation rejects its own game instead of
   silently merging or swallowing subsequent games. Indent literal tag-like
@@ -1997,8 +1797,6 @@ Commit: `15c9443`.
   checks pass; later valid games survive and no malformed game is stored.
 
 ### Database continuation browsing — 2026-10-29
-
-Commit: `216bdc4`.
 
 - Connect continuation-row double-clicks to the existing position adapter,
   miniboard/FEN update and position search. Use the stored canonical move while
@@ -2018,8 +1816,6 @@ Commit: `216bdc4`.
 
 ### Database continuation browsing proposal — 2026-10-29
 
-Commit: `93fdf9e`.
-
 - Prepare the requested double-click continuation browsing for Claude's review:
   play the stored canonical move through the existing position interface, update
   the database miniboard/FEN and reuse the current search flow. Preserve the
@@ -2030,8 +1826,6 @@ Commit: `93fdf9e`.
 
 ### Database FEN column width — 2026-10-29
 
-Commit: `c69b62a`.
-
 - Widen the chess database window's miniboard/FEN column from 220 to 440 pixels
   so the complete starting FEN is visible at the default window size. Retain
   the existing controls, window size and database behavior; draughts keeps its
@@ -2041,8 +1835,6 @@ Commit: `c69b62a`.
   columns. Application build and focused database GUI checks pass.
 
 ### Chess database GUI integration — 2026-10-29
-
-Commit: `e52f274`.
 
 - Enable the chess database actions after the measured import and cross-format /
   recovery gates pass. Reuse the existing database window, board factory,
@@ -2062,8 +1854,6 @@ Commit: `e52f274`.
   was not tested.
 
 ### Reviewed chess database storage and import — 2026-10-29
-
-Commit: `3d14d17`.
 
 - Extend the existing database importer, SQL queries, worker and recovery shell
   with the approved PGN boundary; retain the draughts defaults and schema 6.
@@ -2097,8 +1887,6 @@ Commit: `3d14d17`.
 
 ### Reviewed PGN database-output milestone (F4) — 2026-10-29
 
-Commit: `1d137d8`.
-
 - Extend the existing PGN scanner with per-game callbacks and 64 KiB progress /
   cancellation checks, retaining browser collection/recovery behavior. Streaming
   retains one record, reports oversized games without loading them, and avoids
@@ -2123,8 +1911,6 @@ Commit: `1d137d8`.
 
 ### Reviewed FEN error wording (U18) — 2026-10-29
 
-Commit: `26428dd`.
-
 - Raise the specific reason from the chess FEN validator, allowing existing
   callers to supply their single "Invalid FEN:" prefix. Draughts wording and
   accepted chess positions are unchanged.
@@ -2132,8 +1918,6 @@ Commit: `26428dd`.
   GUI suites pass, including the 460 rules checks and 207 setup checks.
 
 ### Chess SAN parsing and revised database design — 2026-10-29
-
-Commit: `a158e9e`.
 
 - Filter legal SAN candidates by piece and destination before using the existing
   formatter for final matching. Skip check/mate suffix calculation when input
@@ -2151,12 +1935,10 @@ Commit: `a158e9e`.
   parser without per-game trees, a fixed 100k full-game benchmark and a measured
   500 games/sec gate. Preserve C4/C5 recovery and the existing GUI/infrastructure.
   Shared database implementation awaits review; chess gfDatabase stays disabled.
-- Correct the port-status snapshot: C5 is already fixed in cf76b39; the pending
+- Correct the port-status snapshot: C5 is already fixed. The pending
   SAN optimization was not R1. FEN diagnostics were implemented separately below.
 
 ### Chess FEN diagnostics (R1) — 2026-10-29
-
-Commit: `11789a0`.
 
 - Explain rejected chess FENs at the existing validator's call sites: placement,
   king counts, side, castling, en passant, counters and piece limits. Retain the
@@ -2168,8 +1950,6 @@ Commit: `11789a0`.
   existing GTK setup/preferences suite passes all 207 checks.
 
 ### Reviewed database crash recovery (C5) — 2026-10-29
-
-Commit: `cf76b39`.
 
 - Allow SQLite to recover a hot rollback journal during database preflight,
   as approved in review. Schema inspection still executes queries only, before
@@ -2184,10 +1964,8 @@ Commit: `cf76b39`.
 
 ### Chess opening database test collection — 2026-10-29
 
-Commit: `5eeb693`.
+- Download the CC0 Lichess opening catalogue into `testdata/openings`.
 
-- Download the CC0 Lichess opening catalogue at commit
-  `e76b8b4ec5c8aeeba41dac6caf4a60b938f652db` into `testdata/openings`.
   Include its five original tables, licence, provenance and checksums, plus a
   reproducible PGN conversion containing 3,865 named lines across A00–E99.
 - Validate every PGN entry through the existing chess reader/rules interfaces
@@ -2195,8 +1973,6 @@ Commit: `5eeb693`.
   unfinished; repeated positions and transpositions are intentional.
 
 ### Database preflight protection (C4) — 2026-10-29
-
-Commit: `7fb1e72` (also the swatch-caption fix below).
 
 - Inspect existing databases through a separate connection before closing the
   current database or running migrations. Reject foreign schemas without
@@ -2210,7 +1986,7 @@ Commit: `7fb1e72` (also the swatch-caption fix below).
 
 ### Chess database design review — 2026-10-29
 
-- Prepare a proposal against `a48eb28` for Claude: reuse the existing database
+- Prepare a proposal for Claude: reuse the existing database
   window, SQLite/import worker, queries and recovery machinery, with explicit
   chess schema/format boundaries, exact position keys, existing PGN adapters
   and preserved GUI layout. Retain the legacy draughts schema and behavior.
@@ -2223,8 +1999,6 @@ Commit: `7fb1e72` (also the swatch-caption fix below).
 - Documentation only; shared database and additional repaint changes await review.
 
 ### Reviewed chess setup and score-history preferences — 2026-10-29
-
-Commit: `abf927e`.
 
 - Implement the approved position setup adapters in the existing dialog and
   enable chess setup. Keep its outer layout and draughts palette, and fit twelve
@@ -2273,7 +2047,7 @@ Commit: `abf927e`.
 
 ### Chess position setup design review — 2026-10-29
 
-- Prepare a proposal against `a410a3d` for Claude: reuse the existing position
+- Prepare a proposal for Claude: reuse the existing position
   setup form and acceptance path, preserve its outer layout, and fit a chess
   palette into the existing region. Propose dialog-local draft adapters,
   strict FEN validation, explicit metadata/text-editing policies and a narrow
@@ -2284,8 +2058,6 @@ Commit: `abf927e`.
 - Documentation only; no application behavior or GUI changes in this step.
 
 ### Reviewed chess engine tournaments — 2026-10-29
-
-Commit: `433b035`.
 
 - Implement Claude's approved tournament integration using the existing dialog,
   pairings, scheduler, game runner, clocks, reservations, standings and recovery
@@ -2319,9 +2091,7 @@ Commit: `433b035`.
 
 ### Tournament start failure review (T1) — 2026-10-29
 
-Commit: `ce8a78d`.
-
-- Apply Claude review 909d6ce's standalone fix before chess tournament changes.
+- Apply the standalone fix from Claude’s review before chess tournament changes.
   Check executable availability and contain throwing or rejected start callbacks
   in the existing scheduler. Persist/log one unfinished row reason and allow
   independent rows to continue; timer ticks do not repeatedly retry failures.
@@ -2331,7 +2101,7 @@ Commit: `ce8a78d`.
 
 ### Chess engine tournament design review — 2026-10-29
 
-- Prepare a proposal against `909d6ce` for Claude's review. Reuse the existing
+- Prepare a proposal for Claude's review. Reuse the existing
   tournament dialog, pairings, scheduler, standings, game runner, clocks, engine
   factory, reservations, records and recovery paths while preserving GUI layout.
 - Identify proposed shared boundaries for profile defaults/validation, chess
@@ -2340,8 +2110,6 @@ Commit: `ce8a78d`.
 - Documentation only; no application code or GUI behaviour changed.
 
 ### Reviewed UCI pondering and annotator information — 2026-10-28
-
-Commit: `481aa77`.
 
 - Implement the approved UCI pondering design and M4/M5/D5 through the existing
   engine adapter, game orchestrator, clocks, snapshots and process worker.
@@ -2375,9 +2143,7 @@ Commit: `481aa77`.
 
 ### Reviewed pondering infrastructure — 2026-10-28
 
-Commit: `267d14c`.
-
-- Apply the shared seams approved in Claude review b833e78: one default-no-op
+- Apply the shared seams approved in Claude’s review: one default-no-op
   accepted-move notification and a reused side-specific clock-record builder.
   Notify only the mover after accepted nonterminal moves without a stop request.
 - Add an optional owner-thread idle callback to the existing process worker.
@@ -2403,7 +2169,7 @@ Commit: `267d14c`.
 
 ### UCI pondering design review — 2026-10-28
 
-- Prepare a proposal against `b833e78` for Claude to review before implementation.
+- Prepare a proposal for Claude to review before implementation.
   Reuse the existing engine, game, clock and process infrastructure and preserve
   GUI layout. Explicitly identify the accepted-move notification, idle worker
   servicing and bounded process-read extensions requiring shared-code approval.
@@ -2413,15 +2179,13 @@ Commit: `267d14c`.
 
 ### Reviewed clocked UCI games — 2026-10-28
 
-Commit: `62b20b9`.
-
-- Apply Claude review bc177c4 through the existing New game dialog, game runner,
+- Apply the reviewed changes through the existing New game dialog, game runner,
   orchestrator, clocks, snapshots, actors, engine factory and process worker.
   Preserve GUI layout; no replacement game loop, clock, tree or process manager.
 - Add a complete two-sided clock value with a default bridge to the existing
   single-side virtual method. Hub/DXP remain on their existing protocol paths.
-  Independently record a clocked Hub go-think trace against bc177c4; old and new
-  API paths match its exact bytes, alongside the original worker trace.
+  Independently record a baseline clocked Hub go-think trace. Both API paths match its exact bytes and the original worker trace.
+
 - Extend UCI with explicit game/analysis context, both clocks/increments and
   moves-to-go, fresh-clock validation, mode-aware deadlines and AnalyseMode.
   Keep finite analysis, exact primary PV tuples, option persistence and INI editing.
@@ -2450,8 +2214,6 @@ Commit: `62b20b9`.
 
 ### PGN recovery and actor validation cache review — 2026-10-28
 
-Commit: `d7bc078`.
-
 - Fix P11: require a real tag-line prefix for damaged-game recovery; keep column-1
   embedded commands inside comments. Indent bracket/percent comment continuation
   lines on export and cover raw wrapped comments plus ZGUI's own round trip.
@@ -2466,7 +2228,7 @@ Commit: `d7bc078`.
 
 ### Clocked UCI games proposal — 2026-10-28
 
-- Prepare a local proposal for Claude against bc177c4, reusing the existing game
+- Prepare a local proposal for Claude, reusing the existing game
   runner, orchestrator, clocks, engine worker, snapshots and New game dialog.
 - Request review of the two-sided clock contract, UCI game/analysis contexts,
   cancellation classification, idle-human expiry, initial outcomes, clock display
@@ -2476,9 +2238,7 @@ Commit: `d7bc078`.
 
 ### Reviewed UCI configuration and analysis — 2026-10-28
 
-Commit: `76ea792`.
-
-- Apply Claude review c0493e3 with D1–D3 through the existing engine factory,
+- Apply the reviewed changes D1–D3 through the existing engine factory,
   extracted process worker, analysis runner, coordinator, tree and GUI. No new
   game, clock, tournament, database, navigation or analysis controller.
 - Add the UCI protocol adapter: handshake/readiness, advertised options, new-game
@@ -2507,8 +2267,6 @@ Commit: `76ea792`.
 
 ### Reviewed Hub worker extraction (D3) — 2026-10-28
 
-Commit: `35113f8`.
-
 - Extract Hub's existing process worker, command completion, line framing,
   bounded reply queue, launch preparation and shutdown into a neutral helper
   owned by the existing engine. Preserve Hub inheritance and protocol policy.
@@ -2519,8 +2277,6 @@ Commit: `35113f8`.
   Application compiles; range/overflow/heap-checked wire test passes.
 
 ### PGN review follow-up — 2026-10-28
-
-Commit: `a0a925b`.
 
 - P8: recover collection entries at a fresh tag line after movetext, including
   unclosed comments/variations and missing results; keep later games reachable.
@@ -2538,7 +2294,7 @@ Commit: `a0a925b`.
 
 ### UCI integration proposal — 2026-10-28
 
-Approved with D1–D3 in Claude review c0493e3; implementation follows separately.
+Approved with D1–D3 in Claude’s review. Implementation follows separately.
 
 - Inspect the existing engine factory, Hub process worker, analysis runner,
   configuration editor and GUI composition policy. Prepare a local review
@@ -2550,8 +2306,6 @@ Approved with D1–D3 in Claude review c0493e3; implementation follows separatel
 - Documentation only; no production changes, compilation or test run in this step.
 
 ### Reviewed PGN integration — 2026-10-28
-
-Commit: `435d6de`.
 
 - Apply Claude's approved proposal with G1/P2–P7/U9 changes: preserve existing
   tree/actor, notation traversal, file browser and atomic append/save workflow.
@@ -2588,8 +2342,6 @@ Commit: `435d6de`.
 
 ### PGN adapter foundation — 2026-10-28
 
-Commit: `d082285`.
-
 - Start the chess PGN file adapter with an independent text scanner for tags,
   comments, move symbols/numbers, NAGs, variations and results. Retain UTF-8,
   report source locations and bound token sizes. This is syntax scanning;
@@ -2597,15 +2349,13 @@ Commit: `d082285`.
 - Add 1,193 scanner checks to the normal regression suite, including escaped
   strings, line endings, traditional annotations, malformed input and bounded
   progress. The standalone suite also passes range/overflow and heap checks.
-- Prepare the local PGN proposal (review d082285) for Claude: extend existing
+- Prepare the local PGN proposal for Claude: extend existing
   metadata/actor seams, notation export, file browser and GUI policy (U9).
   Shared production code remains unchanged in this step, pending that review.
 - Validation: full headless regression sweep, source audit, build-info/archive
   checks and application compilation pass.
 
 ### Review fix U10 — 2026-10-28
-
-Commit: `bf35f0a`.
 
 - U10: add an optional Cancel-default setting to the existing confirmation
   dialog. Chess discard prompts select and initially focus Cancel, so Enter
@@ -2619,8 +2369,6 @@ Commit: `bf35f0a`.
   checking, zero unfreed heap blocks), plus application build and source audit.
 
 ### Review fixes U7 and U8 — 2026-10-28
-
-Commit: `202e173`.
 
 - U7: reuse the existing confirmation dialog to ask Discard / Cancel before
   replacing or closing a chess exploration. Protect moves, variations and
@@ -2638,8 +2386,6 @@ Commit: `202e173`.
 
 ### Select standalone chess exploration — 2026-10-28
 
-Commit: `236c904`.
-
 - C1: explicitly select chess in `zgui.lpr` before form creation, retaining the
   selected variant until all forms/views are destroyed. ZGUI opens an 8×8 board
   with the existing GUI layout, board/list input, promotions, FEN and navigation.
@@ -2653,8 +2399,6 @@ Commit: `236c904`.
   unfreed heap blocks. Native Windows GUI execution was not tested.
 
 ### Reviewed chess board and shared PV integration — 2026-10-28
-
-Commit: `f7e2e5e`.
 
 - Address U1/U2/A1: bind the main/mini/popout views to owned game-position
   snapshots and adapt the existing PV browser, retaining its navigation,
@@ -2678,21 +2422,17 @@ Commit: `f7e2e5e`.
 
 ### Shared board presentation extraction — 2026-10-28
 
-Commit: `f421f5b`.
-
 - Address Claude U1/U2/U4: extract the existing board rendering shell, themes,
   flip mapping and highlights into `TGameBoardControl`, with owned position
   snapshots and game-specific geometry/piece/coordinate hooks.
 - Preserve `TDraughtsBoardControl.Board` for existing setup/database consumers;
   refresh its legacy board snapshot before paint so pieces and marker agree.
-- C2 validation: eight rendered bitmap fixtures match the `42e0d54` renderer
+- C2 validation: eight rendered bitmap fixtures match the previous renderer
   byte-for-byte. All five existing GTK GUI suites and the application build pass
   with draughts still selected. No game/tree/runner/database logic changed.
 - Remove the inherited GWDGUI changelog entries through version 3.4 as requested.
 
 ### Chess board integration review — 2026-10-28
-
-Recorded in commit: `f421f5b`.
 
 - Inspect the board, legal-move routing and PV view connections. The move
   selection and legal list already use the existing game interfaces, but the
@@ -2702,8 +2442,6 @@ Recorded in commit: `f421f5b`.
   or GUI behaviour changed during this review.
 
 ### Chess position and rules adapter — 2026-10-28
-
-Commit: `42e0d54`.
 
 - Add `uChessPosition.pas` implementing the existing position, variant and rules
   interfaces for orthodox chess: transactional six-field FEN, legal UCI moves,
@@ -2725,11 +2463,8 @@ Commit: `42e0d54`.
 
 ### ZGUI baseline — 2026-10-28
 
-Commits: `b844e0b` (upstream import), `19f767d` (ZGUI branding and adapter plan).
+- Import GWDGUI 3.4 as an exact upstream baseline.
 
-- Import GWDGUI 3.4 from upstream commit
-  `61c6cef894e18544d18e7e761143de47ef492226` as an exact, separately committed
-  baseline.
 - Rename the application, Lazarus project and executable to ZGUI / `zgui`;
   update build scripts, help branding and existing branding checks.
 - Document the prepared chess/engine interfaces and remaining adapter boundaries
