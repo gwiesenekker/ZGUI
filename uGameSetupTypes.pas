@@ -41,8 +41,8 @@ var P: TGamePosition;
   begin
     if Kind<>pkRegistered then Exit;
     if (Engine=nil) or not (Engine.Kind in Allowed) then raise EConvertError.Create('Select a supported engine for this game');
-    if (Setup.FixedDepth>0) and (Engine.Kind<>eekHub) then
-      raise EConvertError.Create('Fixed depth requires two Hub engines');
+    if (Setup.FixedDepth>0) and (Engine.Kind=eekDxp) then
+      raise EConvertError.Create('Fixed depth is unavailable for DXP engines');
     if EngineExecutableProblem(Engine)<>'' then raise EConvertError.Create(EngineExecutableProblem(Engine));
   end;
 begin
@@ -50,7 +50,7 @@ begin
   if (Setup.FixedDepth<0) or ((Setup.FixedDepth>0) and
     ((Setup.WhitePlayer<>pkRegistered) or (Setup.BlackPlayer<>pkRegistered) or
      (Setup.TimeForfeit.EngineKey<>''))) then
-    raise EConvertError.Create('Fixed depth requires two Hub engines without time forfeits');
+    raise EConvertError.Create('Fixed depth requires two engines without time forfeits');
   if (Setup.TimeControl.MovesPerPeriod<0) or IsNan(Setup.TimeControl.MinutesPerPeriod) or
     IsInfinite(Setup.TimeControl.MinutesPerPeriod) or (Setup.TimeControl.MinutesPerPeriod<=0) or
     (Setup.TimeControl.MinutesPerPeriod>MaxDouble/60) or IsNan(Setup.TimeControl.IncrementSeconds) or

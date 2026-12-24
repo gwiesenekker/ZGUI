@@ -234,7 +234,13 @@ begin
   try Check((Doc.Get('storage_version',0)=7) and (Doc.Get('fixed_depth',0)=1),'Saved depth');
   finally Doc.Free;end;
   D.ResetForVariant(RegisteredGame(0));
-  Check(not Depth.Visible and Minutes.Enabled,'No depth setting for chess');
+  Check(Depth.Visible and (Depth.Text='') and Minutes.Enabled,'Switching to chess resets the depth');
+  Depth.Text:='8';
+  Check(not Minutes.Enabled and D.CreatePairing(Msg,True),'Chess depth replaces the clock');
+  D.SaveTournamentToFile(Directory+'/chess-depth.json');
+  D.ResetForVariant(RegisteredGame(0));D.LoadTournamentFromFile(Directory+'/chess-depth.json');
+  Check((Depth.Text='8') and not Minutes.Enabled and D.GameSetupForRow(1,Setup) and
+    (Setup.FixedDepth=8) and Setup.ForcePonderOff,'Saved UCI depth keeps tournament pondering off');
   D.ResetForVariant(RegisteredGame(1));D.LoadTournamentFromFile(FileName);
   Check((Depth.Text='1') and not Minutes.Enabled and not List.ItemEnabled[2] and
     D.GameSetupForRow(1,Setup) and (Setup.FixedDepth=1),'Reload restores fixed depth');

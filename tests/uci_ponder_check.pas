@@ -209,7 +209,7 @@ begin
   P:=nil;AddOrUpdateParam(P,'Ponder','check','true',False);
   AddOrUpdateParam(P,'gui-stop-timeout-ms','string','1000',False);E.ConfigureOptions(P);
   Check(E.LaunchAndInit,'Context peer ready');E.BeginGame(ChessStartingFEN,gsWhite,1,0);
-  C.SideToMove:=gsWhite;C.MovesRemaining:=0;
+  C:=Default(TEngineGameClockState);C.SideToMove:=gsWhite;C.MovesRemaining:=0;
   for S:=Low(TGameSide) to High(TGameSide) do begin C.Remaining[S]:=60;C.Used[S]:=0;C.Increment[S]:=0;end;
   E.SetGamePosition(ChessStartingFEN,M);E.SetGameClockState(C);E.SetMoveTimeLimit(2000);
   Reply:=E.StartThinking;M.Add(Reply);E.GameMoveAccepted(ChessStartingFEN,M,C);WaitPonder;

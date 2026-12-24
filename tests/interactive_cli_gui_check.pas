@@ -341,8 +341,7 @@ begin
  try
   FileName:=Directory+'/concurrent-'+GameVariantId(V)+'.fen';
   for I:=1 to 5 do Ballot.Add(V.DefaultStartingFEN);Ballot.SaveToFile(FileName);
-  Args:='engine1="'+A+'" engine2="'+B+'" ballot="'+FileName+'" time=600 concurrent=2';
-  if V=Draughts then Args:=StringReplace(Args,'time=600','fixed_depth=7',[]);
+  Args:='engine1="'+A+'" engine2="'+B+'" ballot="'+FileName+'" fixed_depth=7 concurrent=2';
   BeforeGames:=Main.TestGameCount;
   J:=Response('run_tournament '+Args,'OK');try Id:=J.Get('tournament',0);finally J.Free;end;
   D:=Main.TournamentHost.Dialogs[Main.TournamentHost.Count-1];StopByCli(Id,D);
@@ -350,7 +349,7 @@ begin
   Grid:=TStringGrid(D.FindComponent('TournamentPairings'));
   for I:=1 to Grid.RowCount-1 do Check(Copy(Grid.Cells[TournamentColReason,I],1,26)<>'Preparing engine instances','Stopped preparation does not leave a preparing label');
   Check(D.GameSetupForRow(1,Setup),'Stopped match retains its engine definitions');
-  if V=Draughts then Check((Setup.FixedDepth=7) and
+  Check((Setup.FixedDepth=7) and
     (TEdit(D.FindComponent('TournamentFixedDepth')).Text='7'),'CLI depth reaches the dialog and game setup');
   Fixture:=ExtractFilePath(Setup.WhiteEngine.ExePath)+'budget-test.bin';
   Stream:=TFileStream.Create(Fixture,fmCreate);
@@ -365,7 +364,7 @@ begin
    SetInstanceBudgetMiB(8);
    Check(D.StartTournament(MessageText,True)=tsrStarted,'Play retries the same rows after raising the budget');
    WaitActive(2);
-   if V=Draughts then CheckDepthLabels;
+   CheckDepthLabels;
   finally
    SetInstanceBudgetMiB(DefaultInstanceBudgetMiB);
    DeleteFile(Fixture);
@@ -589,7 +588,7 @@ begin
    try Check(J.Get('message','')='No engine named "missing" (see list_engines)','Unknown name gives actionable message');finally J.Free;end;
    Error('run_tournament engine1_id=1 engine2_id=3','GAME_MISMATCH');
    Error('run_tournament engine1_id=1 engine2_id=1','BAD_ARGUMENT');
-   Error('run_tournament engine1_id=1 engine2_id=2 fixed_depth=7','GAME_MISMATCH');
+   Error('run_tournament engine1_id=1 engine2_id=2 fixed_depth=7 increment=0','BAD_ARGUMENT');
    Error('run_tournament engine1_id=3 engine2_id=4 fixed_depth=0','BAD_ARGUMENT');
    Error('run_tournament engine1_id=3 engine2_id=4 fixed_depth=1.5','BAD_ARGUMENT');
    Error('run_tournament engine1_id=3 engine2_id=4 fixed_depth=7 time=60','BAD_ARGUMENT');

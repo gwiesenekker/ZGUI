@@ -4,6 +4,12 @@ ZGUI changes, newest first, starting from the GWDGUI 3.4 baseline.
 
 ## Unreleased
 
+### Fixed-depth chess tournaments — 2026-12-24
+
+- Use **Fixed depth** or `run_tournament fixed_depth=N` with two UCI engines.
+  ZGUI sends `go depth N` in plies, shows the depth beside both engine names
+  and restores the setting when reopening the tournament.
+
 ### Fixed-depth Hub tournaments — 2026-12-24
 
 - Enter a positive integer beside the draughts time controls to play at a fixed

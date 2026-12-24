@@ -24,6 +24,7 @@ type
     procedure ClearPonder;
     procedure Accepted(const Root: string; Moves: TStrings; const Clock: TEngineGameClockState);
     function ClockGo(const Clock: TEngineGameClockState; Ponder: Boolean): string;
+    function FixedDepthSearch: Boolean;
     function SearchWaitMs: Integer;
     procedure SetAnalysisOption;
     procedure ExecuteWorkerCommand(Obj: TObject);
@@ -300,7 +301,7 @@ end;
 procedure TUciEngine.Accepted(const Root: string; Moves: TStrings; const Clock: TEngineGameClockState);
 var I: Integer; Enabled: Boolean; Trial: TChessPosition; Reply,Line: string;
 begin
-  if WorkerStopping or FFaulted or FForcePonderOff or EngineHasFeatureFlag(FParams,FeatureNoPondering) or not FGameMode or (FNextReply='') then Exit;
+  if (Clock.FixedDepth>0) or WorkerStopping or FFaulted or FForcePonderOff or EngineHasFeatureFlag(FParams,FeatureNoPondering) or not FGameMode or (FNextReply='') then Exit;
   Enabled:=False;
   for I:=0 to High(FOptions) do if SameText(FOptions[I].Name,'Ponder') and
     (FOptions[I].ParamType='check') and SameText(FOptions[I].Value,'true') then Enabled:=True;
@@ -322,6 +323,10 @@ begin
     FWorker.SendLine(Line); FBestMove:=''; FPonderActive:=True;FSearching:=True;
     FWorker.SendLine(ClockGo(Clock,True)); Log('ponder started');
   finally Trial.Free; end;
+end;
+function TUciEngine.FixedDepthSearch: Boolean;
+begin
+  Result:=FGameMode and (FClock.FixedDepth>0);
 end;
 function TUciEngine.SearchWaitMs: Integer;
 begin
@@ -358,6 +363,7 @@ begin
 end;
 function TUciEngine.ClockGo(const Clock: TEngineGameClockState; Ponder: Boolean): string;
 begin
+  if Clock.FixedDepth>0 then Exit('go depth '+IntToStr(Clock.FixedDepth));
   Result:='go'; if Ponder then Result+=' ponder';
   Result+=' wtime '+UciMilliseconds(Clock.Remaining[gsWhite])+' btime '+UciMilliseconds(Clock.Remaining[gsBlack])+
     ' winc '+UciMilliseconds(Clock.Increment[gsWhite])+' binc '+UciMilliseconds(Clock.Increment[gsBlack]);
@@ -411,7 +417,7 @@ begin
   if not WorkerStopping then begin
     if not FWorker.Process.IsRunning then begin Fault('UCI process exited'); raise EInvalidOperation.Create(LastError); end;
     if FFaulted then raise EInvalidOperation.Create(LastError);
-    if FSearching and not FPonderActive and (GetTickCount64-FStartedTick>QWord(SearchWaitMs)) then begin
+    if FSearching and not FPonderActive and not FixedDepthSearch and (GetTickCount64-FStartedTick>QWord(SearchWaitMs)) then begin
       Fault('UCI search exceeded its finite budget'); FWorker.StopProcess; raise EInvalidOperation.Create(LastError);
     end;
   end;
@@ -431,7 +437,7 @@ begin
     // M5: the opponent's clocks are stale by design. Only our own budget
     // and the complete actual history determine whether this search is reusable.
     Hit:=not EngineHasFeatureFlag(FParams,FeatureNoPonderHit) and (FPendingRoot=FSearchRoot) and (FPendingMoves.Text=FSearchMoves) and
-      (FClock.SideToMove=Own) and (FClock.Remaining[Own]=FPonderClock.Remaining[Own]) and
+      (FClock.FixedDepth=FPonderClock.FixedDepth) and (FClock.SideToMove=Own) and (FClock.Remaining[Own]=FPonderClock.Remaining[Own]) and
       (FClock.Increment[Own]=FPonderClock.Increment[Own]) and
       (FClock.MovesRemaining=FPonderClock.MovesRemaining);
     Root:=FPendingRoot; Moves:=TStringList.Create;
@@ -450,13 +456,16 @@ begin
         Log('ponder hit');
       end else begin
         Elapsed:=GetTickCount64-StartTick;
-        StopCurrentSearch(Max(1,SearchWaitMs-Integer(Min(Elapsed,QWord(High(Integer))))));
+        if FixedDepthSearch then StopCurrentSearch
+        else StopCurrentSearch(Max(1,SearchWaitMs-Integer(Min(Elapsed,QWord(High(Integer))))));
         inherited SetGamePosition(Root,Moves);
         FPosition.LoadFromFEN(Root);
         for WaitMs:=0 to Moves.Count-1 do FPosition.PlayMove(Moves[WaitMs]);
         Elapsed:=GetTickCount64-StartTick;
-        if Elapsed>=QWord(SearchWaitMs) then begin MarkMoveTimedOut; Exit(''); end;
-        FClock.Remaining[FClock.SideToMove]:=Max(0,FClock.Remaining[FClock.SideToMove]-Elapsed/1000);
+        if not FixedDepthSearch then begin
+          if Elapsed>=QWord(SearchWaitMs) then begin MarkMoveTimedOut; Exit(''); end;
+          FClock.Remaining[FClock.SideToMove]:=Max(0,FClock.Remaining[FClock.SideToMove]-Elapsed/1000);
+        end;
         Log('ponder miss; previous result discarded');
         StartSearch;
       end;
@@ -464,12 +473,15 @@ begin
   end else StartSearch;
   if not FSearching then Exit('');
   Elapsed:=GetTickCount64-StartTick;
-  WaitMs:=Max(1,SearchWaitMs-Integer(Min(Elapsed,QWord(High(Integer)))));
-  if (Elapsed>=QWord(SearchWaitMs)) or not FWorker.WaitForLine('bestmove',WaitMs,Line) then begin
+  // A depth limit replaces the clock. Stop and process exit still interrupt the wait.
+  if FixedDepthSearch then WaitMs:=-1
+  else if Elapsed>=QWord(SearchWaitMs) then WaitMs:=0
+  else WaitMs:=SearchWaitMs-Integer(Elapsed);
+  if (WaitMs=0) or not FWorker.WaitForLine('bestmove',WaitMs,Line) then begin
     if StopRequested then Exit('');
     if FFaulted then raise EInvalidOperation.Create(LastError);
     if FWorker.LastWaitFailure='stopping' then Exit('');
-    if (Elapsed>=QWord(SearchWaitMs)) or (FWorker.LastWaitFailure='timeout') then MarkMoveTimedOut;
+    if (WaitMs=0) or (FWorker.LastWaitFailure='timeout') then MarkMoveTimedOut;
     Line:='UCI bestmove not received: '+FWorker.LastWaitFailure;
     Fault(Line); FWorker.StopProcess;
     if MoveTimedOut then Exit('');

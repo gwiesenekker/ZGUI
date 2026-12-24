@@ -210,8 +210,8 @@ begin
     raise EConvertError.Create('Unsupported tournament storage version');
   if Data.Get('storage_version',1)=7 then begin
     CheckInteger(Data,'fixed_depth',1);
-    if (AFormat<>gffPdn) or (Data.Find('fixed_depth')=nil) or (Data.Find('time_forfeit')<>nil) then
-      raise EConvertError.Create('Version 7 requires fixed-depth draughts without time forfeits');
+    if (Data.Find('fixed_depth')=nil) or (Data.Find('time_forfeit')<>nil) then
+      raise EConvertError.Create('Version 7 requires fixed depth without time forfeits');
   end else if Data.Find('fixed_depth')<>nil then
     raise EConvertError.Create('Fixed depth requires tournament storage version 7');
   if Data.Get('storage_version',1)>=4 then begin

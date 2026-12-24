@@ -112,7 +112,6 @@ type
     FRefereeStopPending: Boolean;
     FMovesEdit: TEdit;
     FDepthEdit: TEdit;
-    FDepthLabel: TLabel;
     FOnSelectGame: TTournamentSelectGameEvent;
     FOnOpenRecord:TTournamentOpenRecordEvent;
     procedure PairingGridDblClick(Sender:TObject);
@@ -496,7 +495,6 @@ begin
   LabelControl.SetBounds(192, 114, 86, 18);
   LabelControl.Caption := 'second increment';IncrementLabel:=LabelControl;
 
-  FDepthLabel:=TournamentLabel(Self,'Fixed depth:');
   FDepthEdit:=TGuiNumberEdit.Create(Self);
   FDepthEdit.Name:='TournamentFixedDepth';
   FDepthEdit.Text:='';
@@ -776,7 +774,7 @@ begin
   FRoundRobinGroup.Name:='TournamentPairingOptions';FRoundRobinGroup.AutoSize:=True;
   with LayoutRow(ButtonPanel,[FRoundRobinGroup,PairingActions,FShuffleOpeningPairs]) do Top:=4;
   with LayoutRow(ButtonPanel,[TimeLabel,FMovesEdit,MovesLabel,FMinutesEdit,FTimeUnitCombo,
-    MinutesLabel,FIncrementEdit,IncrementLabel,FIncrementModeCombo,FDepthLabel,FDepthEdit]) do Top:=2;
+    MinutesLabel,FIncrementEdit,IncrementLabel,FIncrementModeCombo,TournamentLabel(Self,'Fixed depth:'),FDepthEdit]) do Top:=2;
   with LayoutRow(ButtonPanel,[TournamentLabel(Self,'Time forfeit:'),FTimeForfeitCombo,
     TournamentLabel(Self,'Adjudication time:'),FAdjudicationTime,TournamentLabel(Self,'seconds; threshold:'),
     FAdjudicationThreshold,TournamentLabel(Self,'cp')]) do Top:=3;
@@ -1098,7 +1096,7 @@ begin Result:='.'+FProfile.FileExtension;end;
 
 function TTournamentDialog.DepthSelected:Boolean;
 begin
-  Result:=(eekHub in FProfile.EngineKinds) and (Trim(FDepthEdit.Text)<>'');
+  Result:=Trim(FDepthEdit.Text)<>'';
 end;
 
 function TTournamentDialog.ReadDepth:Integer;
@@ -1127,8 +1125,6 @@ var I:Integer; Timed,Mutable:Boolean;
 begin
   Timed:=not DepthSelected;
   Mutable:=not FReadOnly and not IsRunning;
-  FDepthLabel.Visible:=eekHub in FProfile.EngineKinds;
-  FDepthEdit.Visible:=FDepthLabel.Visible;
   FDepthEdit.Enabled:=Mutable;
   FMovesEdit.Enabled:=Timed;
   FMinutesEdit.Enabled:=Timed;
@@ -1715,10 +1711,10 @@ begin
   B:=FindEngineByIdentityKey(FEngines,Settings.Engine2Key);
   if (A=nil) or (B=nil) or (A=B) or not (A.Kind in FProfile.EngineKinds) or
     not (B.Kind in FProfile.EngineKinds) then raise EConvertError.Create('Choose two distinct engines for this game');
-  if (Settings.FixedDepth<>0) and ((Settings.FixedDepth<1) or (A.Kind<>eekHub) or
-    (B.Kind<>eekHub) or Settings.HasTime or Settings.HasMoves or Settings.HasIncrement or
+  if (Settings.FixedDepth<>0) and ((Settings.FixedDepth<1) or (A.Kind=eekDxp) or
+    (B.Kind=eekDxp) or Settings.HasTime or Settings.HasMoves or Settings.HasIncrement or
     Settings.HasTimeForfeit) then
-    raise EConvertError.Create('Fixed depth requires two Hub engines and no time settings');
+    raise EConvertError.Create('Fixed depth requires two UCI or two Hub engines and no time settings');
   if (EngineIdentityKey(A)<>Settings.Engine1Key) or (EngineIdentityKey(B)<>Settings.Engine2Key) then
     raise EConvertError.Create('Engine registration changed while configuring');
   if A.RegistrationProblem<>'' then raise EConvertError.Create(A.RegistrationProblem);

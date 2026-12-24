@@ -274,7 +274,7 @@ begin
      if Cmd.HasArgument('fixed_depth') then begin
        Settings.FixedDepth:=IntegerValue('fixed_depth');
        if Settings.FixedDepth<1 then Fail('BAD_ARGUMENT','fixed_depth must be at least 1');
-       if (A.Kind<>eekHub) or (B.Kind<>eekHub) then Fail('GAME_MISMATCH','fixed_depth requires two Hub engines');
+       if (A.Kind=eekDxp) or (B.Kind=eekDxp) then Fail('GAME_MISMATCH','fixed_depth requires two UCI or two Hub engines');
        if Settings.HasTime or Settings.HasMoves or Settings.HasIncrement or Settings.HasTimeForfeit then
          Fail('BAD_ARGUMENT','fixed_depth cannot be combined with time, moves, increment or adjudication settings');
      end;

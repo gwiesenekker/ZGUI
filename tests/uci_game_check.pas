@@ -62,7 +62,7 @@ begin L:=TStringList.Create; try L.LoadFromFile(Trace); Result:=L.Text; finally 
 function Count(const S,Sub: string): Integer;
 var I: Integer;
 begin Result:=0; for I:=1 to Length(S)-Length(Sub)+1 do if Copy(S,I,Length(Sub))=Sub then Inc(Result); end;
-procedure Orchestrated(const Mode,Fen: string; Expected: TGameOrchestratorState);
+procedure Orchestrated(const Mode,Fen: string; Expected: TGameOrchestratorState; Depth:Integer=0);
 var G: TGameOrchestrator; E: TUciEngine; D: TExternalEngineDefinition; C: TTimeControl;
   Params: TEngineParamArray; Token: TCancellationToken; Stopper: TCancel; Reply: string; Tick: QWord; Raised: Boolean;
 begin
@@ -70,10 +70,15 @@ begin
   try
     E.StopToken:=Token;
     Params:=nil; AddOrUpdateParam(Params,'gui-stop-timeout-ms','string','100',False); E.ConfigureOptions(Params);
+    if Depth>0 then E.SetGamePonderAllowed(False);
     Check(E.LaunchAndInit,'Game peer handshake');
     E.SetClockInfo(1,0.01,0);
     C:=DefaultTimeControl; C.MovesPerPeriod:=0; C.MinutesPerPeriod:=0.02; C.IncrementSeconds:=0;
-    if Mode='silent' then C.MinutesPerPeriod:=0.001;
+    if (Mode='silent') or (Depth>0) then C.MinutesPerPeriod:=0.001;
+    if Depth>0 then begin
+      G.FixedDepth:=Depth;
+      E.SetMoveTimeLimit(5);
+    end;
     G.TimeControl:=C;
     if Pos(' b ',Fen)>0 then G.Engine[gsBlack]:=E else G.Engine[gsWhite]:=E;
     G.NewGame(Fen);
@@ -86,13 +91,16 @@ begin
     if Mode='silent' then Check(E.MoveTimedOut and (G.GameResult='0-1') and (G.MoveHistory.Count=0),'Silent engine flags without playing');
     if Expected=gosRunning then begin
       Check((G.MoveHistory.Count=1) and (Reply<>''),'Move uses existing history');
-      Check(G.MoveHistory.ExportData[0].HasClockInfo,'Completed move retains clocks');
+      Check(G.MoveHistory.ExportData[0].HasClockInfo=(Depth=0),'Only timed moves retain clocks');
       if Mode='slow' then Check(GetTickCount64-Tick>=300,'Game wait exceeds old short analysis budget');
       if Mode='promotion' then Check(Reply='a7a8q','Promotion preserved');
     end;
     G.StopEngines;
     if Expected=gosRunning then begin
-      Check(Pos('go wtime ',Wire)>0,'Both-clock game go');
+      if Depth>0 then begin
+        Check(Pos('go depth '+IntToStr(Depth)+LineEnding,Wire)>0,'Exact UCI depth command');
+        Check((Pos('wtime',Wire)=0) and (Pos('go ponder',Wire)=0),'No clock or ponder for fixed depth');
+      end else Check(Pos('go wtime ',Wire)>0,'Both-clock game go');
       Check(Pos('movetime',Wire)=0,'Game go has no movetime');
       Check(Pos('setoption name UCI_AnalyseMode value false',Wire)>0,'Game mode disables analysis option');
       Check(Count(Wire,'ucinewgame')=1,'Exactly one new-game boundary');
@@ -214,6 +222,9 @@ begin
     ClockWire; IdleAndRules; Periods; RunnerIdle; HubStop;
     Orchestrated('normal',ChessStartingFEN,gosRunning);
     Orchestrated('slow',ChessStartingFEN,gosRunning);
+    Orchestrated('slow',ChessStartingFEN,gosRunning,8);
+    Orchestrated('cancel',ChessStartingFEN,gosStopped,20);
+    Orchestrated('crash',ChessStartingFEN,gosError,5);
     Orchestrated('normal','4k3/8/8/8/8/8/8/R3K3 b - - 0 37',gosRunning);
     Orchestrated('promotion','7k/P7/8/8/8/8/8/7K w - - 0 1',gosRunning);
     Orchestrated('cancel',ChessStartingFEN,gosStopped);

@@ -128,7 +128,7 @@ directory. Each participant must have its own installed directory and executable
 Conflicting registrations are rejected before pairing. The legacy
 `allow_shared_executable` flag cannot override this rule.
 
-For two Hub engines, you can replace the clock settings with a fixed search depth.
+For two UCI engines or two Hub engines, you can replace the clock settings with a fixed search depth.
 
 ```text
 run_tournament engine1="GWD candidate" engine2="GWD baseline" ballot="ballot2.fen" fixed_depth=8 concurrent=2
@@ -376,7 +376,7 @@ spaces. Supply exactly one selector for each engine:
 | `engine2_key="..."` | Alternatively, second engine's identity key. |
 | `name="Test match"` | Optional tournament name; generated automatically when omitted. |
 | `ballot="C:\Matches\ballot2.fen"` | Optional opening-position file (`.fen` for either game; `.epd` also accepted for chess). Omit for a double round-robin from the game's default starting position. Relative paths use the launch directory; an explicitly empty filename is rejected. |
-| `fixed_depth=8` | Search to a fixed depth with two Hub engines. Use a positive integer. Omit time, moves, increment, time_forfeit and adjudication options. |
+| `fixed_depth=8` | Search to a fixed depth with two UCI engines or two Hub engines. Use a positive integer. Omit time, moves, increment, time_forfeit and adjudication options. |
 | `shuffle_opening_pairs=true` | Shuffle ballot entries before creating pairings, keeping both colour-reversed games together. Accepts true or false; default: false. True requires a ballot. The actual order is saved and reused on load, resume and SPRT replay. |
 | `time=300` | Positive finite number of seconds per time-control period, not minutes. Omitted: selected game's GUI default. |
 | `moves=75` | Nonnegative integer moves per period; 0 means sudden death. Omitted: selected game's GUI default. |
@@ -1396,8 +1396,10 @@ whole game; the existing from-start / after-move-limit increment policies still
 apply. Files store duration in minutes plus the display-unit choice. Older files
 open in minutes without changing their actual duration.
 
-For draughts tournaments with Hub engines, enter a whole number of 1 or more
-in **Fixed depth**. ZGUI sends `level depth=N` before each search. Time controls
+For chess tournaments with UCI engines and draughts tournaments with Hub engines,
+enter a whole number of 1 or more in **Fixed depth**. ZGUI sends `go depth N` to
+UCI engines or `level depth=N` to Hub engines. In chess, N counts half-moves
+(plies). For example, depth 8 requests eight plies. Time controls
 and time-forfeit adjudication are disabled. DXP engines remain visible but are
 unchecked and greyed out. Clear the field to restore timed play and make DXP
 engines selectable again. Select them again if you want to include them.
