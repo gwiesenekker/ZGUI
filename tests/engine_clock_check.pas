@@ -194,6 +194,28 @@ begin
   finally Game.Free; end;
 end;
 
+procedure CheckFixedDepth;
+var Game:TGameOrchestrator; Engine:THubEngine; Clock:TTimeControl; Text:string;
+begin
+  Game:=TGameOrchestrator.Create(DefaultGameVariant);
+  try
+    Engine:=CreateEngine('--delayed-hub');
+    Game.Engine[gsWhite]:=Engine;
+    Check(Engine.LaunchAndInit,'Depth fixture launch');
+    Clock:=DefaultTimeControl;
+    Clock.MinutesPerPeriod:=0.0001;
+    Game.TimeControl:=Clock;
+    Game.FixedDepth:=8;
+    Game.NewGame(DefaultStartingFEN);
+    Game.CheckCurrentTurnTimeout(100);
+    Check(Game.PlayNextMove='32-28','Fixed-depth move survives elapsed clock');
+    Text:=Engine.StateLog.Text;
+    Check(Pos('send; message=level depth=8',Text)>0,'Depth sent on Hub wire');
+    Check((Pos('message=level time=',Text)=0) and (Pos('message=level moves=',Text)=0),'No clock level at fixed depth');
+    Check(Game.State=gosRunning,'No time forfeit after slow reply');
+  finally Game.Free; end;
+end;
+
 procedure CheckStartupTimeout;
 var Engine: THubEngine; Params: TEngineParamArray;
 begin
@@ -438,6 +460,7 @@ begin
     CheckStartupTimeout;
     CheckTypedClockCompatibility;
     CheckHubLevel;
+    CheckFixedDepth;
     CheckClockedThink('--silent-hub', gsWhite, 0.002, 0, True);
     CheckClockedThink('--silent-hub', gsBlack, 0.002, 0, True);
     CheckClockedThink('--fast-hub', gsWhite, 2, 0, False);

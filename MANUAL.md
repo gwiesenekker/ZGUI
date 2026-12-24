@@ -120,13 +120,19 @@ the same game: UCI is chess; Hub and DXP are draughts. Without a ballot it creat
 an ordinary double round-robin; a ballot creates two colour-reversed game rows per
 position, preserving the position's side to move and duplicate entries.
 
-Optional settings: `name`, `ballot`, `shuffle_opening_pairs`, `time` (seconds per period), `moves` (zero for
+Optional settings: `name`, `ballot`, `shuffle_opening_pairs`, `fixed_depth`, `time` (seconds per period), `moves` (zero for
 sudden death), `increment` (fractional seconds allowed) and `concurrent`. Omitted
 clock settings use the selected game's existing GUI defaults. Use a decimal point
 in commands even if GUI edits use a decimal comma. Relative paths use the launch
 directory. Each participant must have its own installed directory and executable.
 Conflicting registrations are rejected before pairing. The legacy
 `allow_shared_executable` flag cannot override this rule.
+
+For two Hub engines, you can replace the clock settings with a fixed search depth.
+
+```text
+run_tournament engine1="GWD candidate" engine2="GWD baseline" ballot="ballot2.fen" fixed_depth=8 concurrent=2
+```
 
 This interactive `run_tournament` form creates a match. The separate one-shot
 startup form `zgui run_tournament file="saved.json"` opens a saved event. Do not
@@ -370,6 +376,7 @@ spaces. Supply exactly one selector for each engine:
 | `engine2_key="..."` | Alternatively, second engine's identity key. |
 | `name="Test match"` | Optional tournament name; generated automatically when omitted. |
 | `ballot="C:\Matches\ballot2.fen"` | Optional opening-position file (`.fen` for either game; `.epd` also accepted for chess). Omit for a double round-robin from the game's default starting position. Relative paths use the launch directory; an explicitly empty filename is rejected. |
+| `fixed_depth=8` | Search to a fixed depth with two Hub engines. Use a positive integer. Omit time, moves, increment, time_forfeit and adjudication options. |
 | `shuffle_opening_pairs=true` | Shuffle ballot entries before creating pairings, keeping both colour-reversed games together. Accepts true or false; default: false. True requires a ballot. The actual order is saved and reused on load, resume and SPRT replay. |
 | `time=300` | Positive finite number of seconds per time-control period, not minutes. Omitted: selected game's GUI default. |
 | `moves=75` | Nonnegative integer moves per period; 0 means sudden death. Omitted: selected game's GUI default. |
@@ -1388,6 +1395,16 @@ second increment** followed by the increment mode. A zero move count means the
 whole game; the existing from-start / after-move-limit increment policies still
 apply. Files store duration in minutes plus the display-unit choice. Older files
 open in minutes without changing their actual duration.
+
+For draughts tournaments with Hub engines, enter a whole number of 1 or more
+in **Fixed depth**. ZGUI sends `level depth=N` before each search. Time controls
+and time-forfeit adjudication are disabled. DXP engines remain visible but are
+unchecked and greyed out. Clear the field to restore timed play and make DXP
+engines selectable again. Select them again if you want to include them.
+
+The clock labels show the requested depth. The PV shows the engine's reported
+search depth. The tournament file saves the fixed depth. Hub engines must
+support this optional command. If an engine does not finish, use **Stop**.
 
 Available pairing types are:
 

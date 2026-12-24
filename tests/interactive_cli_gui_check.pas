@@ -313,6 +313,18 @@ procedure ConcurrentMatch(V:TGameVariant;const A,B:string);
 var Ballot:TStringList;FileName,Args,State,PairText,SprtText,SavedName:string;J,Snapshot:TJSONObject;
  Fixture,MessageText:string;Stream:TFileStream;
  Setup:TGameSetup;Id,I,Active,BeforeGames:Integer;D:TTournamentDialog;Concurrency:TEdit;Grid:TStringGrid;Tick:QWord;
+ procedure CheckDepthLabels;
+ var Bounds:TRect;K,Found:Integer;
+ begin
+  Bounds:=Grid.CellRect(0,1);
+  Grid.OnMouseDown(Grid,mbLeft,[],Bounds.Left+2,Bounds.Top+2);
+  Pump;
+  Found:=0;
+  for K:=0 to Main.ComponentCount-1 do
+   if (Main.Components[K] is TLabel) and (Pos('  depth 7',TLabel(Main.Components[K]).Caption)>0) then Inc(Found);
+  Check(Found=2,'Selecting a live fixed-depth row shows depth on both clocks');
+  Check(not Main.ActiveGameTree.HasTimeControl,'Fixed depth does not record an inactive time control');
+ end;
  procedure WaitActive(Target:Integer);
  begin
   Tick:=GetTickCount64;Active:=0;
@@ -330,6 +342,7 @@ begin
   FileName:=Directory+'/concurrent-'+GameVariantId(V)+'.fen';
   for I:=1 to 5 do Ballot.Add(V.DefaultStartingFEN);Ballot.SaveToFile(FileName);
   Args:='engine1="'+A+'" engine2="'+B+'" ballot="'+FileName+'" time=600 concurrent=2';
+  if V=Draughts then Args:=StringReplace(Args,'time=600','fixed_depth=7',[]);
   BeforeGames:=Main.TestGameCount;
   J:=Response('run_tournament '+Args,'OK');try Id:=J.Get('tournament',0);finally J.Free;end;
   D:=Main.TournamentHost.Dialogs[Main.TournamentHost.Count-1];StopByCli(Id,D);
@@ -337,6 +350,8 @@ begin
   Grid:=TStringGrid(D.FindComponent('TournamentPairings'));
   for I:=1 to Grid.RowCount-1 do Check(Copy(Grid.Cells[TournamentColReason,I],1,26)<>'Preparing engine instances','Stopped preparation does not leave a preparing label');
   Check(D.GameSetupForRow(1,Setup),'Stopped match retains its engine definitions');
+  if V=Draughts then Check((Setup.FixedDepth=7) and
+    (TEdit(D.FindComponent('TournamentFixedDepth')).Text='7'),'CLI depth reaches the dialog and game setup');
   Fixture:=ExtractFilePath(Setup.WhiteEngine.ExePath)+'budget-test.bin';
   Stream:=TFileStream.Create(Fixture,fmCreate);
   try Stream.Size:=524288;finally Stream.Free;end;
@@ -350,6 +365,7 @@ begin
    SetInstanceBudgetMiB(8);
    Check(D.StartTournament(MessageText,True)=tsrStarted,'Play retries the same rows after raising the budget');
    WaitActive(2);
+   if V=Draughts then CheckDepthLabels;
   finally
    SetInstanceBudgetMiB(DefaultInstanceBudgetMiB);
    DeleteFile(Fixture);
@@ -573,6 +589,11 @@ begin
    try Check(J.Get('message','')='No engine named "missing" (see list_engines)','Unknown name gives actionable message');finally J.Free;end;
    Error('run_tournament engine1_id=1 engine2_id=3','GAME_MISMATCH');
    Error('run_tournament engine1_id=1 engine2_id=1','BAD_ARGUMENT');
+   Error('run_tournament engine1_id=1 engine2_id=2 fixed_depth=7','GAME_MISMATCH');
+   Error('run_tournament engine1_id=3 engine2_id=4 fixed_depth=0','BAD_ARGUMENT');
+   Error('run_tournament engine1_id=3 engine2_id=4 fixed_depth=1.5','BAD_ARGUMENT');
+   Error('run_tournament engine1_id=3 engine2_id=4 fixed_depth=7 time=60','BAD_ARGUMENT');
+   Error('run_tournament engine1_id=3 engine2_id=4 fixed_depth=7 time_forfeit=loss','BAD_ARGUMENT');
    Error('run_tournament engine1_id=1 engine2_id=2 time=nan','BAD_ARGUMENT');
    Error('run_tournament engine1_id=1 engine2_id=2 ballot=','BAD_ARGUMENT');
    Error('run_tournament engine1_id=1 engine2_id=2 shuffle_opening_pairs=maybe','BAD_ARGUMENT');

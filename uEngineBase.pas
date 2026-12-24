@@ -26,6 +26,7 @@ type
     SideToMove: TGameSide;
     Remaining,Used,Increment: array[TGameSide] of Double;
     MovesRemaining: Integer;
+    FixedDepth: Integer;
   end;
   TEngineCapability=(ecAnalysis,ecHubMcts);
   TEngineCapabilities=set of TEngineCapability;

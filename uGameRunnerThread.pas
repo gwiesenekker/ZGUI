@@ -715,7 +715,7 @@ begin
         Result.FBlackRemainingSeconds := 0;
     end;
   end;
-  if Result.FState=gosRunning then begin
+  if (Result.FState=gosRunning) and (FSetup.FixedDepth=0) then begin
     if CurrentPlayerKind=pkHuman then begin
       if FHumanTurnStartTick>0 then Result.FClockAnchorTick:=GetTickCount64;
     end else Result.FClockAnchorTick:=FEngineTurnStartTick;
@@ -861,6 +861,7 @@ begin
       FOrchestrator.OnLog := @RuntimeLog;
       AddGameLogLines(FOrchestrator.Log);
       FOrchestrator.TimeControl := FSetup.TimeControl;
+      FOrchestrator.FixedDepth := FSetup.FixedDepth;
       if FSetup.TimeForfeit.EngineKey<>'' then FOrchestrator.OnTimeForfeit:=@AdjudicateTimeForfeit;
       CreateEngines;
       if FStopToken.IsCancelled then

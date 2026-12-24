@@ -22,7 +22,7 @@ begin L:=TStringList.Create;try L.Text:=Text;L.SaveToFile(Name);finally L.Free;e
 procedure Click(D:TTournamentDialog;const Name:string);
 var B:TButton;
 begin B:=TButton(D.FindComponent(Name));Check(B<>nil,'Existing button '+Name);B.Click;Pump;end;
-procedure Peers;
+procedure Peers(IncludeDxp:Boolean=False);
 var L:TExternalEngineList;D:TExternalEngineDefinition;I:Integer;
 begin
  L:=TExternalEngineList.Create;
@@ -31,6 +31,11 @@ begin
    D:=TExternalEngineDefinition.Create;D.ExePath:=InstallEngineFixture(ExpandFileName(ParamStr(0)),'peer-'+IntToStr(I));D.Arguments:='--peer '+IntToStr(I);
    if I<=2 then begin D.Kind:=eekUci;D.UciId:='Chess '+IntToStr(I);end
    else begin D.Kind:=eekHub;D.HubId:='Draughts '+IntToStr(I);end;
+   L.Add(D);
+  end;
+  if IncludeDxp then begin
+   D:=TExternalEngineDefinition.Create;D.Kind:=eekDxp;
+   D.ExePath:=InstallEngineFixture(ExpandFileName(ParamStr(0)),'peer-dxp');
    L.Add(D);
   end;
   SaveExternalEngines(EnginesJsonFileName,L);
@@ -198,6 +203,44 @@ begin
   Check(not B.Checked and not B.Enabled,'Game switching resets shuffle');
  finally Defs.Free;P.Free;Order.Free;Source.Free;Loaded.Free;D.Free;end;
 end;
+procedure FixedDepth;
+const Invalid:array[1..5] of string=('0','-1','1.5','$a','99999999999');
+var D:TTournamentDialog;Depth,Minutes:TEdit;List:TCheckListBox;Setup:TGameSetup;
+    Msg,FileName,Bad:string;Doc:TJSONObject;
+begin
+ Peers(True);
+ D:=TTournamentDialog.Create(nil,RegisteredGame(1));
+ try
+  D.Show;Pump;
+  Depth:=TEdit(D.FindComponent('TournamentFixedDepth'));
+  Minutes:=TEdit(D.FindComponent('TournamentMinutes'));
+  List:=TCheckListBox(D.FindComponent('TournamentEngines'));
+  Check(Depth.Visible and (Depth.Text='') and Minutes.Enabled,'Timed draughts by default');
+  Check((List.Count=3) and List.Checked[2] and List.ItemEnabled[2],'DXP starts available');
+  for Bad in Invalid do begin
+   Depth.Text:=Bad;
+   Check(not D.CreatePairing(Msg,True) and (Pos('depth',Msg)>0),'Reject invalid depth '+Bad+' '+Msg);
+  end;
+  Depth.Text:='9';
+  Check(not Minutes.Enabled and not TComboBox(D.FindComponent('TournamentTimeForfeit')).Enabled,'Depth disables clocks and adjudication');
+  Check((List.Count=3) and not List.Checked[2] and not List.ItemEnabled[2] and List.Checked[0] and List.Checked[1],'DXP visible but excluded');
+  Depth.Clear;
+  Check(Minutes.Enabled and List.ItemEnabled[2] and not List.Checked[2],'Clearing restores availability without selecting DXP');
+  Depth.Text:='1';
+  Check(D.CreatePairing(Msg,True),'Minimum depth pairs Hub engines '+Msg);
+  Check(D.GameSetupForRow(1,Setup) and (Setup.FixedDepth=1) and (Setup.TimeForfeitEngine=nil),'Depth reaches normal game setup');
+  FileName:=Directory+'/depth.json';D.SaveTournamentToFile(FileName);
+  Doc:=ReadTournamentDocument(FileName,gffPdn);
+  try Check((Doc.Get('storage_version',0)=7) and (Doc.Get('fixed_depth',0)=1),'Saved depth');
+  finally Doc.Free;end;
+  D.ResetForVariant(RegisteredGame(0));
+  Check(not Depth.Visible and Minutes.Enabled,'No depth setting for chess');
+  D.ResetForVariant(RegisteredGame(1));D.LoadTournamentFromFile(FileName);
+  Check((Depth.Text='1') and not Minutes.Enabled and not List.ItemEnabled[2] and
+    D.GameSetupForRow(1,Setup) and (Setup.FixedDepth=1),'Reload restores fixed depth');
+ finally D.Free;end;
+end;
+
 procedure RealBallot(const Name:string);
 var D:TTournamentDialog;Fens:TStringList;I:Integer;List:TCheckListBox;
  Grid:TStringGrid;Setup:TGameSetup;Data:TJSONObject;
@@ -224,6 +267,7 @@ begin
  try Peers;ForVariant(RegisteredGame(0),'chess');ForVariant(RegisteredGame(1),'draughts');
   ShuffledVariant(RegisteredGame(0));ShuffledVariant(RegisteredGame(1));
   if ParamCount>0 then RealBallot(ParamStr(1));
+  FixedDepth;
  finally RegisterDefaultGameVariant(nil);ClearRegisteredGames;end;
  WriteLn('Tournament ballot GUI checks passed (',Checks,' checks)');
 end.

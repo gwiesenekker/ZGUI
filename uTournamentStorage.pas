@@ -206,8 +206,14 @@ var
 begin
   ReadSprtConfig(Data.Find('sprt_view'));ReadTimeForfeit(Data.Find('time_forfeit'));
   CheckInteger(Data, 'storage_version', 1);
-  if Data.Get('storage_version', 1) > 6 then
+  if Data.Get('storage_version', 1) > 7 then
     raise EConvertError.Create('Unsupported tournament storage version');
+  if Data.Get('storage_version',1)=7 then begin
+    CheckInteger(Data,'fixed_depth',1);
+    if (AFormat<>gffPdn) or (Data.Find('fixed_depth')=nil) or (Data.Find('time_forfeit')<>nil) then
+      raise EConvertError.Create('Version 7 requires fixed-depth draughts without time forfeits');
+  end else if Data.Find('fixed_depth')<>nil then
+    raise EConvertError.Create('Fixed depth requires tournament storage version 7');
   if Data.Get('storage_version',1)>=4 then begin
     CheckField(Data,'game_variant',[jtString]);CheckField(Data,'notation_format',[jtString]);
     CheckField(Data,'force_ponder_off',[jtBoolean]);
@@ -247,7 +253,8 @@ begin
   end else if (Data.Find('time_forfeit')<>nil) and (Data.Get('storage_version',1)<>6) then
     raise EConvertError.Create('Time-forfeit adjudication requires tournament storage version 5');
   CheckField(Data,'instance_generations',[jtObject]);CheckField(Data,'instance_evidence_amended',[jtBoolean]);
-  if Data.Get('storage_version',1)=6 then begin
+  if (Data.Get('storage_version',1)=6) or
+    ((Data.Get('storage_version',1)=7) and (Data.Find('instance_generations')<>nil)) then begin
     Value:=Data.Find('instance_generations');
     if (Value=nil) or (Value.Count=0) then raise EConvertError.Create('Version 6 requires engine instance generation metadata');
     for I:=0 to Value.Count-1 do begin

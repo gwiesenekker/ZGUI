@@ -4,6 +4,15 @@ ZGUI changes, newest first, starting from the GWDGUI 3.4 baseline.
 
 ## Unreleased
 
+### Fixed-depth Hub tournaments — 2026-12-24
+
+- Enter a positive integer beside the draughts time controls to play at a fixed
+  Hub search depth. The clock labels show the depth, and time forfeits are disabled.
+- DXP engines stay visible, unchecked and greyed out until the field is cleared.
+  Tournament files retain the depth. Chess tournaments are unchanged.
+- Interactive `run_tournament` accepts `fixed_depth=N` for two Hub engines
+  in place of clock and adjudication options.
+
 ### Windows symbolic links for read-only engine data — 2026-12-24
 
 - Concurrent chess and draughts tournaments try symbolic links for each declared file or folder in each private instance, including when concurrency increases. Windows tries unprivileged creation first, then standard permissions. Unavailable links fall back to private copies within the shared copy budget.

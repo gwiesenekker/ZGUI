@@ -4298,7 +4298,7 @@ begin
       '|' + LBlackName + '|moves=' + LMovesText;
   end;
 
-  LRecordTimeControl := AGame <> nil;
+  LRecordTimeControl := (AGame <> nil) and (AGame.FixedDepth=0);
   if LRecordTimeControl then
     LTimeControl := AGame.SetupTimeControl
   else
@@ -4337,7 +4337,7 @@ function TMainForm.RunningSnapshotHeaderInput(
 begin
   Result := GameTreeHeaderInput('running:' + IntToStr(AInput.GameId),
     AInput.EventName, AInput.WhiteName, AInput.BlackName, AInput.ResultText,
-    AInput.StartingFEN, True, AInput.TimeControl, AInput.State,
+    AInput.StartingFEN, AInput.FixedDepth=0, AInput.TimeControl, AInput.State,
     AInput.StatusText);
 end;
 
@@ -4345,7 +4345,7 @@ function TMainForm.RunningSnapshotMainlineInput(
   const AInput: TRunningSnapshotTreeInput; AMoves, AAnnotations: TStrings;
   ARecordClock: Boolean): TGameTreeMainlineInput;
 begin
-  if not ARecordClock then
+  if not ARecordClock or (AInput.FixedDepth>0) then
     Result := GameTreeMainlineInput(AMoves, AAnnotations, False, 0, 0, 0, 0)
   else
     Result := GameTreeMainlineInput(AMoves, AAnnotations, True,
@@ -6440,6 +6440,7 @@ begin
  end;
  Setup:=Default(TGameSetup);Setup.Variant:=View.Variant;Setup.StartingFEN:=View.StartingFEN;
  Setup.WhitePlayer:=pkHuman;Setup.BlackPlayer:=pkHuman;Setup.TimeControl:=View.TimeControl;
+ Setup.FixedDepth:=View.FixedDepth;
  Inc(FNextGameId);Game:=TRunningGame.Create(FNextGameId,View.Title,nil,pkHuman,pkHuman,'','','White','Black',nil,Setup);
  Game.TournamentRecordKey:=View.Key;Game.MarkFinished;FGames.Add(Game);NewEntry:=True;
  try
@@ -6737,6 +6738,7 @@ procedure TMainForm.UpdateClockLabels(AGameTree: TGameTree; const AWhiteName,
 var
   LBlackRemainingSeconds: Double;
   LBlackCaption: string;
+  Game: TRunningGame;
   LBlackUsedSeconds: Double;
   LWhiteRemainingSeconds: Double;
   LWhiteCaption: string;
@@ -6754,10 +6756,16 @@ begin
   ClockValuesForTree(AGameTree, LWhiteRemainingSeconds,
     LBlackRemainingSeconds, LWhiteUsedSeconds, LBlackUsedSeconds);
 
+  Game:=GameForTree(AGameTree);
+  if (Game<>nil) and (Game.FixedDepth>0) then begin
+    LBlackCaption:=ABlackName+'  depth '+IntToStr(Game.FixedDepth);
+    LWhiteCaption:=AWhiteName+'  depth '+IntToStr(Game.FixedDepth);
+  end else begin
   LBlackCaption := ABlackName + '  ' + FormatClock(LBlackRemainingSeconds) +
     '   used ' + FormatFloat('0.000', LBlackUsedSeconds) + ' s';
   LWhiteCaption := AWhiteName + '  ' + FormatClock(LWhiteRemainingSeconds) +
     '   used ' + FormatFloat('0.000', LWhiteUsedSeconds) + ' s';
+  end;
 
   if FBoardFlipped then
   begin

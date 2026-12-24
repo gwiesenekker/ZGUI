@@ -27,7 +27,7 @@ type
     HasTime,HasMoves,HasIncrement,HasConcurrency:Boolean;
     ShuffleOpeningPairs:Boolean;
     Seconds,Increment:Double;
-    Moves,Concurrency:Integer;
+    Moves,Concurrency,FixedDepth:Integer;
     TimeForfeit:TTimeForfeitSettings;
     HasTimeForfeit:Boolean;
   end;
@@ -35,6 +35,7 @@ type
     Variant:TGameVariant;
     Key,Title,GameText,StartingFEN,ResultText,Reason:string;
     TimeControl:TTimeControl;
+    FixedDepth:Integer;
   end;
   TTournamentOpenRecordEvent=procedure(Sender:TObject;const View:TTournamentRecordView) of object;
   TTournamentStartResult = (tsrStarted, tsrAlreadyRunning, tsrNothingEligible, tsrCancelled, tsrFailed);
@@ -110,6 +111,8 @@ type
     FStopButton: TButton;
     FRefereeStopPending: Boolean;
     FMovesEdit: TEdit;
+    FDepthEdit: TEdit;
+    FDepthLabel: TLabel;
     FOnSelectGame: TTournamentSelectGameEvent;
     FOnOpenRecord:TTournamentOpenRecordEvent;
     procedure PairingGridDblClick(Sender:TObject);
@@ -138,6 +141,10 @@ type
     procedure ClearBallotClick(Sender:TObject);
     procedure UpdateBallotControls;
     function StartingFENForRow(ARow:Integer):string;
+    function DepthSelected:Boolean;
+    function ReadDepth:Integer;
+    procedure DepthChanged(Sender:TObject);
+    procedure UpdateDepthControls;
     function ReadSettings(CheckForfeit:Boolean=True):TTimeControl;
     function GameFileExtension:string;
     procedure AddLabelledEdit(AParent: TWinControl; const ACaption: string;
@@ -489,6 +496,13 @@ begin
   LabelControl.SetBounds(192, 114, 86, 18);
   LabelControl.Caption := 'second increment';IncrementLabel:=LabelControl;
 
+  FDepthLabel:=TournamentLabel(Self,'Fixed depth:');
+  FDepthEdit:=TGuiNumberEdit.Create(Self);
+  FDepthEdit.Name:='TournamentFixedDepth';
+  FDepthEdit.Text:='';
+  TGuiNumberEdit(FDepthEdit).WidthSample:='999';
+  FDepthEdit.Parent:=ButtonPanel;
+  FDepthEdit.OnChange:=@DepthChanged;
   TimeLabel:=TLabel.Create(Self);TimeLabel.Caption:='Time control:';
   TimeLabel.Name:='TournamentTimeControlLabel';TimeLabel.Parent:=ButtonPanel;
   FTimeUnitCombo:=TComboBox.Create(Self);FTimeUnitCombo.Parent:=ButtonPanel;
@@ -762,7 +776,7 @@ begin
   FRoundRobinGroup.Name:='TournamentPairingOptions';FRoundRobinGroup.AutoSize:=True;
   with LayoutRow(ButtonPanel,[FRoundRobinGroup,PairingActions,FShuffleOpeningPairs]) do Top:=4;
   with LayoutRow(ButtonPanel,[TimeLabel,FMovesEdit,MovesLabel,FMinutesEdit,FTimeUnitCombo,
-    MinutesLabel,FIncrementEdit,IncrementLabel,FIncrementModeCombo]) do Top:=2;
+    MinutesLabel,FIncrementEdit,IncrementLabel,FIncrementModeCombo,FDepthLabel,FDepthEdit]) do Top:=2;
   with LayoutRow(ButtonPanel,[TournamentLabel(Self,'Time forfeit:'),FTimeForfeitCombo,
     TournamentLabel(Self,'Adjudication time:'),FAdjudicationTime,TournamentLabel(Self,'seconds; threshold:'),
     FAdjudicationThreshold,TournamentLabel(Self,'cp')]) do Top:=3;
@@ -909,6 +923,7 @@ begin
     FPdnPublishedHash:='';FVerifiedPdnFingerprint:='';FLegacyPdnFileName:='';
     FStorageNotice:='';FStorageError:='';FTournamentId:=GUIDToString(Id);
     FVariant:=AVariant;FProfile:=Profile;
+    FDepthEdit.Clear;
     FBallotPositions.Clear;FBallotFileName:='';FShuffleOpeningPairs.Checked:=False;
     FStartingFENEdit.Text:=FVariant.DefaultStartingFEN;
     FMovesEdit.Text:=IntToStr(FProfile.DefaultClock.MovesPerPeriod);
@@ -1081,15 +1096,66 @@ end;
 function TTournamentDialog.GameFileExtension:string;
 begin Result:='.'+FProfile.FileExtension;end;
 
+function TTournamentDialog.DepthSelected:Boolean;
+begin
+  Result:=(eekHub in FProfile.EngineKinds) and (Trim(FDepthEdit.Text)<>'');
+end;
+
+function TTournamentDialog.ReadDepth:Integer;
+var S:string; C:Char; Value:Int64;
+begin
+  if not DepthSelected then Exit(0);
+  S:=Trim(FDepthEdit.Text);
+  for C in S do if not (C in ['0'..'9']) then
+    raise EConvertError.Create('Fixed depth must be an integer of 1 or more');
+  if not TryStrToInt64(S,Value) or (Value<1) or (Value>High(Integer)) then
+    raise EConvertError.Create('Fixed depth must be an integer of 1 or more');
+  Result:=Value;
+end;
+
+procedure TTournamentDialog.DepthChanged(Sender:TObject);
+begin
+  if FLoadingTournament then Exit;
+  InvalidateTournamentResults(Sender);
+  UpdateButtons;
+  UpdateCrossTable;
+  RefreshSprt;
+end;
+
+procedure TTournamentDialog.UpdateDepthControls;
+var I:Integer; Timed,Mutable:Boolean;
+begin
+  Timed:=not DepthSelected;
+  Mutable:=not FReadOnly and not IsRunning;
+  FDepthLabel.Visible:=eekHub in FProfile.EngineKinds;
+  FDepthEdit.Visible:=FDepthLabel.Visible;
+  FDepthEdit.Enabled:=Mutable;
+  FMovesEdit.Enabled:=Timed;
+  FMinutesEdit.Enabled:=Timed;
+  FIncrementEdit.Enabled:=Timed;
+  FTimeUnitCombo.Enabled:=Timed and not FReadOnly;
+  FIncrementModeCombo.Enabled:=Timed and not FReadOnly;
+  FTimeForfeitCombo.Enabled:=Timed and Mutable;
+  for I:=0 to FEngineCheckList.Items.Count-1 do
+    if (FEngineCheckList.Items.Objects[I] is TExternalEngineDefinition) and
+       (TExternalEngineDefinition(FEngineCheckList.Items.Objects[I]).Kind=eekDxp) then begin
+      if not Timed and FEngineCheckList.Checked[I] then FEngineCheckList.Checked[I]:=False;
+      if FEngineCheckList.ItemEnabled[I]<>Timed then FEngineCheckList.ItemEnabled[I]:=Timed;
+    end;
+end;
+
 function TTournamentDialog.ForfeitEngine:TExternalEngineDefinition;
 begin
  Result:=nil;
+ if DepthSelected then Exit;
  if FTimeForfeitCombo.ItemIndex>0 then Result:=TExternalEngineDefinition(FTimeForfeitCombo.Items.Objects[FTimeForfeitCombo.ItemIndex]);
 end;
 function TTournamentDialog.ReadForfeit:TTimeForfeitSettings;
 var E:TExternalEngineDefinition;
 begin
- Result:=DefaultTimeForfeit;E:=ForfeitEngine;
+ Result:=DefaultTimeForfeit;
+ if DepthSelected then Exit;
+ E:=ForfeitEngine;
  if FTimeForfeitCombo.ItemIndex=0 then Exit;
  if FTimeForfeitCombo.ItemIndex>0 then begin
   if E=nil then raise EConvertError.Create('Missing time-forfeit adjudicator registration');
@@ -1132,15 +1198,17 @@ begin
   if FShuffleOpeningPairs.Checked and (FBallotPositions.Count=0) then
     raise EConvertError.Create('Shuffle opening pairs requires an opening ballot');
   Result:=FProfile.DefaultClock;
-  if not TryStrToInt(Trim(FMovesEdit.Text),Result.MovesPerPeriod) then
-    raise EConvertError.Create('Moves must be a nonnegative integer');
-  if not TryStrToFloat(Trim(FMinutesEdit.Text),Result.MinutesPerPeriod) then
-    raise EConvertError.Create('Time must be a positive finite number');
-  if FTimeUnitCombo.ItemIndex=1 then Result.MinutesPerPeriod:=Result.MinutesPerPeriod/60;
-  if not TryStrToFloat(Trim(FIncrementEdit.Text),Result.IncrementSeconds) then
-    raise EConvertError.Create('Increment must be a nonnegative finite number');
-  if FIncrementModeCombo.ItemIndex=1 then Result.IncrementMode:=cimAfterMoveLimit
-  else Result.IncrementMode:=cimFromStart;
+  if ReadDepth=0 then begin
+    if not TryStrToInt(Trim(FMovesEdit.Text),Result.MovesPerPeriod) then
+      raise EConvertError.Create('Moves must be a nonnegative integer');
+    if not TryStrToFloat(Trim(FMinutesEdit.Text),Result.MinutesPerPeriod) then
+      raise EConvertError.Create('Time must be a positive finite number');
+    if FTimeUnitCombo.ItemIndex=1 then Result.MinutesPerPeriod:=Result.MinutesPerPeriod/60;
+    if not TryStrToFloat(Trim(FIncrementEdit.Text),Result.IncrementSeconds) then
+      raise EConvertError.Create('Increment must be a nonnegative finite number');
+    if FIncrementModeCombo.ItemIndex=1 then Result.IncrementMode:=cimAfterMoveLimit
+    else Result.IncrementMode:=cimFromStart;
+  end;
   Setup:=Default(TGameSetup);Setup.Variant:=FVariant;Setup.WhitePlayer:=pkHuman;Setup.BlackPlayer:=pkHuman;
   Setup.TimeControl:=Result;Setup.StartingFEN:=Trim(FStartingFENEdit.Text);
   if Setup.StartingFEN='' then Setup.StartingFEN:=FVariant.DefaultStartingFEN;
@@ -1647,6 +1715,10 @@ begin
   B:=FindEngineByIdentityKey(FEngines,Settings.Engine2Key);
   if (A=nil) or (B=nil) or (A=B) or not (A.Kind in FProfile.EngineKinds) or
     not (B.Kind in FProfile.EngineKinds) then raise EConvertError.Create('Choose two distinct engines for this game');
+  if (Settings.FixedDepth<>0) and ((Settings.FixedDepth<1) or (A.Kind<>eekHub) or
+    (B.Kind<>eekHub) or Settings.HasTime or Settings.HasMoves or Settings.HasIncrement or
+    Settings.HasTimeForfeit) then
+    raise EConvertError.Create('Fixed depth requires two Hub engines and no time settings');
   if (EngineIdentityKey(A)<>Settings.Engine1Key) or (EngineIdentityKey(B)<>Settings.Engine2Key) then
     raise EConvertError.Create('Engine registration changed while configuring');
   if A.RegistrationProblem<>'' then raise EConvertError.Create(A.RegistrationProblem);
@@ -1657,6 +1729,7 @@ begin
     for I:=0 to FEngineCheckList.Items.Count-1 do
       FEngineCheckList.Checked[I]:=(FEngineCheckList.Items.Objects[I]=A) or (FEngineCheckList.Items.Objects[I]=B);
     FRoundRobinGroup.ItemIndex:=TournamentPairingIndexDoubleRoundRobin;
+    if Settings.FixedDepth>0 then FDepthEdit.Text:=IntToStr(Settings.FixedDepth) else FDepthEdit.Clear;
     if Settings.HasTime then begin FTimeUnitCombo.ItemIndex:=1;FMinutesEdit.Text:=FloatToStr(Settings.Seconds);end;
     if Settings.HasMoves then FMovesEdit.Text:=IntToStr(Settings.Moves);
     if Settings.HasIncrement then FIncrementEdit.Text:=FloatToStr(Settings.Increment);
@@ -2103,6 +2176,7 @@ begin
  View.Reason:=FGrid.Cells[TournamentColReason,Row];
  try
   View.TimeControl:=ReadSettings(False);
+  View.FixedDepth:=ReadDepth;
   View.GameText:=RecordData.RenderGame(FProfile.FileFormat,FTournamentId,FTournamentNameEdit.Text,
     FGrid.Cells[TournamentColRound,Row],FGrid.Cells[TournamentColGame,Row],
     FGrid.Cells[TournamentColWhite,Row],FGrid.Cells[TournamentColBlack,Row],View.StartingFEN);
@@ -2312,7 +2386,7 @@ begin
       Data.Add('notation_format','pgn');Data.Add('force_ponder_off',FProfile.TournamentForcePonderOff);
     end else Data.Add('storage_version', 2);
     if FSprt.Config.Stored then Data.Add('sprt_view',SprtConfigJson(FSprt.Config));
-    if FTimeForfeitCombo.ItemIndex>0 then begin
+    if not DepthSelected and (FTimeForfeitCombo.ItemIndex>0) then begin
       Data.Integers['storage_version']:=5;Data.Add('time_forfeit',TimeForfeitJson(ReadForfeit));
       if Data.Find('game_variant')=nil then begin
         Data.Add('game_variant',GameVariantId(FVariant));Data.Add('notation_format',FProfile.FileExtension);
@@ -2326,6 +2400,15 @@ begin
         Data.Add('force_ponder_off',FProfile.TournamentForcePonderOff);
       end;
       Data.Add('instance_evidence_amended',FInstanceEvidenceAmended);
+    end;
+    if DepthSelected then begin
+      Data.Integers['storage_version']:=7;
+      Data.Add('fixed_depth',ReadDepth);
+      if Data.Find('game_variant')=nil then begin
+        Data.Add('game_variant',GameVariantId(FVariant));
+        Data.Add('notation_format',FProfile.FileExtension);
+        Data.Add('force_ponder_off',FProfile.TournamentForcePonderOff);
+      end;
     end;
     Data.Add('legacy_pdn_file_name', FLegacyPdnFileName);
     Data.Add('tournament_id', FTournamentId);
@@ -2461,6 +2544,8 @@ begin
       'Tournament');
     FStartingFENEdit.Text := TJSONObject(Data).Get('starting_fen',
       FVariant.DefaultStartingFEN);
+    if Data.Find('fixed_depth')=nil then FDepthEdit.Clear
+    else FDepthEdit.Text:=IntToStr(Data.Get('fixed_depth',0));
     FMovesEdit.Text := IntToStr(TJSONObject(Data).Get('moves_per_period', FProfile.DefaultClock.MovesPerPeriod));
     if TimeUnit='seconds' then begin
       FTimeUnitCombo.ItemIndex:=1;FMinutesEdit.Text:=FloatToStr(Setup.TimeControl.MinutesPerPeriod*60);
@@ -2620,7 +2705,7 @@ begin
     IntToStr(FIncrementModeCombo.ItemIndex) + '|' +
     IntToStr(FRoundRobinGroup.ItemIndex)+'|'+IntToStr(FTimeUnitCombo.ItemIndex)+'|'+
     IntToStr(FTimeForfeitCombo.ItemIndex)+'|'+FAdjudicationTime.Text+'|'+FAdjudicationThreshold.Text+'|'+
-    BoolToStr(FShuffleOpeningPairs.Checked,True);
+    BoolToStr(FShuffleOpeningPairs.Checked,True)+'|'+Trim(FDepthEdit.Text);
 end;
 
 procedure TTournamentDialog.ApplyInvalidatingChange(Sender: TObject);
@@ -2674,6 +2759,7 @@ begin
         FRoundRobinGroup.ItemIndex := StrToIntDef(Parts[5], 0);
         if Parts.Count>=7 then FTimeUnitCombo.ItemIndex:=StrToIntDef(Parts[6],0)
         else FTimeUnitCombo.ItemIndex:=0;
+        if Parts.Count>=12 then FDepthEdit.Text:=Parts[11] else FDepthEdit.Clear;
         if Parts.Count>=10 then begin
           FTimeForfeitCombo.ItemIndex:=StrToIntDef(Parts[7],0);FAdjudicationTime.Text:=Parts[8];FAdjudicationThreshold.Text:=Parts[9];
         end;
@@ -2702,6 +2788,7 @@ begin
   try
     ASetup.TimeForfeit:=ReadForfeit;ASetup.TimeForfeitEngine:=ForfeitEngine;
     ASetup.TimeControl:=ReadSettings;
+    ASetup.FixedDepth:=ReadDepth;
     ASetup.ForcePonderOff:=FProfile.TournamentForcePonderOff;
     ValidateGameSetup(ASetup,FVariant,FProfile.EngineKinds);
   except on E:Exception do begin StartFailure(ARow,E.Message);Exit;end;end;
@@ -3226,9 +3313,8 @@ begin
   FTournamentNameEdit.ReadOnly:=FReadOnly;FStartingFENEdit.ReadOnly:=FReadOnly;
   FMovesEdit.ReadOnly:=FReadOnly;FMinutesEdit.ReadOnly:=FReadOnly;
   FIncrementEdit.ReadOnly:=FReadOnly;FConcurrentGamesEdit.ReadOnly:=FReadOnly;
-  FEngineCheckList.Enabled:=not FReadOnly;FTimeUnitCombo.Enabled:=not FReadOnly;
-  FIncrementModeCombo.Enabled:=not FReadOnly;
-  FTimeForfeitCombo.Enabled:=not FReadOnly and not IsRunning;
+  FEngineCheckList.Enabled:=not FReadOnly;
+  UpdateDepthControls;
   FAdjudicationTime.Enabled:=FTimeForfeitCombo.Enabled and (FTimeForfeitCombo.ItemIndex>0);
   FAdjudicationThreshold.Enabled:=FAdjudicationTime.Enabled;
   if FGameCombo<>nil then FGameCombo.Enabled:=not FReadOnly;

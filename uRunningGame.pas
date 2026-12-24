@@ -31,6 +31,7 @@ type
     WhiteUsedSeconds: Double;
     BlackUsedSeconds: Double;
     TimeControl: TTimeControl;
+    FixedDepth: Integer;
   end;
 
   TRunningSnapshotLogInput = record
@@ -92,6 +93,7 @@ type
     function ReservationSummary: string;
     function HasPlayedMoves: Boolean;
     function InitialClockSeconds: Double;
+    function FixedDepth: Integer;
     function IsStopOrRemoveRequested: Boolean;
     function IsTournamentGame: Boolean;
     function ListCaptionMatches(const ACaption: string): Boolean;
@@ -380,8 +382,14 @@ begin
   Result := FGameTree.MainlineCount > 0;
 end;
 
+function TRunningGame.FixedDepth: Integer;
+begin
+  Result:=FSetup.FixedDepth;
+end;
+
 function TRunningGame.InitialClockSeconds: Double;
 begin
+  if FSetup.FixedDepth>0 then Exit(0);
   Result := FSetup.TimeControl.MinutesPerPeriod * 60;
 end;
 
@@ -579,6 +587,7 @@ begin
   AInput.WhiteUsedSeconds := LSnapshot.WhiteUsedSeconds;
   AInput.BlackUsedSeconds := LSnapshot.BlackUsedSeconds;
   AInput.TimeControl := FSetup.TimeControl;
+  AInput.FixedDepth := FSetup.FixedDepth;
 end;
 
 procedure TRunningGame.SnapshotLogInput(out AInput: TRunningSnapshotLogInput);

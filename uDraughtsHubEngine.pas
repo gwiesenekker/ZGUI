@@ -403,9 +403,11 @@ begin
   StartTick := GetTickCount64;
   repeat
     ElapsedMs := GetTickCount64 - StartTick;
-    if ElapsedMs >= QWord(ATimeoutMs) then
-      Break;
-    RemainingMs := ATimeoutMs - Integer(ElapsedMs);
+    if ATimeoutMs<0 then RemainingMs:=-1
+    else begin
+      if ElapsedMs >= QWord(ATimeoutMs) then Break;
+      RemainingMs := ATimeoutMs - Integer(ElapsedMs);
+    end;
     if not WaitForLine('done', RemainingMs, Line) then
       Exit(False);
 
@@ -623,6 +625,10 @@ end;
 procedure THubEngine.StoreClock(const Clock:TEngineGameClockState);
 begin
   FClock:=Clock;FHasClock:=True;
+  if Clock.FixedDepth>0 then begin
+    FLevelCommand:='level depth='+IntToStr(Clock.FixedDepth);
+    Exit;
+  end;
   DoSetClockInfo(Clock.MovesRemaining,Clock.Remaining[Clock.SideToMove],Clock.Used[Clock.SideToMove]);
   if Clock.Increment[Clock.SideToMove]>0 then FLevelCommand+=' inc='+HubSeconds(Clock.Increment[Clock.SideToMove]);
 end;
@@ -656,7 +662,7 @@ begin
     if not FHasPending or not FHasClock then raise EInvalidOperation.Create('Fresh actual position and clocks required after Hub pondering');
     Own:=FPonderClock.SideToMove;
     Hit:=not EngineHasFeatureFlag(FParams,FeatureNoPonderHit) and (FPendingRoot=FSearchRoot) and (FPendingMoves.Text=FSearchMoves) and
-      (FClock.SideToMove=Own) and (FClock.Remaining[Own]=FPonderClock.Remaining[Own]) and
+      (FClock.FixedDepth=FPonderClock.FixedDepth) and (FClock.SideToMove=Own) and (FClock.Remaining[Own]=FPonderClock.Remaining[Own]) and
       (FClock.Increment[Own]=FPonderClock.Increment[Own]) and (FClock.MovesRemaining=FPonderClock.MovesRemaining);
     // Hub may finish early. Its queued done is reusable only for the exact prediction.
     DoPollOutput;
@@ -673,10 +679,13 @@ begin
       DoStopSearch;
       inherited SetGamePosition(FPendingRoot,FPendingMoves);Log('ponder miss; previous result discarded');
       Elapsed:=GetTickCount64-Started;
-      if Elapsed>=QWord(Budget) then begin MarkMoveTimedOut;Exit('');end;
-      Dec(Budget,Integer(Elapsed));
-      FClock.Remaining[Own]:=FClock.Remaining[Own]-Elapsed/1000;
-      if FClock.Remaining[Own]<0 then FClock.Remaining[Own]:=0;StoreClock(FClock);
+      if FClock.FixedDepth=0 then begin
+        if Elapsed>=QWord(Budget) then begin MarkMoveTimedOut;Exit('');end;
+        Dec(Budget,Integer(Elapsed));
+        FClock.Remaining[Own]:=FClock.Remaining[Own]-Elapsed/1000;
+        if FClock.Remaining[Own]<0 then FClock.Remaining[Own]:=0;
+        StoreClock(FClock);
+      end;
     end;
   end;
   FHasPending:=False;FHasClock:=False;FNextReply:='';
@@ -688,6 +697,8 @@ begin
     DiscardDoneLinesBeforeNewSearch('before go think');SendLine('go think');
   end;
   ChangeState(esWaitingForDone,'search started; waiting for done');
+  // Depth searches have no clock deadline. Stop and process exit still interrupt the wait.
+  if FGameMode and (FClock.FixedDepth>0) then Budget:=-1;
   if not WaitForDoneMove(Budget,Result) then begin
     Failure:=FLastWaitFailure;
     if Failure='timeout' then begin

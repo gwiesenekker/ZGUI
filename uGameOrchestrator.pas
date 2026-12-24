@@ -60,6 +60,7 @@ type
     FStartingFEN: string;
     FState: TGameOrchestratorState;
     FTimeControl: TTimeControl;
+    FFixedDepth: Integer;
     FTotalMovesBySide: array[TGameSide] of Integer;
     FUsedSeconds: array[TGameSide] of Double;
     procedure ApplyTimeUsed(ASide: TGameSide; ASecondsUsed: Double);
@@ -125,6 +126,7 @@ type
     property RemainingSeconds[ASide: TGameSide]: Double read GetRemainingSeconds;
     property StartingFEN: string read FStartingFEN;
     property State: TGameOrchestratorState read FState;
+    property FixedDepth: Integer read FFixedDepth write FFixedDepth;
     property TimeControl: TTimeControl read FTimeControl write FTimeControl;
     property UsedSeconds[ASide: TGameSide]: Double read GetUsedSeconds;
   end;
@@ -297,7 +299,8 @@ var
 begin
   for LSide := Low(TGameSide) to High(TGameSide) do
   begin
-    FRemainingSeconds[LSide] := FTimeControl.MinutesPerPeriod * 60;
+    if FFixedDepth>0 then FRemainingSeconds[LSide]:=0
+    else FRemainingSeconds[LSide] := FTimeControl.MinutesPerPeriod * 60;
     FUsedSeconds[LSide] := 0;
     FMovesInPeriod[LSide] := 0;
     FTotalMovesBySide[LSide] := 0;
@@ -318,7 +321,8 @@ begin
   FEngineEndHasSide := False;
   ResetClocks;
   ChangeState(gosRunning, 'new game');
-  LogMessage('new game; fen=' + FStartingFEN +
+  if FFixedDepth>0 then LogMessage('new game; fen='+FStartingFEN+'; depth='+IntToStr(FFixedDepth))
+  else LogMessage('new game; fen=' + FStartingFEN +
     '; moves_per_period=' + IntToStr(FTimeControl.MovesPerPeriod) +
     '; minutes=' + FloatToStr(FTimeControl.MinutesPerPeriod) +
     '; increment_seconds=' + FloatToStr(FTimeControl.IncrementSeconds));
@@ -343,6 +347,10 @@ begin
   for LSide := Low(TGameSide) to High(TGameSide) do
     if FEngines[LSide] <> nil then
     begin
+      if FFixedDepth>0 then begin
+        FEngines[LSide].BeginGame(FStartingFEN,LSide,0,0,0);
+        Continue;
+      end;
       LogMessage('begin engine game; side=' + SideToString(LSide) +
         '; engine=' + FEngines[LSide].EngineName +
         '; game_minutes=' + FloatToStr(FTimeControl.MinutesPerPeriod) +
@@ -471,7 +479,7 @@ begin Result:=FRemainingSeconds[Side]+ActiveIncrement(Side); end;
 procedure TGameOrchestrator.CheckCurrentTurnTimeout(Elapsed: Double);
 var Side: TGameSide;
 begin
-  if FState<>gosRunning then Exit;
+  if (FState<>gosRunning) or (FFixedDepth>0) then Exit;
   Side:=FPosition.SideToMove;
   if Elapsed<AvailableSeconds(Side) then Exit;
   FUsedSeconds[Side]+=Elapsed; FRemainingSeconds[Side]:=0;
@@ -483,6 +491,7 @@ var
 begin
   LAvailableSeconds := AvailableSeconds(ASide);
   FUsedSeconds[ASide] := FUsedSeconds[ASide] + ASecondsUsed;
+  if FFixedDepth>0 then Exit;
   FRemainingSeconds[ASide] := LAvailableSeconds - ASecondsUsed;
   Inc(FMovesInPeriod[ASide]);
   Inc(FTotalMovesBySide[ASide]);
@@ -516,6 +525,7 @@ end;
 function TGameOrchestrator.EngineClock(Side: TGameSide): TEngineGameClockState;
 var S: TGameSide;
 begin
+  Result.FixedDepth:=FFixedDepth;
   Result.SideToMove:=Side; Result.MovesRemaining:=GetMovesRemaining(Side);
   for S:=Low(TGameSide) to High(TGameSide) do begin
     Result.Remaining[S]:=FRemainingSeconds[S]; Result.Used[S]:=FUsedSeconds[S];
@@ -582,30 +592,33 @@ begin
     RefreshMovesPlayedCache;
     LEngine.SetGamePosition(FStartingFEN, FMovesPlayed);
 
-    LogMessage('configure clock; side=' + SideToString(LSide) +
+    if FFixedDepth>0 then LogMessage('configure fixed depth='+IntToStr(FFixedDepth))
+    else LogMessage('configure clock; side=' + SideToString(LSide) +
       '; moves_remaining=' + IntToStr(GetMovesRemaining(LSide)) +
       '; remaining_seconds=' + FormatHubSeconds(FRemainingSeconds[LSide]) +
       '; total_used_seconds=' + FormatHubSeconds(FUsedSeconds[LSide]));
     Clock:=EngineClock(LSide);
     LEngine.SetGameClockState(Clock);
-    LAvailableSeconds:=AvailableSeconds(LSide);
-    // Match the clock's increment allowance; the margin only bounds transport
-    // and polling overhead. It does not add time to the player's clock.
-    if LAvailableSeconds >= (High(Integer) - 250) / 1000 then
-      LTimeoutMs := High(Integer)
-    else if LAvailableSeconds <= 0 then
-      LTimeoutMs := 1
-    else
-      LTimeoutMs := Round(LAvailableSeconds * 1000) + 250;
-    LEngine.SetMoveTimeLimit(LTimeoutMs);
-    LogMessage('start thinking; side=' + SideToString(LSide) +
-      '; deadline_ms=' + IntToStr(LTimeoutMs));
+    if FFixedDepth=0 then begin
+      LAvailableSeconds:=AvailableSeconds(LSide);
+      // Match the clock's increment allowance; the margin only bounds transport
+      // and polling overhead. It does not add time to the player's clock.
+      if LAvailableSeconds >= (High(Integer) - 250) / 1000 then
+        LTimeoutMs := High(Integer)
+      else if LAvailableSeconds <= 0 then
+        LTimeoutMs := 1
+      else
+        LTimeoutMs := Round(LAvailableSeconds * 1000) + 250;
+      LEngine.SetMoveTimeLimit(LTimeoutMs);
+      LogMessage('start thinking; side=' + SideToString(LSide) +
+        '; deadline_ms=' + IntToStr(LTimeoutMs));
+    end else LogMessage('start thinking; side='+SideToString(LSide)+'; depth='+IntToStr(FFixedDepth));
     LStartTick := GetTickCount64;
     LSearchStarted := True;
     Result := LEngine.StartThinking;
     LElapsedSeconds := (GetTickCount64 - LStartTick) / 1000;
     if LEngine.StopRequested then begin FinishStopped; Exit; end;
-    if LEngine.MoveTimedOut then
+    if (FFixedDepth=0) and LEngine.MoveTimedOut then
     begin
       FinishOnEngineTimeout;
       Exit;
@@ -685,7 +698,7 @@ begin
       FEngines[ASide].PrincipalVariation)
   else
     RecordedMove := FMoveHistory.AddMove(LMove, ASide, ASecondsUsed, LMoveAnnotation);
-  RecordedMove.HasClockInfo := True;
+  RecordedMove.HasClockInfo := FFixedDepth=0;
   RecordedMove.WhiteRemainingSeconds := FRemainingSeconds[gsWhite];
   RecordedMove.BlackRemainingSeconds := FRemainingSeconds[gsBlack];
   RecordedMove.WhiteUsedSeconds := FUsedSeconds[gsWhite];

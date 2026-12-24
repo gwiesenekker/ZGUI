@@ -316,7 +316,7 @@ begin
       Exit(False);
     end;
     Sleep(25);
-  until GetTickCount64 - StartTick >= QWord(ATimeoutMs);
+  until (ATimeoutMs>=0) and (GetTickCount64 - StartTick >= QWord(ATimeoutMs));
   FLastWaitFailure := 'timeout';
   Log('wait timeout; expected=' + APrefix + '; timeout_ms=' +
     IntToStr(ATimeoutMs));
