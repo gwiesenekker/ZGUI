@@ -544,6 +544,9 @@ type
     procedure UpdateMctsStatsFromLog(const AMessage: string);
     procedure TournamentClick(Sender: TObject);
   protected
+    {$IFDEF LCLGTK2}
+    procedure CreateWnd;override;
+    {$ENDIF}
     procedure Notification(AComponent:TComponent;Operation:TOperation); override;
     procedure Resize;override;
     procedure MeasureLayout;override;
@@ -1108,7 +1111,7 @@ begin
   FLegalMovesMemo.WordWrap := False;
   FLegalMovesMemo.OnClick := @LegalMovesMemoClick;
 
-  LSidePanel := TPanel.Create(Self);
+  LSidePanel := TGuiSplitPanel.Create(Self);
   LSidePanel.Name:='GameDetailsPanel';
   LSidePanel.Parent := LWorkPanel;
   LSidePanel.Align := alRight;
@@ -1434,6 +1437,14 @@ end;
 
 procedure TMainForm.FenTextChanged(Sender:TObject);
 begin InvalidateLayout;end;
+
+{$IFDEF LCLGTK2}
+procedure TMainForm.CreateWnd;
+begin
+  inherited CreateWnd;
+  GuardNativeResize(Self);
+end;
+{$ENDIF}
 
 procedure TMainForm.Resize;
 begin

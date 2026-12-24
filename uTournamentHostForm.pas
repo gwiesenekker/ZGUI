@@ -62,6 +62,9 @@ type
     function FinishPlans:Boolean;
     function CloseOne(Tab:TTournamentTab):Boolean;
   protected
+    {$IFDEF LCLGTK2}
+    procedure CreateWnd;override;
+    {$ENDIF}
     procedure Notification(AComponent:TComponent;Operation:TOperation);override;
     procedure FontChanged(Sender:TObject);override;
   public
@@ -87,7 +90,15 @@ type
   end;
 implementation
 uses SysUtils,Math,Dialogs,FPJSON,uGuiDialogs,uGameGuiProfile,uGameDocumentContext,
+  {$IFDEF LCLGTK2}uGuiLayout,{$ENDIF}
   uTournamentStorage,LazFileUtils{$IFDEF MSWINDOWS},Windows{$ENDIF};
+{$IFDEF LCLGTK2}
+procedure TTournamentHostForm.CreateWnd;
+begin
+  inherited CreateWnd;
+  GuardNativeResize(Self);
+end;
+{$ENDIF}
 function SamePath(const A,B:string):Boolean;
 begin
   Result:=(A<>'') and (B<>'');if not Result then Exit;

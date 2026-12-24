@@ -85,10 +85,16 @@ begin
     Main.Font.Size:=10+6*Size;Moves.Font.Size:=10+6*Size;Main.RefreshLayout;Pump;
     for Mode:=0 to 1 do begin
      if Mode=0 then begin Main.Width:=Main.Constraints.MinWidth;Main.Height:=650;end
-     else begin Main.Width:=Max(1040,Main.Constraints.MinWidth);Main.Height:=Max(1100,Main.Constraints.MinHeight);end;
+     else begin
+       Main.Width:=Max(1040,Main.Constraints.MinWidth);
+       // The measured minimum includes three lines. Reserve seven more at the actual font and DPI.
+       Main.Height:=Max(1100,Main.Constraints.MinHeight+7*Moves.LineHeight);
+     end;
      Pump;CheckMctsRows(Main);
      Required:=MeasureGuiText(Fen.Text,Fen.Font).cx+MeasureGuiText('MM',Fen.Font).cx;
      Check(Fen.Width>=Required,'Full FEN fits with a margin');
+     WriteLn('Notation ',RegisteredGame(J).Name,' font=',Moves.Font.Size,' form=',Main.Height,
+       ' minimum=',Main.Constraints.MinHeight,' panel=',Moves.Parent.Height,' memo=',Moves.Height,' line=',Moves.LineHeight,' lines=',Moves.LinesInWindow);Flush(Output);
      if Mode=1 then Check(Moves.LinesInWindow>=10,'Notation shows ten lines when space permits')
      else Check(Moves.LinesInWindow>=3,'Notation retains a usable three-line minimum');
      Check((Moves.Top>=0) and (Moves.Top+Moves.Height<=Moves.Parent.ClientHeight),'Notation fits its parent');

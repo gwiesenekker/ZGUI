@@ -58,9 +58,34 @@ function LayoutFlow(AParent:TWinControl;const AControls:array of TControl):TFlow
 procedure LayoutExistingFields(AParent:TPanel);
 procedure ScrollLayoutPages(AOwner:TComponent;AControl:TWinControl);
 
+{$IFDEF LCLGTK2}
+procedure GuardNativeResize(Host:TCustomForm);
+{$ENDIF}
+
 implementation
 
-uses Math, Graphics, ComCtrls, Grids, uGuiDialogs;
+uses Math, Graphics, ComCtrls, Grids, {$IFDEF LCLGTK2}Gtk2,Gdk2,GLib2,{$ENDIF} uGuiDialogs;
+
+{$IFDEF LCLGTK2}
+// A queued configure event can carry an obsolete size during startup or
+// when a new tab grows the host. GTK2/LCL then replays the two sizes forever.
+// Let GTK handle the current size, including real below-minimum requests.
+// Only discard events whose dimensions the server has already superseded.
+function StaleHostSize(Widget:PGtkWidget;Event:PGdkEvent;Data:gpointer):gboolean;cdecl;
+var W,H:gint;
+begin
+  Result:=False;
+  if Event^._type<>GDK_CONFIGURE then Exit;
+  if (Widget^.window=nil) or (Event^.configure.window<>Widget^.window) then Exit;
+  gdk_window_get_geometry(Widget^.window,nil,nil,@W,@H,nil);
+  Result:=(W<>Event^.configure.width) or (H<>Event^.configure.height);
+end;
+
+procedure GuardNativeResize(Host:TCustomForm);
+begin
+  g_signal_connect(PGtkObject(Host.Handle),'event',gtk_signal_func(@StaleHostSize),nil);
+end;
+{$ENDIF}
 
 constructor TGuiNumberEdit.Create(AOwner:TComponent);
 begin inherited Create(AOwner);WidthSample:='999';end;
@@ -330,7 +355,10 @@ begin
     else Middle:=Max(Middle,H+Child.BorderSpacing.Top+Child.BorderSpacing.Bottom+2*Child.BorderSpacing.Around);
   end;
   Result:=Max(Result,Edge+Middle);
-  if (C.Align in [alTop,alBottom]) and not (C is TForm) then C.Constraints.MinHeight:=Result;
+  // During a native shrink the bottom pane still has its previous height.
+  // Keep the side pane's top and bottom children apart until the splitters settle.
+  if ((C.Align in [alTop,alBottom]) or (C is TGuiSplitPanel)) and not (C is TForm) then
+    C.Constraints.MinHeight:=Result;
 end;
 
 procedure TGuiLayoutForm.RefreshMinimum;

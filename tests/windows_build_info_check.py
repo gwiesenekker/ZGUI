@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from build_info_fixture import generator_fixture
 import xml.etree.ElementTree as ET
 
 RESOURCE_COMPILER = shutil.which('fpcres')
@@ -13,7 +14,7 @@ assert RESOURCE_COMPILER, 'FPC resource compiler is required'
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / 'tools'))
-from generate_build_info import generate
+import generate_build_info
 
 
 def run(args, **kwargs):
@@ -23,6 +24,7 @@ def run(args, **kwargs):
     return result.stdout
 
 
+generate_build_info.ARCHIVE_COMMIT = '$Format:%H$'
 with tempfile.TemporaryDirectory(prefix='gwdgui-windows-info-') as tmp:
     base = pathlib.Path(tmp)
     source = base / "Source with spaces Gérard"
@@ -35,7 +37,7 @@ with tempfile.TemporaryDirectory(prefix='gwdgui-windows-info-') as tmp:
     run(['git', '-C', source, 'add', 'MANUAL.md'])
     run(['git', '-C', source, 'commit', '-m', 'Fixture'])
     run(['git', '-C', source, 'tag', 'v-test'])
-    run(['fpc', '-B', '-FU'+tmp, '-FE'+tmp, ROOT / 'tools/generate_build_info.pas'])
+    run(['fpc', '-B', '-FU'+tmp, '-FE'+tmp, generator_fixture(base)])
     helper = base / 'generate_build_info'
     generated = base / 'gwdgui-build.inc'
     expected = base / 'expected.inc'
@@ -70,7 +72,7 @@ end.
         from unittest import mock
         context = mock.patch('generate_build_info.git', side_effect=OSError()) if case == 'no git' else mock.patch.dict(os.environ, {})
         with context:
-            generate(root, expected)
+            generate_build_info.generate(root, expected)
         assert generated.read_bytes() == expected.read_bytes(), case
         assert native_resource == (base / 'resources/gwdgui-manual.res').read_bytes(), case
         assert b'EmbeddedManual' not in generated.read_bytes(), 'Manual must be resource data'

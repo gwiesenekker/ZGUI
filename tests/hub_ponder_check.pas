@@ -78,7 +78,7 @@ begin
     end;
   finally Moves.Free;P.Free;CloseFile(F);end;
 end;
-procedure Scenario(const Mode:string;Hit,Enabled,ForceOff:Boolean);
+procedure Scenario(const Mode:string;Hit,Enabled,ForceOff:Boolean;FixedDepth:Integer=0);
 var Def:TExternalEngineDefinition;E:THubEngine;G:TGameOrchestrator;TC:TTimeControl;
     Params:TEngineParamArray;Move,Pv,Score,Depth,TimeText:string;Tick:QWord;
 begin
@@ -92,10 +92,10 @@ begin
     SaveEngineParamsToJson(EngineParamsFileName(Def.ExePath),'hub',Params);
     E:=THubEngine.Create(Def);G.Engine[gsWhite]:=E;E.SetGamePonderAllowed(not ForceOff);
     Check(E.LaunchAndInit,'Hub ready');TC:=DefaultTimeControl;TC.MinutesPerPeriod:=0.1;
-    TC.MovesPerPeriod:=0;TC.IncrementSeconds:=0.2;G.TimeControl:=TC;G.NewGame(DraughtsVariant.DefaultStartingFEN);
-    Move:=G.PlayNextMove;Check((Move<>'') and (G.MoveHistory.Count=1),'First clocked Hub move recorded');
+    TC.MovesPerPeriod:=0;TC.IncrementSeconds:=0.2;G.TimeControl:=TC;G.FixedDepth:=FixedDepth;G.NewGame(DraughtsVariant.DefaultStartingFEN);
+    Move:=G.PlayNextMove;Check((Move<>'') and (G.MoveHistory.Count=1),'First Hub move recorded');
     Tick:=GetTickCount64;
-    if Enabled and not ForceOff and (Mode<>'nooption') and (Mode<>'badreply') and (Mode<>'no-pondering') and (Mode<>'both-flags') then begin
+    if (FixedDepth=0) and Enabled and not ForceOff and (Mode<>'nooption') and (Mode<>'badreply') and (Mode<>'no-pondering') and (Mode<>'both-flags') then begin
       repeat Sleep(10);until (Pos('# drained',Wire)>0) or (GetTickCount64-Tick>4000);
       Check(Pos('# drained',Wire)>0,'Idle worker drains ponder output without runner polling');Sleep(80);
       E.ReadSearchInfo(Pv,Score,Depth,TimeText);Check((Score='') and (Depth=''),'Speculative scores remain hidden');
@@ -108,11 +108,13 @@ begin
     Check((Move<>'') and (G.MoveHistory.Count=3),'Actual next move accepted legally');
     Check(G.MoveHistory[2].PvScore='0.3','Accepted result retains its own score, including early ponder completion');
     E.Stop; // Joins the worker before inspecting its wire trace.
-    if not Enabled or ForceOff or (Mode='nooption') or (Mode='badreply') or (Mode='no-pondering') or (Mode='both-flags') then Check(Pos('go ponder',Wire)=0,'Ponder requires option, opt-in and game permission')
+    if (FixedDepth>0) or not Enabled or ForceOff or (Mode='nooption') or (Mode='badreply') or (Mode='no-pondering') or (Mode='both-flags') then Check(Pos('go ponder',Wire)=0,'Ponder requires option, opt-in and game permission')
     else if not Hit or (Mode='changed-clock') or (Mode='no-ponder-hit') then Check((Pos('stop',Wire)>0) and (Pos('ponder-hit',Wire)=0),'Miss stops/drains and starts a fresh search')
     else if Mode='early' then Check(Pos('ponder-hit',Wire)=0,'Early Hub completion reused without sending ponder-hit')
     else Check(Pos('ponder-hit',Wire)>0,'Hit reuses live search through Hub ponder-hit');
-    Check(Pos(' inc=0.200',Wire)>0,'Hub clock carries the pre-move increment');
+    if FixedDepth>0 then
+      Check((Pos('level depth='+IntToStr(FixedDepth),Wire)>0) and (Pos('ponder-hit',Wire)=0),'Fixed depth without speculative reuse')
+    else Check(Pos(' inc=0.200',Wire)>0,'Hub clock carries the pre-move increment');
   finally G.Free;Def.Free;DeleteFile(EngineParamsFileName(ExpandFileName(ParamStr(0))));end;
 end;
 procedure RealScenario(const Executable:string);
@@ -146,6 +148,7 @@ begin
   try
     if ParamCount>0 then begin RealScenario(ExpandFileName(ParamStr(1)));WriteLn('Real Scan ponder checks passed (',Checks,' checks)');end
     else begin
+    Scenario('normal',True,True,False,6);
     Scenario('normal',True,True,False);Scenario('normal',False,True,False);
     Scenario('early',True,True,False);Scenario('early',False,True,False);
     Scenario('normal',True,False,False);Scenario('normal',True,True,True);

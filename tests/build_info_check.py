@@ -10,6 +10,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / 'tools'))
 import generate_build_info
 
+generate_build_info.ARCHIVE_COMMIT = '$Format:%H$'
 with tempfile.TemporaryDirectory(prefix='gwdgui-build-info-') as scratch:
     folder = pathlib.Path(scratch) / "Build output Gérard's"
     folder.mkdir()

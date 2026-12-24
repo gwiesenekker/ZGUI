@@ -476,7 +476,10 @@ end;
 function LargeFontTab:TTournamentDialog;
 begin
   LayoutWatch.Step('large-font tournament tab');
-  Host.Font.Size:=18;Result:=Host.NewTournament(Chess);CheckTabReady(Host,Result);Pump;
+  Host.Font.Size:=18;Result:=Host.NewTournament(Chess);CheckTabReady(Host,Result);
+  LayoutWatch.Step(Format('large-font tournament dispatch, host %dx%d minimum %dx%d',
+    [Host.Width,Host.Height,Host.Constraints.MinWidth,Host.Constraints.MinHeight]));
+  Pump;
   Check(Result.Font.Size=18,'New tab inherits the host font');
   Check((Result.Parent.ClientWidth>=Result.Constraints.MinWidth) and
     (Result.Parent.ClientHeight>=Result.Constraints.MinHeight),Format('Host accommodates measured child minimums: page %dx%d, minimum %dx%d',[Result.Parent.ClientWidth,Result.Parent.ClientHeight,Result.Constraints.MinWidth,Result.Constraints.MinHeight]));

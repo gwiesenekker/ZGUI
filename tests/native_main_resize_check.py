@@ -34,7 +34,7 @@ for game in ('chess', 'draughts'):
                 deadline = time.monotonic() + 30
                 window = None
                 while time.monotonic() < deadline and process.poll() is None:
-                    found = subprocess.run(['xdotool', 'search', '--onlyvisible', '--pid', str(process.pid), '--name', '^ZGUI -'],
+                    found = subprocess.run(['xdotool', 'search', '--all', '--onlyvisible', '--pid', str(process.pid), '--name', '^ZGUI -'],
                                            capture_output=True, text=True, timeout=3)
                     if found.returncode == 0:
                         window = found.stdout.splitlines()[0]
@@ -46,14 +46,22 @@ for game in ('chess', 'draughts'):
                 screen_height = int(os.environ.get('ZGUI_TEST_SCREEN', '1800x1300').split('x')[1])
                 assert int(geometry(window)['HEIGHT']) <= screen_height, f'{game}: startup exceeds screen height'
                 xdo('windowmove', window, 0, 0)
-                for step, (width, height) in enumerate(((1000, 500), (1300, 800), (1000, 500), (1366, 700),
-                                      (1083, 600), (1300, 690), (1366, 700))):
+                # Exercise the direct grow and the repeated shrink independently.
+                sizes = ((1000, 500), (1300, 800), (1366, 700),
+                         (1000, 500), (1300, 800), (1000, 500), (1366, 700),
+                         (1083, 600), (1300, 690), (1366, 700))
+                for step, (width, height) in enumerate(sizes):
                     xdo('windowsize', window, width, height)
-                    time.sleep(.3)
+                    time.sleep(2 if step < 3 else .3)
                     assert process.poll() is None, f'{game}: exited {process.returncode} after {width}x{height}'
                     measured = geometry(window)
                     print(f'{game}: requested {width}x{height}, actual {measured["WIDTH"]}x{measured["HEIGHT"]}', flush=True)
-                    if step in (0, 6):
+                    visible = xdo('search', '--onlyvisible', '--pid', process.pid).splitlines()
+                    dialogs = [xdo('getwindowname', w).strip() for w in visible if w != window]
+                    assert not any(dialogs), f'{game}: unexpected window after resize: {dialogs}'
+                    if width >= 1300:
+                        assert int(measured['WIDTH']) >= width, f'{game}: window failed to grow'
+                    if step in (0, len(sizes) - 1):
                         def ticks():
                             fields = Path(f'/proc/{process.pid}/stat').read_text().split()
                             return int(fields[13]) + int(fields[14])

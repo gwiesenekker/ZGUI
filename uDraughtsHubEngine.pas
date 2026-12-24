@@ -636,7 +636,7 @@ end;
 procedure THubEngine.Accepted(const Root:string;Moves:TStrings;const Clock:TEngineGameClockState);
 var Trial:TGamePosition;I:Integer;Reply:string;
 begin
-  if WorkerStopping or FStopFailed or FForcePonderOff or not FGameMode or not FSupportsPonder or
+  if (Clock.FixedDepth>0) or WorkerStopping or FStopFailed or FForcePonderOff or not FGameMode or not FSupportsPonder or
     not ParamBool('ponder',False) or EngineHasFeatureFlag(FParams,FeatureNoPondering) or (FNextReply='') then Exit;
   if (Root<>FSearchRoot) or (Moves.Text<>FSearchMoves+FBestMove+LineEnding) then Exit;
   Trial:=TDraughtsPosition.Create;

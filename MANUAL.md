@@ -1399,7 +1399,7 @@ open in minutes without changing their actual duration.
 For chess tournaments with UCI engines and draughts tournaments with Hub engines,
 enter a whole number of 1 or more in **Fixed depth**. ZGUI sends `go depth N` to
 UCI engines or `level depth=N` to Hub engines. In chess, N counts half-moves
-(plies). For example, depth 8 requests eight plies. Time controls
+(plies). For example, depth 8 requests eight plies. Pondering, time controls
 and time-forfeit adjudication are disabled. DXP engines remain visible but are
 unchecked and greyed out. Clear the field to restore timed play and make DXP
 engines selectable again. Select them again if you want to include them.

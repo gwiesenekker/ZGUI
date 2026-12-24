@@ -4,6 +4,17 @@ ZGUI changes, newest first, starting from the GWDGUI 3.4 baseline.
 
 ## Unreleased
 
+### Window resizing and fixed-depth play — 2026-12-24
+
+- Keep the chess and draughts game details pane tall enough during resizing to
+  prevent a layout error when shrinking and enlarging the main window.
+- Prevent the Linux tournament window from repeatedly resizing when a new tab
+  requires more room for large fonts.
+- Disable Hub pondering in fixed-depth draughts games, matching fixed-depth
+  chess. Timed games retain their existing pondering settings.
+- Make the build information checks work in both Git checkouts and exported
+  source archives.
+
 ### Fixed-depth chess tournaments — 2026-12-24
 
 - Use **Fixed depth** or `run_tournament fixed_depth=N` with two UCI engines.

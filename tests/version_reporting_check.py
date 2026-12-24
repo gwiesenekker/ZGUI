@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+from build_info_fixture import generator_fixture
 from unittest import mock
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / 'tools'))
@@ -18,9 +19,10 @@ import generate_build_info as info
 def run(args, **kwargs):
     return subprocess.check_output(list(map(str, args)), stderr=subprocess.STDOUT, **kwargs)
 
+info.ARCHIVE_COMMIT = '$Format:%H$'
 with tempfile.TemporaryDirectory(prefix='zgui-version-') as tmp:
     base = pathlib.Path(tmp)
-    run(['fpc', '-B', '-FU'+tmp, '-FE'+tmp, ROOT/'tools/generate_build_info.pas'])
+    run(['fpc', '-B', '-FU'+tmp, '-FE'+tmp, generator_fixture(base)])
     helper = base/'generate_build_info'
     source = base/'source';source.mkdir();(source/'MANUAL.md').write_text('# Manual\n')
     output = base/'output';output.mkdir()
@@ -49,7 +51,7 @@ with tempfile.TemporaryDirectory(prefix='zgui-version-') as tmp:
     # git archive embeds identity even without a .git directory or Git executable.
     repo=base/'repo';(repo/'tools').mkdir(parents=True)
     for name in ['generate_build_info.py','generate_build_info.pas']:
-        shutil.copy2(ROOT/'tools'/name,repo/'tools'/name)
+        generator_fixture(repo/'tools', name)
     shutil.copy2(ROOT/'.gitattributes',repo/'.gitattributes');shutil.copy2(source/'MANUAL.md',repo/'MANUAL.md')
     run(['git','init',repo]);run(['git','-C',repo,'add','.'])
     run(['git','-C',repo,'-c','user.name=Test','-c','user.email=test@example.invalid','commit','-m','Fixture'])
