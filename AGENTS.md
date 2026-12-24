@@ -48,7 +48,8 @@ in the changelog.
 
 ## Housekeeping
 
-- Maintain `CHANGELOG.md`, with the commit ID of each entry.
+- Commit each implementation and its `CHANGELOG.md` entry together in a single
+  commit. Omit commit IDs from new changelog entries.
 - Explicitly requested application branding is permitted; it must not change
   behaviour.
 - Never modify `/tmp2/gwies/GWDGUI`.

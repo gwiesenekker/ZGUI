@@ -4,6 +4,10 @@ ZGUI changes, newest first, starting from the GWDGUI 3.4 baseline.
 
 ## Unreleased
 
+### Changelog workflow — 2026-12-24
+
+Each implementation and its changelog entry now share a single commit. New entries omit commit IDs.
+
 ### Windows symbolic links for read-only engine data — 2026-12-24
 
 Commit: `59a4379`.
