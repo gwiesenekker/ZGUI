@@ -49,7 +49,8 @@ in the changelog.
 ## Housekeeping
 
 - Commit each implementation and its `CHANGELOG.md` entry together in a single
-  commit. Omit commit IDs from new changelog entries.
+  commit. Describe the actual changes to ZGUI. Omit commit IDs, review references,
+  proposals and references to local work notes.
 - Explicitly requested application branding is permitted; it must not change
   behaviour.
 - Never modify `/tmp2/gwies/GWDGUI`.
