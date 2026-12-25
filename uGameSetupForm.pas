@@ -35,7 +35,7 @@ type
     procedure ComboChange(Sender: TObject);
     function CopySelectedEngine(ACombo: TComboBox): TExternalEngineDefinition;
     function FindEngineItemByKey(ACombo: TComboBox; const AEngineKey: string): Integer;
-    procedure FillPlayerCombo(ACombo: TComboBox; ASlotIndex: Integer;
+    procedure FillPlayerCombo(ACombo: TComboBox;
       const AExcludeEngineKey: string = '');
     procedure FormShow(Sender: TObject);
     function IsEngineBusy(AEngine: TExternalEngineDefinition): Boolean;
@@ -104,13 +104,13 @@ begin
   AddLabelledEdit(LContentPanel, 'Starting position (FEN)', FStartingFENEdit, LTop);
 
   FWhitePlayerCombo := TComboBox.Create(Self);
-  FillPlayerCombo(FWhitePlayerCombo, 1);
+  FillPlayerCombo(FWhitePlayerCombo);
   FWhitePlayerCombo.ItemIndex := 0;
   FWhitePlayerCombo.OnChange := @ComboChange;
   AddLabelledCombo(LContentPanel, 'White player', FWhitePlayerCombo, LTop);
 
   FBlackPlayerCombo := TComboBox.Create(Self);
-  FillPlayerCombo(FBlackPlayerCombo, 2);
+  FillPlayerCombo(FBlackPlayerCombo);
   FBlackPlayerCombo.ItemIndex := 0;
   FBlackPlayerCombo.OnChange := @ComboChange;
   AddLabelledCombo(LContentPanel, 'Black player', FBlackPlayerCombo, LTop);
@@ -270,7 +270,7 @@ begin
       Exit(I);
 end;
 
-procedure TGameSetupForm.FillPlayerCombo(ACombo: TComboBox; ASlotIndex: Integer;
+procedure TGameSetupForm.FillPlayerCombo(ACombo: TComboBox;
   const AExcludeEngineKey: string);
 var
   EngineKey: string;
@@ -283,8 +283,8 @@ begin
     EngineKey := EngineIdentityKey(FRegisteredEngines[I]);
     if (FRegisteredEngines[I].Kind in GameGuiProfileFor(FVariant).EngineKinds) and (not IsEngineBusy(FRegisteredEngines[I])) and
       ((AExcludeEngineKey = '') or (EngineKey <> AExcludeEngineKey)) then
-      ACombo.Items.AddObject(EnginePickerDisplayName(FRegisteredEngines[I],
-        ASlotIndex), FRegisteredEngines[I]);
+      ACombo.Items.AddObject(EngineSelectionName(FRegisteredEngines[I],
+        FRegisteredEngines), FRegisteredEngines[I]);
   end;
 end;
 
@@ -302,8 +302,8 @@ begin
   BlackKey := SelectedEngineKey(FBlackPlayerCombo);
   try
     LoadExternalEngines(EnginesJsonFileName, FRegisteredEngines);
-    FillPlayerCombo(FWhitePlayerCombo, 1, BlackKey);
-    FillPlayerCombo(FBlackPlayerCombo, 2, WhiteKey);
+    FillPlayerCombo(FWhitePlayerCombo, BlackKey);
+    FillPlayerCombo(FBlackPlayerCombo, WhiteKey);
 
     RestorePlayerSelection(FWhitePlayerCombo, WhitePlayer, WhiteKey);
     RestorePlayerSelection(FBlackPlayerCombo, BlackPlayer, BlackKey);
@@ -392,12 +392,12 @@ begin
 
     if AChangedCombo = FWhitePlayerCombo then
     begin
-      FillPlayerCombo(FBlackPlayerCombo, 2, WhiteKey);
+      FillPlayerCombo(FBlackPlayerCombo, WhiteKey);
       RestorePlayerSelection(FBlackPlayerCombo, BlackPlayer, BlackKey);
     end
     else if AChangedCombo = FBlackPlayerCombo then
     begin
-      FillPlayerCombo(FWhitePlayerCombo, 1, BlackKey);
+      FillPlayerCombo(FWhitePlayerCombo, BlackKey);
       RestorePlayerSelection(FWhitePlayerCombo, WhitePlayer, WhiteKey);
     end;
   finally

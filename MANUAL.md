@@ -117,8 +117,8 @@ Right-click the list to:
 
 Double-click an existing entry to edit it. Engine names must be unique
 across UCI, Hub and DXP. Capitalization and surrounding spaces do not distinguish
-names. Tournament tabs show the registered name alone. Older registrations with
-matching names remain usable and show a number such as **GWD #9** in tournaments
+names. New Game, the annotator menus and tournament tabs show the registered
+name alone. Older registrations with matching names show a number such as **GWD #9**
 until you give them distinct names. DXP engines must not be configured to use the same
 local port at the same time.
 

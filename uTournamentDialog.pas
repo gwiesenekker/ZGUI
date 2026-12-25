@@ -1387,7 +1387,7 @@ end;
 function TTournamentDialog.DisplayNameForEngine(
   AEngine: TExternalEngineDefinition): string;
 begin
-  Result := TournamentEngineName(AEngine, FEngines);
+  Result := EngineSelectionName(AEngine, FEngines);
 end;
 
 function TTournamentDialog.StartNewTournamentStorage: Boolean;

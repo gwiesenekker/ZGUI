@@ -4,6 +4,12 @@ ZGUI changes, newest first, starting from the GWDGUI 3.4 baseline.
 
 ## Unreleased
 
+### Engine selection — 2026-12-25
+
+- New Game and the annotator menus now show just the registered engine name
+  for chess and draughts, including MCTS. As in tournaments, a number appears
+  only to distinguish older registrations with matching names.
+
 ### Tournament log menu — 2026-12-25
 
 - Right-click the chess or draughts tournament log and choose **Edit engines...**

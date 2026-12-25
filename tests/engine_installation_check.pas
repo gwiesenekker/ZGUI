@@ -23,12 +23,12 @@ begin
   Check((L[0].RegistrationProblem='') and (L[1].RegistrationProblem=''),'Separate installed executables and directories allowed');
   Check(EngineRegistrationConflict(L[0],L,0)='','Editing itself allowed');
   Check(EngineNameConflict(L[0],L,0)='','Can keep own unique name');
-  Check(TournamentEngineName(L[0],L)='One','Simple tournament name');
+  Check(EngineSelectionName(L[0],L)='One','Simple tournament name');
   L[1].HubId:=' oNE ';
   Check(EngineNameConflict(L[1],L,1)<>'','Reject Hub name matching UCI ignoring case and whitespace');
   L[1].Kind:=eekDxp;L[1].DxpId:='One';
   Check(EngineNameConflict(L[1],L,1)<>'','Reject DXP name matching UCI');
-  Check((TournamentEngineName(L[0],L)='One #1') and (TournamentEngineName(L[1],L)='One #2'),'Legacy names stay distinct');
+  Check((EngineSelectionName(L[0],L)='One #1') and (EngineSelectionName(L[1],L)='One #2'),'Legacy names stay distinct');
   L[1].Kind:=eekHub;L[1].HubId:='Two';L[1].DxpId:='';
   Alias:=ExtractFilePath(PathA)+'another-engine';Text.Add('different file');Text.SaveToFile(Alias);
   L[1].ExePath:=Alias;RefreshEngineRegistrationProblems(L);

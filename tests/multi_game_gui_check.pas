@@ -547,11 +547,33 @@ var Main:TMainForm;Engines:TExternalEngineList;Defs:array[0..5]of TExternalEngin
     Text,Name:string;Lines:TStringList;Actor:TGameTreeActor;Expected:TGameTree;
   procedure Drain;
   begin Pump;Main.TestDrainGuiEvents(True);end;
+  procedure CheckPlayerNames(V:TGameVariant);
+  var Dialog:TGameSetupForm;Combo:TComboBox;K,J,Players:Integer;
+  begin
+    Dialog:=TGameSetupForm.Create(nil,V);
+    try
+      Dialog.Show;
+      Players:=0;
+      for K:=0 to Dialog.ComponentCount-1 do if Dialog.Components[K] is TComboBox then begin
+        Combo:=TComboBox(Dialog.Components[K]);
+        if Combo.Items.IndexOf('Human')<0 then Continue;
+        Inc(Players);
+        Check(Combo.Items.Count=4,'Human and three registered players');
+        for J:=1 to Combo.Items.Count-1 do
+          Check(Combo.Items[J]=TExternalEngineDefinition(Combo.Items.Objects[J]).IdText,
+            'New Game shows just the registered engine name');
+      end;
+      Check(Players=2,'Checked both player selectors');
+    finally Dialog.Free;end;
+  end;
   procedure OpenAnnotator(Def:TExternalEngineDefinition);
   var Item:TMenuItem;Popup:TPopupMenu;K:Integer;Started:QWord;
   begin
     Item:=Menu(Main,'Open Annotator');Popup:=TPopupMenu(Item.GetParentMenu);Popup.OnPopup(Popup);
-    for K:=0 to Item.Count-1 do if Item.Items[K].Hint=EngineIdentityKey(Def) then begin Item.Items[K].Click;Break;end;
+    for K:=0 to Item.Count-1 do if Item.Items[K].Hint=EngineIdentityKey(Def) then begin
+      Check(Item.Items[K].Caption=Def.IdText,'Annotator shows just the registered engine name');
+      Item.Items[K].Click;Break;
+    end;
     Started:=GetTickCount64;
     repeat Drain;until (Main.ActiveGameTree.Root.AnnotatorPV<>'') or (GetTickCount64-Started>5000);
     Check(Main.ActiveGameTree.Root.AnnotatorPV<>'','Context annotator produces a scored PV');
@@ -568,7 +590,10 @@ var Main:TMainForm;Engines:TExternalEngineList;Defs:array[0..5]of TExternalEngin
       AddOrUpdateParam(Params,'gui-engine-supports-mcts','bool','true',False);
       SaveEngineParamsToJson(Name,'hub',Params);
       Item:=Menu(Main,'Open MCTS annotator');Popup:=TPopupMenu(Item.GetParentMenu);Popup.OnPopup(Popup);
-      for K:=0 to Item.Count-1 do if Item.Items[K].Hint=EngineIdentityKey(Defs[2]) then begin Item.Items[K].Click;Break;end;
+      for K:=0 to Item.Count-1 do if Item.Items[K].Hint=EngineIdentityKey(Defs[2]) then begin
+        Check(Item.Items[K].Caption=Defs[2].IdText,'Annotator shows just the registered engine name');
+        Item.Items[K].Click;Break;
+      end;
       Mcts:=Main.TestMctsRunner;Check(Mcts<>nil,'MCTS session started');
       CheckUsage(Main,0,3,'MCTS annotator contributes a separate engine session');
       Main.SelectGameVariant(Chess);CheckUsage(Main,0,3,'Hidden MCTS remains counted without duplicate active context');
@@ -706,6 +731,7 @@ begin
   end;
   SaveExternalEngines(EnginesJsonFileName,Engines);Main:=TMainForm.Create(nil);
   try
+    CheckPlayerNames(Chess);CheckPlayerNames(Draughts);
     Main.Show;Drain;History:=TListBox(Main.FindComponent('GameHistoryList'));
     Setup:=Default(TGameSetup);Setup.Variant:=Chess;Setup.StartingFEN:='7k/5Q2/6K1/8/8/8/8/8 w - - 0 37';
     Setup.TimeControl:=ChessGuiProfile.DefaultClock;Setup.TimeControl.MinutesPerPeriod:=0.03;Setup.TimeControl.IncrementSeconds:=0;Setup.WhitePlayer:=pkRegistered;Setup.BlackPlayer:=pkRegistered;

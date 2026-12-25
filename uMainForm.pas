@@ -3141,7 +3141,7 @@ begin
       if BusyKeys.IndexOf(EngineKey) >= 0 then
         Continue;
       Item := TMenuItem.Create(Self);
-      Item.Caption := EnginePickerDisplayName(Engines[I], I + 1);
+      Item.Caption := EngineSelectionName(Engines[I], Engines);
       Item.Hint := EngineKey;
       Item.OnClick := @OpenAnalyzerClick;
       ApplyFeature(Item, gfEngines);
@@ -3264,7 +3264,7 @@ begin
       if BusyKeys.IndexOf(EngineKey) >= 0 then
         Continue;
       Item := TMenuItem.Create(Self);
-      Item.Caption := EnginePickerDisplayName(Engines[I], I + 1);
+      Item.Caption := EngineSelectionName(Engines[I], Engines);
       Item.Hint := EngineKey;
       Item.OnClick := @OpenMctsClick;
       ApplyFeature(Item, gfMcts);

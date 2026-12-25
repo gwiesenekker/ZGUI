@@ -97,7 +97,7 @@ function FindEngineByIdentityKey(AEngines: TExternalEngineList; const Key: strin
 function EngineRegistrationName(AEngine: TExternalEngineDefinition): string;
 function EnginePickerDisplayName(AEngine: TExternalEngineDefinition;
   ASlotIndex: Integer): string;
-function TournamentEngineName(Engine: TExternalEngineDefinition; Engines: TExternalEngineList): string;
+function EngineSelectionName(Engine: TExternalEngineDefinition; Engines: TExternalEngineList): string;
 function EngineNameConflict(Engine:TExternalEngineDefinition; Engines:TExternalEngineList; IgnoreIndex:Integer):string;
 function EngineRegistrationConflict(AEngine:TExternalEngineDefinition;AEngines:TExternalEngineList;IgnoreIndex:Integer=-1):string;
 procedure RefreshEngineRegistrationProblems(AEngines:TExternalEngineList);
@@ -337,7 +337,7 @@ begin
  Result+=Other.IdText+' ('+Other.ExePath+'): '+ExtractFilePath(ExpandFileName(Engine.ExePath))+
   '. Keep one registration per installed directory and executable; use separate installed copies for comparisons.';
 end;
-function TournamentEngineName(Engine: TExternalEngineDefinition; Engines: TExternalEngineList): string;
+function EngineSelectionName(Engine: TExternalEngineDefinition; Engines: TExternalEngineList): string;
 var
   I, Slot: Integer;
   function Taken(const Name: string): Boolean;
