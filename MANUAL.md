@@ -1107,7 +1107,9 @@ For a tournament game, the message includes the tournament name and game
 number. If the message says **Annotator**, choose **Close Annotator** in
 the analysis area to release it. ZGUI shows one busy engine at a time and
 resumes preparation automatically when all required engines are available.
-Byte counts appear once the copy size is known.
+The tournament log records the reason as a warning when the wait begins
+and again if the blocking engine or its activity changes. Byte counts appear
+once the copy size is known.
 
 Options, environment, feature flags and internal INI paths are copied from one
 snapshot per registration. Adjudicators get dedicated instances, including when

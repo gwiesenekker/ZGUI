@@ -5,13 +5,18 @@ uses {$IFDEF MSWINDOWS}Windows,{$ENDIF}Classes,SysUtils,Contnrs,SyncObjs,fpjson,
 const DefaultInstanceBudgetMiB = 1024;
 procedure SetInstanceBudgetMiB(Value:Integer);
 type
+ TInstanceProgress=record
+  Done,Total:Int64;
+  Detail:string;
+  WaitingForEngine:Boolean;
+ end;
  IPreparedEngineInstances=interface
   ['{41C67510-9988-4451-9790-C60D735FAEDD}']
   procedure Prepare(Capacity:Integer;Worker:TThread);
   function Available(A,B,Judge:TExternalEngineDefinition):Boolean;
   function AcquirePlan(A,B,Judge:TExternalEngineDefinition):IEngineLaunchPlan;
   function Generations:string;
-  procedure Progress(out Done,Total:Int64;out Detail:string);
+  function Progress:TInstanceProgress;
  end;
  TEngineInstancePreparation=class
  private
@@ -55,7 +60,7 @@ type
   Lock:TCriticalSection;
   Templates,Slots:TObjectList;
   Root,Detail:string;
-  OwnsRoot:Boolean;
+  OwnsRoot,WaitingForEngine:Boolean;
   DoneBytes,TotalBytes,Budget:Int64;
   Handle:THandle;
   constructor Create(Engines:TExternalEngineList;const Demands:array of Integer;const JudgeKey:string;JudgeSharesPlayer:Boolean);
@@ -65,7 +70,7 @@ type
   function AcquirePlan(A,B,Judge:TExternalEngineDefinition):IEngineLaunchPlan;
   function FindSlots(A,B,Judge:TExternalEngineDefinition;out Selected:array of TInstanceSlot):Boolean;
   function Generations:string;
-  procedure Progress(out Done,Total:Int64;out Description:string);
+  function Progress:TInstanceProgress;
  end;
  TInstancePlan=class(TInterfacedObject,IEngineLaunchPlan)
   Owner:IPreparedEngineInstances;
@@ -361,8 +366,11 @@ var I,J,Existing,Needed,K:Integer;Template:TInstanceTemplate;Slot:TInstanceSlot;
  begin
   Result:=Root+DirectorySeparator+'engine-'+IntToStr(EngineIndex)+'-'+IntToStr(SlotIndex);
  end;
- procedure Status(const Text:string);
- begin Lock.Acquire;try Detail:=Text;finally Lock.Release;end;end;
+ procedure Status(const Text:string;Busy:Boolean=False);
+ begin
+  Lock.Acquire;
+  try Detail:=Text;WaitingForEngine:=Busy;finally Lock.Release;end;
+ end;
  procedure IncludeCopies(Size:Int64;Count:Integer);
  begin
   if Count<=0 then Exit;
@@ -426,7 +434,7 @@ begin
      for J:=0 to I-1 do if Leases[J]<>nil then Leases[J].Release;
      EngineName:=Leases[I].Definition.IdText;
      if EngineName='' then EngineName:=Leases[I].Definition.ExePath;
-     Status('Waiting for '+EngineName+' ('+BusyActivity+')');
+     Status('Waiting for '+EngineName+' ('+BusyActivity+')',True);
      Sleep(20);
      Break;
     end;
@@ -553,8 +561,14 @@ begin
   Result:=Obj.AsJSON;
  finally Obj.Free;end;
 end;
-procedure TPreparedInstances.Progress(out Done,Total:Int64;out Description:string);
-begin Lock.Acquire;try Done:=DoneBytes;Total:=TotalBytes;Description:=Detail;finally Lock.Release;end;end;
+function TPreparedInstances.Progress:TInstanceProgress;
+begin
+ Lock.Acquire;
+ try
+  Result.Done:=DoneBytes;Result.Total:=TotalBytes;Result.Detail:=Detail;
+  Result.WaitingForEngine:=WaitingForEngine;
+ finally Lock.Release;end;
+end;
 destructor TInstancePlan.Destroy;
 var I:Integer;
 begin
@@ -596,11 +610,11 @@ begin Result:=(FWorker<>nil) and FWorker.Finished;end;
 function TEngineInstancePreparation.Error:string;
 begin Result:='';if Ready then Result:=TPreparationWorker(FWorker).Failure;end;
 function TEngineInstancePreparation.Status:TJSONObject;
-var Done,Total:Int64;Detail:string;
+var P:TInstanceProgress;
 begin
- FData.Progress(Done,Total,Detail);Result:=TJSONObject.Create;
- Result.Add('capacity',FCapacity);Result.Add('ready',Ready);Result.Add('done_bytes',Done);
- Result.Add('total_bytes',Total);Result.Add('detail',Detail);Result.Add('error',Error);
+ P:=FData.Progress;Result:=TJSONObject.Create;
+ Result.Add('capacity',FCapacity);Result.Add('ready',Ready);Result.Add('done_bytes',P.Done);
+ Result.Add('total_bytes',P.Total);Result.Add('detail',P.Detail);Result.Add('error',Error);
 end;
 initialization
  BudgetLock:=TCriticalSection.Create;CopyLock:=TCriticalSection.Create;

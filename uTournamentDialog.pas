@@ -49,6 +49,7 @@ type
   TTournamentDialog = class(TGuiLayoutForm)
   private
     FInstances:TEngineInstancePreparation;
+    FLastEngineWait:string;
     FInstanceGenerations,FInstanceError:string;
     FInstanceEvidenceAmended:Boolean;
     function PrepareInstances:Boolean;
@@ -3383,7 +3384,7 @@ end;
 
 function TTournamentDialog.PrepareInstances:Boolean;
 var Engines:TExternalEngineList;Demands:array of Integer;Keys,PlayerKeys:TStringList;
- I,Capacity:Integer;CopyDef:TExternalEngineDefinition;Status:TJSONObject;NewGenerations,Reason,JudgeKey:string;JudgeSharesPlayer,HasDxp:Boolean;
+ I,Capacity:Integer;CopyDef:TExternalEngineDefinition;Progress:TInstanceProgress;NewGenerations,Reason,JudgeKey:string;JudgeSharesPlayer,HasDxp:Boolean;
  procedure Add(Definition:TExternalEngineDefinition);
  var Index:Integer;
  begin
@@ -3416,17 +3417,24 @@ begin
    if HasDxp and (PlayerKeys.Count=2) and (Capacity>1) then
     raise EInvalidOperation.Create('Automatic DXP instances require isolated endpoint rebinding, which is not supported yet. Use concurrent games = 1 for this two-engine match.');
    FInstanceError:='';
+   FLastEngineWait:='';
    FInstances:=TEngineInstancePreparation.Create(Engines,Demands,JudgeKey,JudgeSharesPlayer);
   finally PlayerKeys.Free;Keys.Free;Engines.Free;end;
  end;
  FInstances.Grow(Capacity);
  if not FInstances.Ready then begin
-  Status:=FInstances.Status;
-  try
-   Reason:='Preparing engine instances: '+Status.Get('detail','');
-   if Status.Get('total_bytes',Int64(0))>0 then
-    Reason+=' ('+IntToStr(Status.Get('done_bytes',Int64(0)))+'/'+IntToStr(Status.Get('total_bytes',Int64(0)))+' bytes)';
-  finally Status.Free;end;
+  Progress:=FInstances.Data.Progress;
+  Reason:='Preparing engine instances: '+Progress.Detail;
+  if Progress.WaitingForEngine then begin
+   if FLastEngineWait<>Reason then begin
+    FLastEngineWait:=Reason;
+    LogEvent(Reason,lsWarning);
+   end;
+  end else begin
+   FLastEngineWait:='';
+   if Progress.Total>0 then
+    Reason+=' ('+IntToStr(Progress.Done)+'/'+IntToStr(Progress.Total)+' bytes)';
+  end;
   LeaveEngineQueue;
   for I:=1 to FGrid.RowCount-1 do if not IsRowRunning(I) and
     not TournamentResultIsKnown(ParseTournamentResult(FGrid.Cells[TournamentColResult,I],FProfile.FileFormat)) and

@@ -4,6 +4,11 @@ ZGUI changes, newest first, starting from the GWDGUI 3.4 baseline.
 
 ## Unreleased
 
+### Busy engine warnings — 2026-12-25
+
+- Chess and draughts tournaments now log the busy engine and its activity
+  once when preparation starts waiting and again if the blocker changes.
+
 ### Busy tournament engines — 2026-12-25
 
 - When chess or draughts tournaments wait to copy an engine, the Reason

@@ -24,6 +24,7 @@ var List,Other:TExternalEngineList;OtherDef:TExternalEngineDefinition;OtherPrep:
    try Detail:=Status.Get('detail','');finally Status.Free;end;
   until (Pos(Expected,Detail)>0) or Prep.Ready or (GetTickCount64-Started>5000);
   Check(Pos(Expected,Detail)>0,'Expected '+Expected+', got '+Detail+' '+Prep.Error);
+  Check(Prep.Data.Progress.WaitingForEngine,'Busy engine sets warning state');
  end;
 begin
  if ParamStr(1)='--peer' then begin
@@ -161,7 +162,9 @@ begin
   Check(OtherLease.Acquired,'Waiting on one installation releases the other');
   FreeAndNil(Lease);
   WaitForBlocker('Baseline (Playing black in Trial, game 3)');
-  FreeAndNil(OtherLease);Wait(Prep);FreeAndNil(Prep);
+  FreeAndNil(OtherLease);Wait(Prep);
+  Check(not Prep.Data.Progress.WaitingForEngine,'Successful preparation clears warning state');
+  FreeAndNil(Prep);
   // Cancelling preparation waiting on a source lease must be prompt and leak-free.
   Lease:=TEngineLaunchLease.Create(A);Lease.Acquire;
   Prep:=TEngineInstancePreparation.Create(List,[2,2]);Prep.Grow(2);Sleep(40);

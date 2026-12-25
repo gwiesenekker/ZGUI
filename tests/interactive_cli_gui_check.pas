@@ -469,7 +469,7 @@ end;
 procedure ConcurrentMatch(V:TGameVariant;const A,B:string);
 var Ballot:TStringList;FileName,Args,State,PairText,SprtText,SavedName:string;J,Snapshot:TJSONObject;
  Fixture,MessageText:string;Stream:TFileStream;Analyzer:TAnalyzerRunnerThread;
- HumanSetup:TGameSetup;Runner:TGameRunnerThread;Observer:THumanGameObserver;Expected:string;
+ HumanSetup:TGameSetup;Runner:TGameRunnerThread;Observer:THumanGameObserver;Expected:string;Events:TSynEdit;Warnings:Integer;
  Setup:TGameSetup;Id,I,Active,BeforeGames:Integer;D:TTournamentDialog;Concurrency:TEdit;Grid:TStringGrid;Tick:QWord;
  procedure CheckDepthLabels;
  var Bounds:TRect;K,Found:Integer;
@@ -546,6 +546,13 @@ begin
     until (Pos(Expected,State)>0) or (GetTickCount64-Tick>5000);
     Check((Pos(Expected,State)>0) and (Pos('0/0 bytes',State)=0),
      'Reason identifies busy engine and activity without empty progress: '+State);
+    // Several scheduler ticks and ten waiting rows must produce one warning.
+    Tick:=GetTickCount64;
+    repeat Pump until GetTickCount64-Tick>=1100;
+    Events:=TSynEdit(D.FindComponent('TournamentEventLog'));Warnings:=0;
+    for I:=0 to Events.Lines.Count-1 do
+     if Pos('[WARNING] '+State,Events.Lines[I])>0 then Inc(Warnings);
+    Check(Warnings=1,'One log warning for the displayed busy-engine reason');
    finally
     if Analyzer<>nil then begin Analyzer.PostShutdown;Analyzer.WaitFor;Analyzer.Free;end;
     if Runner<>nil then begin Runner.PostStop;Runner.WaitFor;Runner.Free;end;
