@@ -74,7 +74,9 @@ begin
    if (Definition=nil) or (EngineIdentityKey(Definition)<>S.EngineKey) then raise EConvertError.Create('Missing adjudicator registration');
    if Token.IsCancelled then raise EAbort.Create('Cancelled');
    if LaunchDefinition=nil then LaunchDefinition:=Definition;
-   E:=CreateGameEngine(LaunchDefinition);E.StopToken:=Token;E.OnLog:=OnLog;
+   E:=CreateGameEngine(LaunchDefinition);
+   E.LaunchActivity:='Time forfeit adjudicator';
+   E.StopToken:=Token;E.OnLog:=OnLog;
    if not (ecAnalysis in E.Capabilities) then raise EConvertError.Create('Adjudicator does not support analysis');
    E.SetGamePonderAllowed(False);
    if not E.LaunchAndInit then raise EConvertError.Create('Adjudicator launch failed: '+E.LastError);

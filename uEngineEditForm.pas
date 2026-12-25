@@ -871,6 +871,7 @@ begin
     CloseRunningEngine;
     if Engine.Kind=eekUci then begin
       FUciEngine:=TUciEngine.Create(Engine);
+      FUciEngine.LaunchActivity:='Engine editor';
       FUciEngine.ConfigureOptions(FCapturedParams);
       FUciEngine.OnLog:=@UciLog;
       FUciInit:=FUciEngine.BeginInitialize;
@@ -890,7 +891,7 @@ begin
       Exit;
     end;
     try
-      FRawLaunchLease:=TEngineLaunchLease.Create(Engine);FRawLaunchLease.Acquire;
+      FRawLaunchLease:=TEngineLaunchLease.Create(Engine);FRawLaunchLease.Acquire('Engine editor');
     except on E:Exception do begin FreeAndNil(FRawLaunchLease);Log('[cannot lease engine: '+E.Message+']');Exit;end;end;
     try
       WriteEngineIniFile(Engine.IniFileName, Engine.IniContent, Engine);

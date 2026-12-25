@@ -2943,6 +2943,7 @@ begin
   ASetup.WhiteEngine:=EngineForRow(ARow,True);ASetup.BlackEngine:=EngineForRow(ARow,False);
   if (ASetup.WhiteEngine=nil) or (ASetup.BlackEngine=nil) then
   begin FGrid.Cells[TournamentColReason,ARow]:='Missing engine';Exit;end;
+  ASetup.TournamentGameDescription:=TournamentName+', game '+IntToStr(ARow);
   ASetup.TournamentLabel[gsWhite]:=FGrid.Cells[TournamentColWhite,ARow];
   ASetup.TournamentLabel[gsBlack]:=FGrid.Cells[TournamentColBlack,ARow];
   ASetup.StartingFEN:=StartingFENForRow(ARow);
@@ -3421,7 +3422,10 @@ begin
  FInstances.Grow(Capacity);
  if not FInstances.Ready then begin
   Status:=FInstances.Status;
-  try Reason:='Preparing engine instances: '+Status.Get('detail','')+' ('+IntToStr(Status.Get('done_bytes',Int64(0)))+'/'+IntToStr(Status.Get('total_bytes',Int64(0)))+' bytes)';
+  try
+   Reason:='Preparing engine instances: '+Status.Get('detail','');
+   if Status.Get('total_bytes',Int64(0))>0 then
+    Reason+=' ('+IntToStr(Status.Get('done_bytes',Int64(0)))+'/'+IntToStr(Status.Get('total_bytes',Int64(0)))+' bytes)';
   finally Status.Free;end;
   LeaveEngineQueue;
   for I:=1 to FGrid.RowCount-1 do if not IsRowRunning(I) and

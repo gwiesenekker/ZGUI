@@ -369,6 +369,7 @@ begin
       FEngineLifetimeLock.Acquire;
       try
         FEngine := CreateGameEngine(FEngineDefinition);
+        FEngine.LaunchActivity:=DisplayName;
         if not (ecAnalysis in FEngine.Capabilities) then raise EInvalidOperation.Create('Engine does not support analysis');
         if (FRunMode=armMcts) and not (ecHubMcts in FEngine.Capabilities) then raise EInvalidOperation.Create('Engine does not support Hub MCTS');
         FEngine.StopToken := FStopToken;

@@ -14,7 +14,17 @@ procedure Run;
 var List,Other:TExternalEngineList;OtherDef:TExternalEngineDefinition;OtherPrep:TEngineInstancePreparation;A,B:TExternalEngineDefinition;Prep:TEngineInstancePreparation;
  Snapshot:IPreparedEngineInstances;One,Two,Three:IEngineLaunchPlan;Status:TJSONObject;U1,U2:TUciEngine;H1,H2:THubEngine;
  Text:TStringList;Line,SourceA,SourceB,DirectoryA,DirectoryB,DataPath,PrivateA,PrivateB,OriginalKey,Generations,BigFile,AliasDir,RuntimeIni:string;
- Stream:TFileStream;Failed:Boolean;Lease:TEngineLaunchLease;Tick:QWord;ByteValue:Byte;
+ Stream:TFileStream;Failed:Boolean;Lease,OtherLease:TEngineLaunchLease;Tick:QWord;ByteValue:Byte;
+ procedure WaitForBlocker(const Expected:string);
+ var Started:QWord;Detail:string;
+ begin
+  Started:=GetTickCount64;
+  repeat
+   Sleep(10);Status:=Prep.Status;
+   try Detail:=Status.Get('detail','');finally Status.Free;end;
+  until (Pos(Expected,Detail)>0) or Prep.Ready or (GetTickCount64-Started>5000);
+  Check(Pos(Expected,Detail)>0,'Expected '+Expected+', got '+Detail+' '+Prep.Error);
+ end;
 begin
  if ParamStr(1)='--peer' then begin
   Text:=TStringList.Create;Text.Text:='private';Text.SaveToFile('canary');Text.Free;
@@ -25,7 +35,7 @@ begin
   end;Halt(0);
  end;
  Check(GetEnvironmentVariable('ZGUI_ENGINE_INSTANCE_CACHE')<>'','Tests use a private cache');
- List:=TExternalEngineList.Create;Other:=nil;OtherPrep:=nil;Prep:=nil;U1:=nil;U2:=nil;H1:=nil;H2:=nil;Lease:=nil;
+ List:=TExternalEngineList.Create;Other:=nil;OtherPrep:=nil;Prep:=nil;U1:=nil;U2:=nil;H1:=nil;H2:=nil;Lease:=nil;OtherLease:=nil;
  Text:=TStringList.Create;
  try
   SourceA:=InstallEngineFixture(ParamStr(0),'instances-a');SourceB:=InstallEngineFixture(ParamStr(0),'instances-b');
@@ -139,6 +149,19 @@ begin
   Check(Prep.Ready and (Pos('1024 MiB',Prep.Error)>0) and (Pos('additional bytes',Prep.Error)>0),'Copy-size preflight rejects oversized batch');
   Status:=Prep.Status;try Check(Status.Get('done_bytes',Int64(-1))=0,'No bytes copied before size rejection');finally Status.Free;end;
   FreeAndNil(Prep);DeleteFile(BigFile);
+  // The blocker can change as different installations become available.
+  Lease:=TEngineLaunchLease.Create(A);Lease.Acquire('Annotator');
+  Prep:=TEngineInstancePreparation.Create(List,[2,2]);Prep.Grow(2);
+  WaitForBlocker('Candidate (Annotator)');
+  OtherLease:=TEngineLaunchLease.Create(B);Tick:=GetTickCount64;
+  repeat
+   if OtherLease.TryAcquire('Playing black in Trial, game 3',Line) then Break;
+   Sleep(5);
+  until GetTickCount64-Tick>5000;
+  Check(OtherLease.Acquired,'Waiting on one installation releases the other');
+  FreeAndNil(Lease);
+  WaitForBlocker('Baseline (Playing black in Trial, game 3)');
+  FreeAndNil(OtherLease);Wait(Prep);FreeAndNil(Prep);
   // Cancelling preparation waiting on a source lease must be prompt and leak-free.
   Lease:=TEngineLaunchLease.Create(A);Lease.Acquire;
   Prep:=TEngineInstancePreparation.Create(List,[2,2]);Prep.Grow(2);Sleep(40);
@@ -160,7 +183,7 @@ begin
   Check(not Snapshot.Available(A,B,nil),'DXP source is never multiplied even with spare UCI capacity');
   One:=nil;Snapshot:=nil;FreeAndNil(Prep);B.Kind:=eekHub;
 
- finally Snapshot:=nil;One:=nil;Two:=nil;Three:=nil;H2.Free;H1.Free;U2.Free;U1.Free;Prep.Free;OtherPrep.Free;Other.Free;Lease.Free;DeleteFile(DataPath+'/large-readonly');List.Free;Text.Free;end;
+ finally Snapshot:=nil;One:=nil;Two:=nil;Three:=nil;H2.Free;H1.Free;U2.Free;U1.Free;Prep.Free;OtherPrep.Free;Other.Free;Lease.Free;OtherLease.Free;DeleteFile(DataPath+'/large-readonly');List.Free;Text.Free;end;
 end;
 begin
  Run;

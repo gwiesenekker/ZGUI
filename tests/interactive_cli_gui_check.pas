@@ -1,6 +1,6 @@
 program interactive_cli_gui_check;
 {$mode objfpc}{$H+}
-uses {$IFDEF UNIX}cthreads,{$ENDIF} uEngineInstances,uEngineInstallationFixture, uCliProtocolOutput,Interfaces,SynEdit,Forms,Classes,SysUtils,Controls,StdCtrls,
+uses {$IFDEF UNIX}cthreads,{$ENDIF} uGameRunnerThread,uGameOrchestrator,uAnalyzerRunnerThread,uEngineInstances,uEngineInstallationFixture, uCliProtocolOutput,Interfaces,SynEdit,Forms,Classes,SysUtils,Controls,StdCtrls,
  ExtCtrls,Grids,Dialogs,Menus,uEnginesDialog,FPJSON,JSONParser,uMainForm,uSprtPanel,uSprt,uTournamentDialog,uTournamentHostForm,
  uTournamentStorage,uGamePosition,uChessPosition,uDraughtsPosition,uGameGuiProfile,
  uEngineRegistry,uEngineParamsJson,uGameSetupTypes,uDraughtsHubEngine,uChessUciEngine,uGuiDialogs,
@@ -457,9 +457,19 @@ begin
  J:=Response('query_tournament id='+IntToStr(Id)+' pairs=true','OK');
  try Check(TJSONArray(J.Find('pairs')).AsJSON=Base,'Restored schedule has identical full snapshot');finally J.Free;end;
 end;
+type THumanGameObserver=class
+ Running:LongInt;
+ procedure Snapshot(Sender:TObject;Value:TGameRunnerSnapshot);
+end;
+procedure THumanGameObserver.Snapshot(Sender:TObject;Value:TGameRunnerSnapshot);
+begin
+ if Value.State=gosRunning then InterlockedExchange(Running,1);
+ Value.Free;
+end;
 procedure ConcurrentMatch(V:TGameVariant;const A,B:string);
 var Ballot:TStringList;FileName,Args,State,PairText,SprtText,SavedName:string;J,Snapshot:TJSONObject;
- Fixture,MessageText:string;Stream:TFileStream;
+ Fixture,MessageText:string;Stream:TFileStream;Analyzer:TAnalyzerRunnerThread;
+ HumanSetup:TGameSetup;Runner:TGameRunnerThread;Observer:THumanGameObserver;Expected:string;
  Setup:TGameSetup;Id,I,Active,BeforeGames:Integer;D:TTournamentDialog;Concurrency:TEdit;Grid:TStringGrid;Tick:QWord;
  procedure CheckDepthLabels;
  var Bounds:TRect;K,Found:Integer;
@@ -510,7 +520,37 @@ begin
    Check((not D.IsRunning) and (Main.TestGameCount=BeforeGames),'Failed preparation starts no games');
    Check(Pos('additional bytes',Grid.Cells[TournamentColReason,1])>0,'Failure gives the batch estimate');
    SetInstanceBudgetMiB(8);
-   Check(D.StartTournament(MessageText,True)=tsrStarted,'Play retries the same rows after raising the budget');
+   Analyzer:=nil;Runner:=nil;Observer:=THumanGameObserver.Create;
+   try
+    if V=Chess then begin
+     Analyzer:=TAnalyzerRunnerThread.Create(Setup.WhiteEngine,nil,nil,nil);
+     Analyzer.Start;Tick:=GetTickCount64;
+     repeat Pump until Analyzer.Started or (GetTickCount64-Tick>5000);
+     Check(Analyzer.Started,'Chess annotator is running');
+     Expected:='Annotator';
+    end else begin
+     HumanSetup:=Default(TGameSetup);HumanSetup.Variant:=V;
+     HumanSetup.StartingFEN:=V.DefaultStartingFEN;HumanSetup.TimeControl:=GameGuiProfileFor(V).DefaultClock;
+     HumanSetup.WhitePlayer:=pkHuman;HumanSetup.BlackPlayer:=pkRegistered;HumanSetup.BlackEngine:=Setup.WhiteEngine;
+     Runner:=TGameRunnerThread.Create(HumanSetup,42,@Observer.Snapshot,nil,V);Runner.Start;
+     Tick:=GetTickCount64;
+     repeat Pump until (InterlockedCompareExchange(Observer.Running,0,0)=1) or (GetTickCount64-Tick>5000);
+     Check(Observer.Running=1,'Human vs Hub game is running');
+     Expected:='Playing black in Game 42 against Human';
+    end;
+    Check(D.StartTournament(MessageText,True)=tsrStarted,'Play retries the same rows after raising the budget');
+    Expected:='Waiting for '+A+' ('+Expected+')';
+    Tick:=GetTickCount64;
+    repeat
+     Pump;State:=Grid.Cells[TournamentColReason,1];
+    until (Pos(Expected,State)>0) or (GetTickCount64-Tick>5000);
+    Check((Pos(Expected,State)>0) and (Pos('0/0 bytes',State)=0),
+     'Reason identifies busy engine and activity without empty progress: '+State);
+   finally
+    if Analyzer<>nil then begin Analyzer.PostShutdown;Analyzer.WaitFor;Analyzer.Free;end;
+    if Runner<>nil then begin Runner.PostStop;Runner.WaitFor;Runner.Free;end;
+    Observer.Free;
+   end;
    WaitActive(2);
    CheckDepthLabels;
   finally

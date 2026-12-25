@@ -13,13 +13,14 @@ type
  TEngineLaunchLease=class
  private
   FDefinition:TExternalEngineDefinition;
-  FLogicalKey:string;
+  FLogicalKey,FActivity:string;
   FKeys:TStringList;
   FAcquired,FPublishReservation:Boolean;
  public
   constructor Create(Definition:TExternalEngineDefinition;PublishReservation:Boolean=False);
   destructor Destroy;override;
-  procedure Acquire;
+  function TryAcquire(const Activity:string;out BusyActivity:string):Boolean;
+  procedure Acquire(const Activity:string='');
   procedure Release;
   property Definition:TExternalEngineDefinition read FDefinition;
   property LogicalKey:string read FLogicalKey;
@@ -48,19 +49,34 @@ destructor TEngineLaunchLease.Destroy;
 begin
  Release;FKeys.Free;FDefinition.Free;inherited;
 end;
-procedure TEngineLaunchLease.Acquire;
-var I:Integer;
+procedure TEngineLaunchLease.Acquire(const Activity:string);
+var BusyActivity:string;
+begin
+ if not TryAcquire(Activity,BusyActivity) then
+  raise EInvalidOperation.Create('Engine installation or endpoint is already in use: '+FDefinition.IdText+' ('+BusyActivity+')');
+end;
+function TEngineLaunchLease.TryAcquire(const Activity:string;out BusyActivity:string):Boolean;
+var I,N:Integer;
 begin
  LeaseLock.Acquire;
  try
-  if FAcquired then Exit;
-  // Check all resources before taking any: no partial acquisition or waiting.
-  for I:=0 to FKeys.Count-1 do if Busy.IndexOf(FKeys[I])>=0 then
-   raise EInvalidOperation.Create('Engine installation or endpoint is already in use: '+FDefinition.IdText);
-  for I:=0 to FKeys.Count-1 do Busy.Add(FKeys[I]);
+  BusyActivity:='';
+  if FAcquired then Exit(True);
+  // Busy borrows the owner until Release. Copy its description under the
+  // same lock so callers never need to access another thread's engine.
+  for I:=0 to FKeys.Count-1 do begin
+   N:=Busy.IndexOf(FKeys[I]);
+   if N>=0 then begin
+    BusyActivity:=TEngineLaunchLease(Busy.Objects[N]).FActivity;
+    Exit(False);
+   end;
+  end;
+  FActivity:=Activity;
+  if FActivity='' then FActivity:='another engine session';
+  for I:=0 to FKeys.Count-1 do Busy.AddObject(FKeys[I],Self);
   if FPublishReservation then for I:=0 to FKeys.Count-1 do
    if Copy(FKeys[I],1,7)<>'launch-' then PreparationKeys.Add(FKeys[I]);
-  FAcquired:=True;
+  FAcquired:=True;Result:=True;
  finally LeaseLock.Release;end;
 end;
 procedure TEngineLaunchLease.Release;

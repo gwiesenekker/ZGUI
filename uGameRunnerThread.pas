@@ -640,6 +640,15 @@ var
     try
       if FSetup.TournamentLabel[ASide]<>'' then
         LEngine.EngineName:=FSetup.TournamentLabel[ASide];
+      if FSetup.TournamentGameDescription<>'' then
+        LEngine.LaunchActivity:=FSetup.TournamentGameDescription
+      else begin
+        LEngine.LaunchActivity:='Game '+IntToStr(FGameId);
+        if ASide=gsWhite then
+          LEngine.LaunchActivity:=LEngine.LaunchActivity+' against '+PlayerDisplayName(FSetup.BlackPlayer,FBlackEngine)
+        else LEngine.LaunchActivity:=LEngine.LaunchActivity+' against '+PlayerDisplayName(FSetup.WhitePlayer,FWhiteEngine);
+      end;
+      LEngine.LaunchActivity:='Playing '+SideToString(ASide)+' in '+LEngine.LaunchActivity;
       LEngine.SetGamePonderAllowed(not FSetup.ForcePonderOff);
       LEngine.StopToken := FStopToken;
       AddGameLogLines(LEngine.StateLog);

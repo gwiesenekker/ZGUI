@@ -1099,6 +1099,16 @@ tournament that used private instances also retains that policy, even at 1, and
 checks the current generation. A settings/template change after play began marks SPRT evidence
 amended; it does not change the calculation or recorded opening order.
 
+If an original engine is busy, the **Reason** column identifies the engine
+and its current use. For example,
+`Waiting for Scan 3.1 (engine6) (Playing black in Game 42 against Human)`
+means Scan is playing in a separate game.
+For a tournament game, the message includes the tournament name and game
+number. If the message says **Annotator**, choose **Close Annotator** in
+the analysis area to release it. ZGUI shows one busy engine at a time and
+resumes preparation automatically when all required engines are available.
+Byte counts appear once the copy size is known.
+
 Options, environment, feature flags and internal INI paths are copied from one
 snapshot per registration. Adjudicators get dedicated instances, including when
 one is also a player. Writable files stay private. Private instances are reused

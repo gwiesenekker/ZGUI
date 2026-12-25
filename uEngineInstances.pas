@@ -354,7 +354,7 @@ type
  end;
 var I,J,Existing,Needed,K:Integer;Template:TInstanceTemplate;Slot:TInstanceSlot;
  Leases:array of TEngineLaunchLease;Manifest:TStringList;Bytes,Estimate:Int64;
- Directory,Full,Ini,Config:string;Acquired,CopyLocked:Boolean;
+ Directory,Full,Ini,Config,BusyActivity,EngineName:string;Acquired,CopyLocked:Boolean;
  Copies:array of TDataCopy;
  CopyItem:TDataCopy;
  function SlotDirectory(EngineIndex,SlotIndex:Integer):string;
@@ -420,11 +420,16 @@ begin
   // Capture sources together, without holding one while waiting for another.
   repeat
    CheckCancel(Worker);Acquired:=True;
-   try for I:=0 to High(Leases) do if Leases[I]<>nil then Leases[I].Acquire;
-   except on E:EInvalidOperation do begin
-    Acquired:=False;for J:=0 to High(Leases) do if Leases[J]<>nil then Leases[J].Release;
-    Status('Waiting for original engines to be idle for their snapshots');Sleep(20);
-   end;end;
+   for I:=0 to High(Leases) do
+    if (Leases[I]<>nil) and not Leases[I].TryAcquire('Another tournament snapshot',BusyActivity) then begin
+     Acquired:=False;
+     for J:=0 to I-1 do if Leases[J]<>nil then Leases[J].Release;
+     EngineName:=Leases[I].Definition.IdText;
+     if EngineName='' then EngineName:=Leases[I].Definition.ExePath;
+     Status('Waiting for '+EngineName+' ('+BusyActivity+')');
+     Sleep(20);
+     Break;
+    end;
   until Acquired;
   // One filesystem preparation at a time; a busy source never holds this lock.
   while not CopyLock.TryEnter do begin

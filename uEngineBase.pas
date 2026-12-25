@@ -38,6 +38,7 @@ type
   TGameEngine = class
   private
     FLaunchLease: TEngineLaunchLease;
+    FLaunchActivity:string;
     FEngineName: string;
     FMoveTimeLimitMs: Integer;
     FUnexpectedExit: Boolean;
@@ -102,6 +103,7 @@ type
       const ACode: string = '');
     property State: TEngineState read GetCurrentState;
   public
+    property LaunchActivity:string read FLaunchActivity write FLaunchActivity;
     function StopRequested: Boolean;
     constructor Create(const AEngineName: string = 'Engine'); virtual;
     destructor Destroy; override;
@@ -302,7 +304,7 @@ begin
   Result:=FLaunchLease.Definition;
 end;
 procedure TGameEngine.AcquireLaunchLease;
-begin if FLaunchLease<>nil then FLaunchLease.Acquire;end;
+begin if FLaunchLease<>nil then FLaunchLease.Acquire(FLaunchActivity);end;
 procedure TGameEngine.ReleaseLaunchLease;
 begin if FLaunchLease<>nil then FLaunchLease.Release;end;
 

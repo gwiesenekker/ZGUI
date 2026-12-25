@@ -4,6 +4,13 @@ ZGUI changes, newest first, starting from the GWDGUI 3.4 baseline.
 
 ## Unreleased
 
+### Busy tournament engines — 2026-12-25
+
+- When chess or draughts tournaments wait to copy an engine, the Reason
+  column now names the busy engine and its current activity. For tournament
+  games it includes the tournament name, game number and side. Copy progress
+  no longer shows `0/0 bytes` while waiting.
+
 ### Tournament log messages — 2026-12-25
 
 - Closing a chess or draughts tournament now logs a warning for each game
