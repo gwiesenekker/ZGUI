@@ -518,7 +518,11 @@ begin
    Tick:=GetTickCount64;
    repeat Pump until not D.IsRunning or (GetTickCount64-Tick>10000);
    Check((not D.IsRunning) and (Main.TestGameCount=BeforeGames),'Failed preparation starts no games');
-   Check(Pos('additional bytes',Grid.Cells[TournamentColReason,1])>0,'Failure gives the batch estimate');
+   State:=Grid.Cells[TournamentColReason,1];
+   Check((Pos('MiB of additional space',State)>0) and (Pos(A+' (',State)>0) and
+    (Pos(B+' (',State)>0),'Failure identifies both engines and the batch estimate');
+   Check(Pos('[ERROR] Engine instance preparation failed: '+Copy(State,Pos('Engine instances need',State),MaxInt),
+    TSynEdit(D.FindComponent('TournamentEventLog')).Text)>0,'Budget error logged with per-engine estimates');
    SetInstanceBudgetMiB(8);
    Analyzer:=nil;Runner:=nil;Observer:=THumanGameObserver.Create;
    try

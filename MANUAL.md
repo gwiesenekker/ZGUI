@@ -1142,8 +1142,13 @@ whole number of MiB. ZGUI saves the setting in `prefs.json` as
 
 The new limit applies to subsequent preparations and increases in concurrency.
 Lowering it leaves active games running. If preparation exceeds the budget,
-the Reason column shows the additional bytes needed and the bytes already
-reserved. Raise the budget or reduce concurrency, then click **Play** to retry
+the Reason column and tournament log show the additional space needed,
+each engine’s share and the space already reserved in MiB, the same
+unit as the configured budget. To reduce copying, use
+**gui-readonly-data** to mark files and directories the engine never
+modifies, such as endgame tablebases (EGTBs).
+If symbolic links are unavailable, private copies still count against the
+budget. You can also raise the budget or reduce concurrency, then click **Play** to retry
 the same pairing. Files written later by engines can use additional space.
 
 Cache location: **$XDG_CACHE_HOME/ZGUI/engine-instances**, or

@@ -4,6 +4,12 @@ ZGUI changes, newest first, starting from the GWDGUI 3.4 baseline.
 
 ## Unreleased
 
+### Engine copy budget — 2026-12-25
+
+- The copy budget error now lists each engine’s estimated space in MiB
+  and suggests sharing files and directories the engine never modifies,
+  such as endgame tablebases, through `gui-readonly-data`.
+
 ### Busy engine warnings — 2026-12-25
 
 - Chess and draughts tournaments now log the busy engine and its activity

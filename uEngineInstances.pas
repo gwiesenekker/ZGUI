@@ -358,8 +358,8 @@ type
   Size:Int64;
  end;
 var I,J,Existing,Needed,K:Integer;Template:TInstanceTemplate;Slot:TInstanceSlot;
- Leases:array of TEngineLaunchLease;Manifest:TStringList;Bytes,Estimate:Int64;
- Directory,Full,Ini,Config,BusyActivity,EngineName:string;Acquired,CopyLocked:Boolean;
+ Leases:array of TEngineLaunchLease;Manifest:TStringList;Bytes,Estimate,BeforeEngine:Int64;
+ Directory,Full,Ini,Config,BusyActivity,EngineName,Breakdown:string;Acquired,CopyLocked:Boolean;
  Copies:array of TDataCopy;
  CopyItem:TDataCopy;
  function SlotDirectory(EngineIndex,SlotIndex:Integer):string;
@@ -403,13 +403,22 @@ var I,J,Existing,Needed,K:Integer;Template:TInstanceTemplate;Slot:TInstanceSlot;
    Copies[High(Copies)]:=Item;
   end;
  end;
+ function FormatMiB(Size:Int64):string;
+ const UnitBytes=1024*1024;
+ begin
+  if Size=0 then Exit('0 MiB');
+  if Size<UnitBytes div 10 then Exit('<'+FormatFloat('0.0',0.1)+' MiB');
+  Result:=FormatFloat('0.0',Size/UnitBytes)+' MiB';
+ end;
  procedure Reserve(Amount:Int64);
  begin
   BudgetLock.Acquire;
   try
    if (Amount>0) and (Amount>Int64(BudgetMiB)*1048576-ReservedBytes) then
-    raise EInOutError.CreateFmt('Engine instances need %d additional bytes with %d bytes already reserved. '+
-     'Reduce concurrent games or raise the %d MiB copy budget in Engines.',[Amount,ReservedBytes,BudgetMiB]);
+    raise EInOutError.CreateFmt('Engine instances need %s of additional space (%s already reserved). By engine: %s. '+
+     'Reduce concurrent games, mark files and directories that the engine never modifies '+
+     '(such as EGTBs) as read-only in gui-readonly-data, or raise the %d MiB copy budget in Engines.',
+     [FormatMiB(Amount),FormatMiB(ReservedBytes),Breakdown,BudgetMiB]);
    Inc(ReservedBytes,Amount);Inc(Budget,Amount);
   finally BudgetLock.Release;end;
  end;
@@ -444,7 +453,7 @@ begin
    CheckCancel(Worker);Status('Waiting for copy capacity');Sleep(20);
   end;
   CopyLocked:=True;
-  Estimate:=0;
+  Estimate:=0;Breakdown:='';
   for I:=0 to Templates.Count-1 do begin
    CheckCancel(Worker);Template:=TInstanceTemplate(Templates[I]);
    if Template.Parent.Kind=eekDxp then begin
@@ -458,6 +467,7 @@ begin
     end;
     Continue;
    end;
+   BeforeEngine:=Estimate;
    if Template.Directory='' then begin
     LoadEngineDefinitionParams(Template.Parent,LowerCase(Template.Parent.KindText),Template.Params);
     Ini:=EngineParamValue(Template.Params,'gui-ini-file',Template.Parent.IniFileName);
@@ -487,6 +497,13 @@ begin
    if Int64(Capacity)*Template.Multiplicity<Needed then Needed:=Capacity*Template.Multiplicity;
    IncludeCopies(Template.Bytes,Needed-Existing);
    for K:=Existing to Needed-1 do PrepareData(SlotDirectory(I,K));
+   // Include the template, new instances and any data that could not be linked.
+   if Estimate>BeforeEngine then begin
+    EngineName:=Template.Parent.IdText;
+    if EngineName='' then EngineName:=Template.Parent.ExePath;
+    if Breakdown<>'' then Breakdown+=', ';
+    Breakdown+=EngineName+' ('+FormatMiB(Estimate-BeforeEngine)+')';
+   end;
   end;
   // Size the entire batch before creating any template or executable copy.
   Reserve(Estimate);Lock.Acquire;try TotalBytes:=DoneBytes+Estimate;finally Lock.Release;end;

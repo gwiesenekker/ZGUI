@@ -60,7 +60,8 @@ begin
   try
    Prep:=TEngineInstancePreparation.Create(List,[2,2]);Prep.Grow(2);
    Tick:=GetTickCount64;while not Prep.Ready and (GetTickCount64-Tick<5000) do Sleep(5);
-   Check(Prep.Ready and (Pos('additional bytes',Prep.Error)>0),'Fallback copies count against the budget');
+   Check(Prep.Ready and (Pos('MiB of additional space',Prep.Error)>0),'Fallback copies count against the budget');
+   Check(Pos('Candidate (',Prep.Error)>0,'Fallback copies identify their engine');
    Status:=Prep.Status;
    try Check(Status.Get('done_bytes',Int64(-1))=0,'Fallback rejected before copying');
    finally Status.Free;end;
@@ -147,7 +148,13 @@ begin
   try Stream.Position:=DefaultBudgetBytes+1;Stream.WriteBuffer(ByteValue,1);finally Stream.Free;end;
   Prep:=TEngineInstancePreparation.Create(List,[2,2]);Prep.Grow(2);
   Tick:=GetTickCount64;while not Prep.Ready and (GetTickCount64-Tick<5000) do Sleep(5);
-  Check(Prep.Ready and (Pos('1024 MiB',Prep.Error)>0) and (Pos('additional bytes',Prep.Error)>0),'Copy-size preflight rejects oversized batch');
+  Check(Prep.Ready and (Pos('1024 MiB',Prep.Error)>0) and (Pos('MiB of additional space',Prep.Error)>0),'Copy-size preflight rejects oversized batch');
+  Check((Pos('0 MiB already reserved',Prep.Error)>0) and (Pos(' bytes',Prep.Error)=0),
+    'Amounts use MiB in budget errors');
+  Check((Pos('Candidate (',Prep.Error)>0) and (Pos('Baseline (',Prep.Error)>0),
+    'Budget diagnostic names both contributors');
+  Check((Pos('EGTBs',Prep.Error)>0) and (Pos('gui-readonly-data',Prep.Error)>0),
+    'Copy budget error suggests sharing read-only tablebases');
   Status:=Prep.Status;try Check(Status.Get('done_bytes',Int64(-1))=0,'No bytes copied before size rejection');finally Status.Free;end;
   FreeAndNil(Prep);DeleteFile(BigFile);
   // The blocker can change as different installations become available.
