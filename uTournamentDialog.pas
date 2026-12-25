@@ -102,7 +102,7 @@ type
     FVerifiedPdnFingerprint: string;
     FStorageNotice: string;
     FTournamentId: string;
-    FStorageError: string;
+    FStorageError, FLastSaveFailure: string;
     FGrid: TStringGrid;
     FConcurrentGamesEdit: TEdit;
     FIncrementEdit: TEdit;
@@ -175,6 +175,7 @@ type
     procedure ClearPairingsClick(Sender: TObject);
     procedure ClearStaleRunningReasons;
     procedure AutoSaveTournament;
+    procedure NoteSuccessfulSave;
     procedure SaveTournamentSnapshot(const AFileName: string);
     procedure EnsureStoragePaths;
     function StartNewTournamentStorage: Boolean;
@@ -1166,7 +1167,7 @@ procedure TTournamentDialog.ClearTournamentGameRefs;
 begin
   FreeAndNil(FInstances);FInstanceGenerations:='';FInstanceError:='';FInstanceEvidenceAmended:=False;
   FGameRecords.Clear;
-  FLogTimer.Enabled:=False;FLogDirty:=False;FLogSaveError:='';
+  FLogTimer.Enabled:=False;FLogDirty:=False;FLogSaveError:='';FLastSaveFailure:='';
   FLogEntries:=nil;
   FEventLog.ResetLines;
   if FRunningGames = nil then
@@ -1473,10 +1474,19 @@ begin
   Result := FPdnFileName;
 end;
 
+procedure TTournamentDialog.NoteSuccessfulSave;
+begin
+  FStorageError:='';
+  if FLastSaveFailure='' then Exit;
+  FLastSaveFailure:='';
+  LogEvent('Tournament saved again after an earlier failure');
+  // Persist the recovery notice before a reset can detach the saved file.
+  LogTimerTick(nil);
+end;
+
 procedure TTournamentDialog.AutoSaveTournament;
 begin
   if FLoadingTournament or FReadOnly then Exit;
-  FStorageError := '';
   try
     ReadSettings;ReadForfeit;MaxConcurrentGames;
     EnsureStoragePaths;
@@ -1487,11 +1497,15 @@ begin
       SaveTournamentSnapshot(FFileName);
     end;
     FFileLocks.KeepOnly(FFileName,FPdnFileName);
+    NoteSuccessfulSave;
   except
     on E: Exception do
     begin
       FStorageError := E.Message;
-      LogEvent('Save failed: '+FStorageError,lsError);
+      if FLastSaveFailure<>E.Message then begin
+        FLastSaveFailure:=E.Message;
+        LogEvent('Save failed: '+E.Message,lsError);
+      end;
       FRunning := False;
       LeaveEngineQueue;
       if FTimer <> nil then
@@ -2676,7 +2690,7 @@ begin
       raise EInOutError.Create('Tournament saved, but could not remove recovery JSON');
   end;
   FFileLocks.KeepOnly(FFileName,FPdnFileName);
-  FStorageError := '';
+  NoteSuccessfulSave;
   UpdateButtons;
 end;
 
@@ -3467,7 +3481,7 @@ begin
     // Report once per failure. Retry on the next event or save, without
     // marking the game results as unsaved or starting a timer loop.
     on E:Exception do
-      if FLogSaveError<>E.Message then begin
+      if (FLastSaveFailure='') and (FLogSaveError<>E.Message) then begin
         FLogSaveError:=E.Message;
         LogEvent('Could not save tournament log: '+E.Message,lsError);
         FLogTimer.Enabled:=False;
@@ -3702,7 +3716,7 @@ begin
 end;
 
 procedure TTournamentDialog.SummarizePlay;
-var Row:Integer;Recovered,Failed,Stopped,Unretried:string;
+var Row:Integer;Recovered,Failed,Stopped,Unretried,Crashes,Timeouts,OtherErrors:string;
   procedure AppendNumber(var List:string);
   begin
     if List<>'' then List:=List+', ';
@@ -3716,6 +3730,7 @@ var Row:Integer;Recovered,Failed,Stopped,Unretried:string;
   end;
 begin
   Recovered:='';Failed:='';Stopped:='';Unretried:='';
+  Crashes:='';Timeouts:='';OtherErrors:='';
   for Row:=1 to FGameRecords.Count do begin
     if (GameRecord(Row).PlayEvent in [peRefereeStop,pePlayError]) and
        (GameRecord(Row).Attempt=2) and (GameRecord(Row).LaunchRetry=lrSucceeded) then
@@ -3725,10 +3740,17 @@ begin
       peRecovered: AppendNumber(Recovered);
       peRetryFailed: AppendNumber(Failed);
       peRefereeStop: AppendNumber(Stopped);
-      pePlayError: LogEvent('Game '+IntToStr(Row)+' ended without a result - '+
-        FGrid.Cells[TournamentColReason,Row],lsError);
+      pePlayError:
+        case GameRecord(Row).Interruption.Kind of
+          ikCrash: AppendNumber(Crashes);
+          ikTimeout: AppendNumber(Timeouts);
+          else AppendNumber(OtherErrors);
+        end;
     end;
   end;
+  Report(lsError,Crashes,' interrupted by an engine crash');
+  Report(lsError,Timeouts,' interrupted by a search timeout');
+  Report(lsError,OtherErrors,' had other play or recording errors');
   Report(lsWarning,Recovered,' launched after rescheduling');
   Report(lsWarning,Stopped,' stopped by the referee');
   Report(lsError,Unretried,' failed to launch');

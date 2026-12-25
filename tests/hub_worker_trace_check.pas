@@ -1,6 +1,6 @@
 program hub_worker_trace_check;
 {$mode objfpc}{$H+}
-uses {$IFDEF UNIX}cthreads,{$ENDIF} Classes, SysUtils, uDraughtsHubEngine,
+uses {$IFDEF UNIX}cthreads,{$ENDIF} Classes, SysUtils, uProcessEngineWorker, uDraughtsHubEngine,
   uDraughtsPosition, uGamePosition, uDraughtsBoard, uEngineRegistry, uEngineBase;
 procedure Fake;
 var Line: string; Stream: TFileStream; Active: Boolean;
@@ -51,6 +51,9 @@ var Def: TExternalEngineDefinition; Engine: THubEngine; Moves: TStringList;
 begin
   RegisterDefaultGameVariant(DraughtsVariant);
   if ParamStr(1)='--fake-trace' then begin Fake; Halt; end;
+  if (NextWorkerNoticeMs(0)<>10000) or (NextWorkerNoticeMs(10000)<>60000) or
+     (NextWorkerNoticeMs(60000)<>300000) or (NextWorkerNoticeMs(300000)<>600000) or
+     (NextWorkerNoticeMs(600000)<>1200000) then raise Exception.Create('Worker notices must back off');
   Root:=GetEnvironmentVariable('GWDGUI_ROOT'); if Root='' then Root:=GetCurrentDir;
   Trace:=GetTempFileName(GetTempDir,'hub'); Def:=TExternalEngineDefinition.Create; Moves:=TStringList.Create;
   Engine:=nil;

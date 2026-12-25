@@ -16,7 +16,7 @@ type
   public
     BoolResult: Boolean;
     StringResult,ErrorMessage: string;
-    AutoFree: Boolean;
+    AutoFree, IsSearch: Boolean;
     constructor Create(const AKind: string); reintroduce;
     destructor Destroy; override;
     procedure SignalCompleted;
@@ -59,7 +59,7 @@ type
     procedure FrameData(const AText: string; ALines: TStrings);
     procedure AddReceivedLine(const Line: string);
     function TakeReceivedLine(const APrefix: string; out ALine: string): Boolean;
-    function WaitForLine(const APrefix: string; ATimeoutMs: Integer; out ALine: string): Boolean;
+    function WaitForLine(const APrefix: string; ATimeoutMs: Integer; out ALine: string; LogTimeout:Boolean=True): Boolean;
     procedure SendLine(const Line: string);
     procedure PrepareLaunch(Definition: TExternalEngineDefinition; const Params: TEngineParamArray; Args: TStrings);
     procedure StopProcess;
@@ -67,9 +67,13 @@ type
     property WaitOutcome:TWaitOutcome read FWaitOutcome;
     property LastWaitFailure:string read GetLastWaitFailure;
   end;
+function SearchTimeoutMessage(const Expected:string;TimeoutMs:Integer):string;
+function NextWorkerNoticeMs(ElapsedMs:QWord):QWord;
+procedure WaitForEngineCommand(Command:TThreadMessage; Completed:TSimpleEvent;
+  Queue:TThreadMessageQueue; IsSearch:Boolean; WriteLog:TWorkerLog; const ErrorText:string);
 implementation
 uses uProcessOutputLines;
-const WorkerWaitPollMs=1000; WorkerWaitLogMs=10000;
+const WorkerWaitPollMs=1000;
 type
   TProcessWorkerThread=class(TThread)
     Owner: TProcessEngineWorker;
@@ -164,32 +168,43 @@ begin
   end;
   FProcess.Close;
 end;
+function SearchTimeoutMessage(const Expected:string;TimeoutMs:Integer):string;
+begin
+  Result:='Search timeout; expected='+Expected+'; timeout_ms='+IntToStr(TimeoutMs);
+end;
+
+// Absolute elapsed thresholds, independent of the protocol and its deadlines.
+function NextWorkerNoticeMs(ElapsedMs:QWord):QWord;
+begin
+  if ElapsedMs<10000 then Exit(10000);
+  if ElapsedMs<60000 then Exit(60000);
+  if ElapsedMs<300000 then Exit(300000);
+  Result:=ElapsedMs*2;
+end;
+
+procedure WaitForEngineCommand(Command:TThreadMessage; Completed:TSimpleEvent;
+  Queue:TThreadMessageQueue; IsSearch:Boolean; WriteLog:TWorkerLog; const ErrorText:string);
+var StartTick,ElapsedMs,NextNotice:QWord; WaitResult:TWaitResult; Notice:string;
+begin
+  StartTick:=GetTickCount64;
+  NextNotice:=NextWorkerNoticeMs(0);
+  repeat
+    WaitResult:=Completed.WaitFor(WorkerWaitPollMs);
+    if WaitResult=wrSignaled then Exit;
+    if WaitResult=wrError then raise ESyncObjectException.Create(ErrorText);
+    ElapsedMs:=GetTickCount64-StartTick;
+    if ElapsedMs<NextNotice then Continue;
+    if IsSearch then Notice:='engine still searching'
+    else Notice:='worker command still waiting; command='+Command.Kind;
+    WriteLog(Notice+'; elapsed_ms='+IntToStr(ElapsedMs)+'; queue_count='+IntToStr(Queue.Count));
+    NextNotice:=NextWorkerNoticeMs(ElapsedMs);
+  until False;
+end;
+
 procedure TProcessEngineWorker.WaitForWorkerCommand(ACommand: TThreadMessage;
   ACompleted: TSimpleEvent; const AErrorText: string);
-var
-  ElapsedMs: QWord;
-  LastLogTick: QWord;
-  StartTick: QWord;
-  WaitResult: TWaitResult;
 begin
-  StartTick := GetTickCount64;
-  LastLogTick := StartTick;
-  repeat
-    WaitResult := ACompleted.WaitFor(WorkerWaitPollMs);
-    if WaitResult = wrSignaled then
-      Exit;
-    if WaitResult = wrError then
-      raise ESyncObjectException.Create(AErrorText);
-
-    if GetTickCount64 - LastLogTick >= WorkerWaitLogMs then
-    begin
-      ElapsedMs := GetTickCount64 - StartTick;
-      Log('worker command still waiting; command=' + ACommand.Kind +
-        '; elapsed_ms=' + IntToStr(ElapsedMs) +
-        '; queue_count=' + IntToStr(FQueue.Count));
-      LastLogTick := GetTickCount64;
-    end;
-  until False;
+  WaitForEngineCommand(ACommand,ACompleted,FQueue,TProcessEngineCommand(ACommand).IsSearch,@Log,AErrorText);
 end;
 
 function TProcessEngineWorker.QueueBoolCommand(ACommand: TObject): Boolean;
@@ -293,7 +308,7 @@ begin
 end;
 
 function TProcessEngineWorker.WaitForLine(const APrefix: string; ATimeoutMs: Integer;
-  out ALine: string): Boolean;
+  out ALine: string; LogTimeout:Boolean): Boolean;
 var
   StartTick: QWord;
 begin
@@ -326,7 +341,7 @@ begin
     Sleep(25);
   until (ATimeoutMs>=0) and (GetTickCount64 - StartTick >= QWord(ATimeoutMs));
   FWaitOutcome:=woTimeout;
-  Log('wait timeout; expected=' + APrefix + '; timeout_ms=' +
+  if LogTimeout then Log('wait timeout; expected=' + APrefix + '; timeout_ms=' +
     IntToStr(ATimeoutMs));
 end;
 

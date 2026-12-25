@@ -87,7 +87,7 @@ type
     destructor Destroy; override;
   end;
 constructor TUciCommand.Create(AKind: TUciCommandKind);
-begin inherited Create('uci-'+IntToStr(Ord(AKind))); Operation:=AKind; Moves:=TStringList.Create; AutoFree:=AKind in [ucData,ucAccepted]; end;
+begin inherited Create('uci-'+IntToStr(Ord(AKind))); Operation:=AKind; IsSearch:=AKind=ucThink; Moves:=TStringList.Create; AutoFree:=AKind in [ucData,ucAccepted]; end;
 destructor TUciCommand.Destroy;
 begin Moves.Free; inherited; end;
 constructor TUciEngine.Create(Definition: TExternalEngineDefinition);
@@ -121,7 +121,7 @@ begin InterlockedExchange(FCancel,1); end;
 procedure TUciEngine.Fault(const Text: string);
 begin
   InterlockedExchange(FCancel,1); FFaulted:=True; FSearching:=False; FFaultText:=Text;
-  ClearPonder; SetLastError(Text); ChangeState(esError,Text); Log('error; '+Text);
+  ClearPonder; SetLastError(Text); ChangeState(esError,Text);
 end;
 procedure TUciEngine.RequireReady;
 begin
@@ -498,13 +498,14 @@ begin
   if FixedDepthSearch then WaitMs:=FClock.DepthWaitMs
   else if Elapsed>=QWord(SearchWaitMs) then WaitMs:=0
   else WaitMs:=SearchWaitMs-Integer(Elapsed);
-  if (WaitMs=0) or not FWorker.WaitForLine('bestmove',WaitMs,Line) then begin
+  if (WaitMs=0) or not FWorker.WaitForLine('bestmove',WaitMs,Line,False) then begin
     if StopRequested then Exit('');
     if FFaulted then raise EInvalidOperation.Create(LastError);
     if FWorker.WaitOutcome=woStopping then Exit('');
     if (WaitMs=0) or (FWorker.WaitOutcome=woTimeout) then MarkMoveTimedOut
     else if FWorker.WaitOutcome=woExited then MarkUnexpectedExit(FWorker.Process);
-    Line:='UCI bestmove not received: '+FWorker.LastWaitFailure;
+    if MoveTimedOut then Line:=SearchTimeoutMessage('bestmove',WaitMs)
+    else Line:='UCI bestmove not received: '+FWorker.LastWaitFailure;
     Fault(Line); FWorker.StopProcess;
     if MoveTimedOut then Exit('');
     raise EInvalidOperation.Create(Line);

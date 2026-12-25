@@ -134,7 +134,7 @@ type
 
 implementation
 
-uses uSocketSafety,uProcessOutputLines,uHubSearchInfo,uEngineFeatureFlags;
+uses uProcessEngineWorker,uSocketSafety,uProcessOutputLines,uHubSearchInfo,uEngineFeatureFlags;
 
 {$IFDEF UNIX}
 const
@@ -233,8 +233,6 @@ type
 const
   DxpLaunchListenTimeoutMs = 5000;
   DxpLaunchSocketTimeoutMs = 120000;
-  DxpWorkerWaitPollMs = 1000;
-  DxpWorkerWaitLogMs = 10000;
 
 constructor TDxpWorkerCommand.Create(AKind: TDxpWorkerCommandKind);
 const
@@ -631,30 +629,9 @@ end;
 
 procedure TDxpEngine.WaitForWorkerCommand(ACommand: TThreadMessage;
   ACompleted: TSimpleEvent; const AErrorText: string);
-var
-  ElapsedMs: QWord;
-  LastLogTick: QWord;
-  StartTick: QWord;
-  WaitResult: TWaitResult;
 begin
-  StartTick := GetTickCount64;
-  LastLogTick := StartTick;
-  repeat
-    WaitResult := ACompleted.WaitFor(DxpWorkerWaitPollMs);
-    if WaitResult = wrSignaled then
-      Exit;
-    if WaitResult = wrError then
-      raise ESyncObjectException.Create(AErrorText);
-
-    if GetTickCount64 - LastLogTick >= DxpWorkerWaitLogMs then
-    begin
-      ElapsedMs := GetTickCount64 - StartTick;
-      Log('worker command still waiting; command=' + ACommand.Kind +
-        '; elapsed_ms=' + IntToStr(ElapsedMs) +
-        '; queue_count=' + IntToStr(FWorkerQueue.Count));
-      LastLogTick := GetTickCount64;
-    end;
-  until False;
+  WaitForEngineCommand(ACommand,ACompleted,FWorkerQueue,
+    TDxpWorkerCommand(ACommand).CommandKind=dwcStartThinking,@Log,AErrorText);
 end;
 
 function TDxpEngine.QueueBoolCommand(ACommand: TObject): Boolean;
@@ -1233,11 +1210,9 @@ begin
   if FStopping or StopRequested then
     Exit;
   MarkMoveTimedOut;
-  Log('DXP wait timeout; expected=DXP_MOVE or DXP_GAMEEND; timeout_ms=' +
-    IntToStr(ATimeoutMs));
   // A silent peer must not keep thinking after the game is lost on time.
   DoStop;
-  ChangeState(esError, 'engine move deadline expired');
+  ChangeState(esError, SearchTimeoutMessage('DXP_MOVE or DXP_GAMEEND',ATimeoutMs));
 end;
 
 function TDxpEngine.WaitForGameEndAcknowledgement(ATimeoutMs: Integer): Boolean;

@@ -4,6 +4,15 @@ ZGUI changes, newest first, starting from the GWDGUI 3.4 baseline.
 
 ## Unreleased
 
+### Game and tournament logs — 2026-12-25
+
+- Chess and draughts tournament summaries group interrupted games by cause.
+  The detailed reason stays on each game's result line.
+- A persistent tournament save failure produces one error per change in
+  the failure message and an information entry when saving succeeds again.
+- UCI, Hub and DXP searches report progress at increasing intervals. Search
+  timeouts and final game results no longer repeat across adjacent log lines.
+
 ### CLI busy-engine diagnostics — 2026-12-25
 
 - `list_engines` now returns `busy` and `busy_reason` for every chess and

@@ -95,8 +95,6 @@ implementation
 uses uHubSearchInfo,uEngineFeatureFlags;
 
 const
-  HubWorkerWaitPollMs = 1000;
-  HubWorkerWaitLogMs = 10000;
   HubSearchStopTimeoutMs = 10000;
 
 type
@@ -180,6 +178,7 @@ const
 begin
   inherited Create(CommandNames[AKind]);
   FCommandKind := AKind;
+  IsSearch:=AKind=hwcStartThinking;
   FMoves := TStringList.Create;
   AutoFree := AKind=hwcProcessData;
 end;
@@ -406,8 +405,9 @@ begin
       if ElapsedMs >= QWord(ATimeoutMs) then Break;
       RemainingMs := ATimeoutMs - Integer(ElapsedMs);
     end;
-    if not WaitForLine('done', RemainingMs, Line) then
-      Exit(False);
+    Result:=FWorker.WaitForLine('done',RemainingMs,Line,False);
+    FWaitOutcome:=FWorker.WaitOutcome;
+    if not Result then Exit;
 
     MoveText := ExtractDoneMove(Line);
     if MoveText <> '' then
@@ -422,7 +422,7 @@ begin
   until False;
 
   FWaitOutcome:=woTimeout;
-  Log('wait timeout; expected=done move; timeout_ms=' + IntToStr(ATimeoutMs));
+  Result:=False;
 end;
 
 function THubEngine.DrainDoneLinesAfterStop(AQuietMs: Integer): Integer;
@@ -696,14 +696,15 @@ begin
   ChangeState(esWaitingForDone,'search started; waiting for done');
   if FGameMode and (FClock.FixedDepth>0) then Budget:=FClock.DepthWaitMs;
   if not WaitForDoneMove(Budget,Result) then begin
-    Failure:=WaitFailureText[FWaitOutcome];
+    Failure:='waiting for done move failed; reason='+WaitFailureText[FWaitOutcome];
     if FWaitOutcome=woExited then MarkUnexpectedExit(FWorker.Process);
     if FWaitOutcome=woTimeout then begin
       MarkMoveTimedOut;
+      Failure:=SearchTimeoutMessage('done move',Budget);
       if FGameMode and (FClock.FixedDepth>0) then FWorker.StopProcess
       else try DoStopSearch;except on E:Exception do Log('timed-out search could not be stopped; message='+E.Message);end;
     end;
-    ChangeState(esError,'waiting for done move failed; reason='+Failure);Result:='';
+    ChangeState(esError,Failure);Result:='';
   end;
   FBestMove:=Result;
 end;

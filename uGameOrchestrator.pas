@@ -432,19 +432,12 @@ begin
 end;
 
 procedure TGameOrchestrator.FinishGame(const AResult, AReason: string);
-var
-  LReason: string;
 begin
   FGameEndReason := Trim(AReason);
   FGameResult := Trim(AResult);
   if FGameResult = '' then
     FGameResult := '*';
-
-  LReason := 'result=' + FGameResult;
-  if Trim(AReason) <> '' then
-    LReason := LReason + '; ' + Trim(AReason);
-  ChangeState(gosGameOver, LReason);
-  LogMessage('game finished; result=' + FGameResult + '; reason=' + Trim(AReason));
+  ChangeState(gosGameOver,'game finished; result='+FGameResult+'; reason='+FGameEndReason);
 end;
 
 procedure TGameOrchestrator.FinishOnTimeout(AExpired: TGameSide;

@@ -88,6 +88,11 @@ begin
     Check(G.State=Expected,'Game state for '+Mode+': '+OrchestratorStateToString(G.State));
     if Mode='cancel' then Check((G.GameResult='*') and not E.MoveTimedOut and (G.UsedSeconds[gsWhite]>0) and (G.MoveHistory.Count=0),'Stop accounts elapsed time without a move or timeout/result');
     if Mode='crash' then Check(Raised and (G.GameResult='*') and not E.MoveTimedOut,'Crash policy is error with unfinished result');
+    if (Mode='silent') and (Depth>0) then begin
+      Check((Count(E.StateLog.Text,'Search timeout; expected=bestmove; timeout_ms=1000')=1) and
+        (Pos('wait timeout; expected=bestmove',E.StateLog.Text)=0),'Single engine timeout with expected reply and budget');
+      Check(Count(G.Log.Text,G.GameEndReason)=1,'Orchestrator records the final reason once');
+    end;
     if (Mode='silent') and (Depth>0) then
       Check(E.MoveTimedOut and (G.GameResult='*') and (G.MoveHistory.Count=0) and
         (GetTickCount64-Tick>=1000) and (Pos('timeout',G.GameEndReason)>0),'Silent fixed-depth search remains unresolved')

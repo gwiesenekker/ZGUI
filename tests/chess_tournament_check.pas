@@ -347,6 +347,33 @@ begin
  Check(Log.Text=Original,'Restoring filters preserves order');
 end;
 
+procedure CheckSaveNotices(H:THost;D:TTournamentDialog;Events:TSynEdit;const FileName:string);
+var Tick:QWord;Episode:Integer;
+ function LinesWith(const Text:string):Integer;
+ var I:Integer;
+ begin
+  Result:=0;
+  for I:=0 to Events.Lines.Count-1 do if Pos(Text,Events.Lines[I])>0 then Inc(Result);
+ end;
+begin
+ for Episode:=1 to 2 do begin
+  Check(RenameFile(FileName,FileName+'.backup'),'Move fixture aside');
+  try
+   Check(CreateDir(FileName),'Block JSON replacement');
+   try
+    D.SetSelectedResult('1-0');D.SetSelectedResult('0-1');
+    Tick:=GetTickCount64;
+    repeat Pump(H,D) until GetTickCount64-Tick>=1200;
+    Check((D.StorageError<>'') and (LinesWith('[ERROR] Save failed: ')=Episode) and
+      (LinesWith('Could not save tournament log: ')=0),'One save error, including deferred flush');
+   finally RemoveDir(FileName);end;
+  finally Check(RenameFile(FileName+'.backup',FileName),'Restore fixture');end;
+  D.SetSelectedResult('1/2-1/2');D.SaveTournamentToFile(FileName);
+  Check((D.StorageError='') and (LinesWith('[INFO] Tournament saved again')=Episode),
+    'One recovery notice per failure episode');
+ end;
+end;
+
 procedure CheckStopAndFailure(const Mode:string);
 var H:THost;D:TTournamentDialog;Grid:TStringGrid;Tick:QWord;Keys:TStringList;I:Integer;
  Setup:TGameSetup;SawLiveRetry:Boolean;WhiteKey,BlackKey:string;
@@ -481,8 +508,9 @@ begin
   end;
   if Mode='crash' then begin
    CheckLogColour(Events,'[ERROR] Game 1 result *',clRed);
-   CheckLogColour(Events,'[ERROR] Game 1 ended without a result - ',clRed);
-   Check(Pos('process exited',Events.Lines[Events.Lines.Count-2])>0,'Summary preserves engine exit reason');
+   CheckLogColour(Events,'[ERROR] Game 1 interrupted by an engine crash',clRed);
+   Check((Pos('process exited',Events.Text)>0) and (Pos('ended without a result -',Events.Text)=0),
+     'Crash detail stays on the game result line');
    Saved:=Contents(FileName);
    Data:=ReadTournamentDocument(FileName,gffPgn);
    try
@@ -496,6 +524,7 @@ begin
     Check(Pos('different',Contents(FileName))>0,'Log flush respects tournament identity');
    finally Data.Free;WriteFile(FileName,Saved);end;
   end;
+  if Mode='silent' then CheckSaveNotices(H,D,Events,FileName);
   D.SetSelectedResult('1/2-1/2');D.SaveTournamentToFile(FileName);
   if Mode='crash' then Check(Pos('Could not save tournament log',Contents(FileName))>0,
     'Next successful save includes pending log entries');

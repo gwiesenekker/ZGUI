@@ -579,6 +579,12 @@ why play ended. Stopping a game leaves it unfinished unless a final result was
 already established; engine/protocol errors are reported rather than silently
 awarded as time losses.
 
+For long moves, **engine still searching** appears after 10 seconds, one
+minute and five minutes, then at doubling intervals. These notices do not
+change the clock or search limit. On a search timeout the engine log
+identifies the expected reply and the limit in milliseconds. The
+orchestrator records the game result and reason together.
+
 In **chess**, checkmate wins and stalemate draws. Fivefold repetition and the
 75-move rule are automatic draws. ZGUI also accepts available threefold and
 50-move claims immediately, including claims through an intended legal move;
@@ -1123,6 +1129,8 @@ the main game log. They identify game starts, results and reasons, errors,
 and referee actions such as changing a result or rescheduling a game.
 Closing a tournament logs each game stopped by the close as **[WARNING]**.
 Its result stays `*`. Engine crashes still appear as **[ERROR]**.
+The summary groups game numbers by cause, including crashes and search
+timeouts. See each game's result line for the engine, side and details.
 
 The tournament JSON file keeps the complete event log, including the final
 summary when play finishes or the referee stops the tournament. Each entry
@@ -1131,8 +1139,10 @@ and a `message`. Game results, reasons and engine diagnostics remain separate.
 
 Each tournament save includes all events so far. ZGUI saves any remaining
 events within about a second and flushes pending entries on close. A log-only
-save leaves the PGN or PDN file unchanged. If this write fails, the log
-reports the error separately from game result errors. While the tab stays
+save leaves the PGN or PDN file unchanged. A log-only failure is reported
+separately unless a tournament save failure is already active. Repeated
+attempts with the same save error produce one message. The next successful
+tournament save adds a recovery notice. While the tab stays
 open, ZGUI keeps the pending entries and retries when another event arrives
 or you save the tournament.
 
