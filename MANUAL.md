@@ -1,6 +1,6 @@
 # ZGUI User Manual
 
-Updated 25 November 2026.
+Updated 25 December 2026.
 
 ZGUI plays, analyses and stores orthodox chess and international 10×10 draughts.
 Chess uses UCI engines and PGN files; draughts uses Hub/DXP engines and PDN files.
@@ -42,513 +42,6 @@ save both standalone documents and tournament records; Cancel leaves them open.
 Finish or stop a database import before replacing its window or closing ZGUI.
 Board colours, notation fonts/styles, evaluation ranges and score-history colours
 are independent for chess and draughts. ZGUI restores the last selected game on startup.
-
-## Command-line interface
-
-### Starting a saved tournament
-
-Use the normal ZGUI executable; the tournament opens live in the Tournaments
-window, using the same Play action, clocks, engine reservations and scheduler as
-manual play. Both chess and draughts saved tournament JSON files are supported.
-
-```text
-zgui run_tournament file="GWD-Kingsrow.json"
-zgui.exe run_tournament --file "C:\Tournaments\GWD versus Kingsrow.json"
-zgui run_tournament "tournament.json"
-zgui --help
-zgui help run_tournament
-```
-
-Relative filenames use the directory from which you launch ZGUI. The saved file
-supplies the engines, time control, concurrency, pairing and any embedded opening
-ballot; the original ballot file is not needed. Configure these in the GUI and
-save the tournament before launching it this way.
-
-This continues eligible unplayed games. Completed results and referee decisions
-are preserved; stopped or failed games require the existing Reschedule action.
-An already-running tournament in the same window is selected without starting it
-twice. The main board selects the tournament's game once. Later background games
-follow the Game History rule: automatically switch only when the previously
-selected game was last in the list, fully finished and in live-follow mode.
-Browsing an earlier game or a clicked move preserves the current view. Select a
-game row to watch its board and moves.
-
-Help and startup errors are shown in the GUI, including on Windows. The GUI stays
-open after completion, and its Stop and Save/Discard/Cancel controls keep their
-normal behavior. Launching another command starts another ZGUI process; engine
-reservations coordinate tournaments and annotators within one process.
-
-A tournament snapshot and its publication file are protected against simultaneous
-writing by another ZGUI process. A second process reports that exclusive access
-failed. Small `.lock` sidecar files remain after closing; their presence alone does
-not block opening, and operating-system locks release automatically after a crash.
-Playing and saving require writable directories. An archive in a read-only folder
-opens for viewing with “read-only” in its tab and caption; Play, Save, pairing,
-settings edits and referee changes are disabled. Closing that view does not save
-or prompt to save. A file locked by another ZGUI is still refused. Older ZGUI
-versions do not participate in this protection.
-
-### Interactive terminal and pipe commands
-
-Run `zgui --cli` to open the normal GUI with a `zgui>` terminal prompt. On Windows,
-interactive input gets its own console window so it does not compete with cmd or
-PowerShell. When input is redirected, ZGUI preserves the pipe/file handles and
-prints no prompt. Close ZGUI through its GUI; the dedicated console's close menu
-is disabled to preserve the normal save and stop handling.
-
-The initial commands are:
-
-```text
-list_engines
-run_tournament engine1="GWD multi-cut" engine2="GWD 8.1279" ballot="ballot2.fen" time=600 moves=75
-query_tournament id=1
-```
-
-`list_engines` reports registered names, session-local numeric IDs, identity keys,
-game/protocol and executable availability. It does not launch engines. Names must
-be unambiguous. Instead of `engine1`/`engine2`, you can use `engine1_id`/`engine2_id`
-or `engine1_key`/`engine2_key`; supply exactly one selector per participant. IDs are
-not reused for a new identity; refresh the list after changing an engine's path,
-protocol ID, arguments or INI configuration. Identity keys can be stored in
-scripts, but those changes can invalidate them too. Saved UCI option values do
-not change the key or its session ID; a key is not a snapshot of engine settings.
-
-`run_tournament` creates a two-engine match in a normal visible tournament tab and
-returns its tournament ID when the existing start action accepts it. It does not
-wait for games to finish or engines to become free. Both engines must belong to
-the same game: UCI is chess; Hub and DXP are draughts. Without a ballot it creates
-an ordinary double round-robin; a ballot creates two colour-reversed game rows per
-position, preserving the position's side to move and duplicate entries.
-
-Optional settings: `name`, `ballot`, `shuffle_opening_pairs`, `fixed_depth`, `fixed_depth_timeout`, `time` (seconds per period), `moves` (zero for
-sudden death), `increment` (fractional seconds allowed) and `concurrent`. Omitted
-clock settings use the selected game's existing GUI defaults. Use a decimal point
-in commands even if GUI edits use a decimal comma. Relative paths use the launch
-directory. Each participant must have its own installed directory and executable.
-Conflicting registrations are rejected before pairing. The legacy
-`allow_shared_executable` flag cannot override this rule.
-
-For two UCI engines or two Hub engines, you can replace the clock settings with a fixed search depth.
-
-```text
-run_tournament engine1="GWD candidate" engine2="GWD baseline" ballot="ballot2.fen" fixed_depth=8 fixed_depth_timeout=120 concurrent=2
-```
-
-This interactive `run_tournament` form creates a match. The separate one-shot
-startup form `zgui run_tournament file="saved.json"` opens a saved event. Do not
-combine that startup command with `--cli`.
-
-`query_tournament` reads the current event without changing its board or saved
-files. Wins, draws and losses are from **engine1's perspective**, regardless of its
-colour. `games_completed` counts known effective results; `*` is unresolved or
-pending, never a draw. `pairs_completed` counts openings with both colour-reversed
-results known. Thus 25 completed games can mean only 12 complete opening pairs.
-Referee overrides count; archived replay attempts do not. Rescheduling or correcting
-results can reduce these counts. IDs are valid for the current session; closed,
-replaced or structurally changed events are reported explicitly.
-
-Add `pairs=true` to request the complete pair snapshot:
-
-```text
-query_tournament id=1 pairs=true
-```
-
-Omitting pairs, or setting `pairs=false`, keeps the existing aggregate-only
-response. The option accepts true or false. The extra `pairs` array contains
-**every scheduled opening occurrence**, including incomplete pairs, ordered by
-its saved opening number. For example, the added field can contain:
-
-```json
-{"pairs":[{"pair":1,"fen":"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1","games":[1,2],"results":[1,0.5]},{"pair":2,"fen":"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1","games":[3,4],"results":[null,0]}]}
-```
-
-This is an excerpt; the full response also contains the usual aggregate fields.
-FENs use the stored starting-position spelling; ballot positions are normalized
-when loaded. Each entry has:
-
-| Pair field | Meaning |
-| --- | --- |
-| `pair` | One-based scheduled opening number. Duplicate FEN entries retain distinct pair numbers. |
-| `fen` | Stored starting FEN shared by both games. |
-| `games` | Two game numbers, in their stored scheduled row order. |
-| `results` | Two corresponding scores from engine1's perspective: 1 for win, 0.5 for draw, 0 for loss, null for unfinished or unresolved. The scale is the same for chess and draughts. |
-
-The current two-engine ballot generator schedules games 1/2, 3/4 and so on,
-but pair membership is read from the saved opening number and validated against
-the FEN and reversed engine colours. Completion order does not change it. Equal
-FENs remain separate scheduled occurrences; no grouping or sorting by FEN is used.
-Without a ballot, the two colour-reversed games form one pair.
-
-Scores reflect the current effective results, including referee overrides;
-rescheduling clears the affected score to null. Archived replay attempts are not
-included. Each query rebuilds the snapshot from the existing tournament state,
-and reloading the same saved event reconstructs its pair results. Session IDs
-retain their existing lifetime; automatic reconnect or binding a saved event
-after a ZGUI restart is separate functionality.
-
-An external paired-SPRT runner should consume the **contiguous completed prefix**:
-process pairs in pair-number order and wait when either result is null, even if
-later pairs are complete. Keep the statistical hypotheses, pair-count categories,
-likelihood calculation and stopping decision in that runner, or request the shared
-calculation with `sprt=true` (see below). At its first boundary
-crossing, record the deciding pair and call `stop_tournament`; any later finished
-games remain in ZGUI's match record outside that decision sample. ZGUI does not
-automatically stop at an external decision boundary.
-
-Add `sprt=true` to include the live pane's calculation:
-
-```text
-query_tournament id=1 pairs=true sprt=true
-```
-
-The optional `sprt` object uses the candidate/baseline and hypotheses currently
-selected in that tournament tab. Its perspective can differ from the ordinary
-engine1 aggregate and `pairs` array. Omitted or false leaves the response unchanged.
-`sprt` accepts true or false. Available reports contain:
-
-| Field | Meaning |
-| --- | --- |
-| `available`, `model` | Availability and `paired-logistic-v1` (paired logistic-Elo GSPRT). An unavailable report contains `reason`. |
-| `candidate_key`, `baseline_key` | Exact engine registration identities selected in the pane. |
-| `elo0`, `elo1`, `alpha`, `beta`, `mode` | Current design and provenance, described in section 7.7. |
-| `counts` | Five counts in pair-score order: 0, 0.5, 1, 1.5, 2. Only the decision sample counts. |
-| `pairs_total`, `pairs_complete`, `pairs_included`, `prefix_complete` | Scheduled, complete, included and contiguous-complete-prefix pair counts. |
-| `waiting_at_pair` | First unfinished pair number, or 0 if none. |
-| `later_complete` | Complete pairs outside the included sample. |
-| `llr`, `lower_bound`, `upper_bound` | Current generalized log-likelihood ratio and decision boundaries. |
-| `decision`, `decision_pair` | `continue`, `h0` or `h1`; first crossing's opening number (0 before crossing). |
-| `automatic_stop` | Always false. The external runner may call `stop_tournament`. |
-
-Querying does not edit saved files. The current interactive IDs still refer only
-to CLI-created two-engine matches. The GUI pane also supports selecting a
-head-to-head comparison inside a multi-engine tournament. Changing a CLI match's
-schedule retains the existing `MATCH_CHANGED` protection.
-
-Query states are `error`, `stopping`, `completed`, `running`, `waiting`, `attention`
-or `stopped`, with that precedence. The response includes total/completed/active/
-pending/unresolved games, complete pairs, wins/draws/losses, referee-result count and
-a reason. `attention` means an unresolved stopped/failed row needs referee action.
-GUI Stop and normal referee controls remain available. A GUI modal dialog causes
-commands to return `BUSY`; retry after it closes. In `--cli` sessions, engine-failure
-notices appear in the existing analysis log without a blocking popup. Ordinary
-GUI sessions keep their engine-problem dialogs. New background games use the
-same conditional automatic-follow rule as Game History.
-
-`stop_tournament id=N` requests the same asynchronous Stop action as the GUI
-button for that CLI-created tournament. The `OK` JSON acknowledgement contains
-`command` and `tournament`; it does not wait for engines to finish. Poll
-`query_tournament id=N` until `games_active` reaches zero and the state is no
-longer `stopping`. Stopped active games use **Referee stopped tournament** and
-remain unresolved for referee action; completed results and unplayed rows are
-preserved. The tab stays open. Stopping a queued tournament removes its waiting
-request without launching its games. Repeated stops are harmless. Other
-tournaments continue. Unknown, closed or replaced tournament IDs are refused,
-and an open modal dialog returns `BUSY`, just as for other commands.
-
-Each nonblank command receives one physical UTF-8 line: `OK ` or `ERROR ` followed
-by JSON. Lists are JSON arrays in that one response. Prompts go to stderr only
-when input and output are terminals. Ordinary RTL/Lazarus stdout is redirected
-to stderr before GUI initialization; only protocol responses use the original
-stdout. Keep stderr separate from stdout in scripts (do not merge them with
-`2>&1`). Engine processes retain their own protocol pipes.
-For automation, keep stdin/stdout pipes open, send commands, read one response per
-command and poll `query_tournament`. Input EOF detaches command input and leaves
-ZGUI and its tournaments open; do not wait for application exit as a completion
-signal. On Unix, Ctrl+C at the prompt cancels the input line while engines continue;
-background terminal input waits until the job is foreground. Ctrl+D ends Unix
-input; on Windows use Ctrl+Z then Enter. Closing the GUI cancels blocked terminal
-I/O and follows the existing save/stop dialogs.
-
-Command text accepts single and double quotes. Unquoted backslashes are literal,
-so `ballot=C:\Matches\ballot2.fen` works. Inside double quotes only `\"` and `\\`
-are escapes; other backslashes remain literal. Single quotes preserve all
-backslashes, useful for UNC paths: `ballot='\\server\share\my ballot.fen'`.
-Commands are single-line, at most 64 KiB, with LF or CRLF endings. Invalid UTF-8,
-NUL bytes, malformed quoting and oversized lines are rejected; processing resumes
-at the next line. There is no shell execution, completion/history, CLI quit
-command or automatic SPRT stopping in this version.
-
-Stable error codes: `BAD_ARGUMENT`, `UNKNOWN_ENGINE`, `AMBIGUOUS_ENGINE`,
-`GAME_MISMATCH`, `BUSY`, `CONFIGURE`, `PAIRING`, `STORAGE`,
-`CONFIRMATION_REQUIRED`, `START`, `UNKNOWN_TOURNAMENT`, `TOURNAMENT_REPLACED`,
-`MATCH_CHANGED`, `TRANSPORT`, `SHUTDOWN` and `INTERNAL`. Messages give details.
-If a failure leaves an already-published event, its error response identifies the
-retained tournament and file. Invalid unpublished setups are discarded.
-
-Native Windows console/pipe validation remains outstanding for this release.
-
-#### Configure an existing engine from the CLI
-
-Use `configure_engine` to inspect or update one existing registration before a
-benchmark. It uses the GUI's option schemas, validation and settings storage;
-it does not launch an engine, create a registration, change its executable or
-edit its INI file. Register the installed copy and use **Launch engine** and
-**Launched correctly** once to capture its advertised options first. Separate
-benchmark configurations require separate installed directories and executables.
-
-```text
-list_engines
-configure_engine engine_id=1
-configure_engine engine_id=1 options='{"Hash":256,"Threads":1}' dry_run=true
-configure_engine engine_id=1 options='{"Hash":256,"Threads":1}'
-configure_engine engine="GWD candidate" environment='{"GWD_EXPERIMENT":"1"}'
-configure_engine engine="GWD candidate" feature_flags='["no-pondering"]'
-```
-
-Replace the example environment variable with one supported by your engine.
-These are ZGUI prompt commands, also valid as lines in a piped command file on
-Windows or Linux. Single quotes preserve the JSON double quotes. For paths in
-JSON, escape each backslash as `\\`, or use forward slashes. When passing text
-through a shell, its own quoting rules apply before ZGUI receives it; a command
-file avoids that extra quoting layer.
-
-| Parameter | Meaning |
-| --- | --- |
-| `engine="name"` | Select a unique registered engine name. |
-| `engine_id=N` | Select an ID returned by `list_engines` in this session. |
-| `engine_key="..."` | Select the exact current registration identity key. Supply exactly one engine selector. |
-| `options='{"Threads":1}'` | Merge values into known engine options; names are case-insensitive. Accept strings, numbers and booleans. Unknown options, button actions and `gui-` metadata are rejected. Existing advertised types/ranges/choices are validated as in the GUI; Hub validation follows its protocol syntax. |
-| `environment='{"NAME":"value"}'` | Replace the registration's complete environment overrides. Values must be strings; `{}` clears overrides, and `""` supplies an explicitly empty value. Other settings are preserved. |
-| `feature_flags='["no-pondering"]'` | Replace GUI compatibility flags. `[]` clears the flags. |
-| `file="candidate.json"` | Read a JSON object containing `options`, `environment` and/or `feature_flags`. Relative paths use ZGUI's launch directory. Maximum size: 1 MiB. Unknown fields or fields supplied both inline and in the file are rejected. |
-| `dry_run=true` | Validate and return the proposed values without writing files. Accepts true/false; default false. |
-
-For example, `candidate.json` can contain:
-
-```json
-{
-  "options": {"nthreads-alpha-beta": 1},
-  "environment": {"GWD_EXPERIMENT": "1"},
-  "feature_flags": ["no-pondering"]
-}
-```
-
-```text
-configure_engine engine="GWD candidate" file="candidate.json"
-run_tournament engine1="GWD candidate" engine2="GWD baseline" ballot="ballot2.fen"
-```
-
-Omitting all three setting groups and `file` inspects current settings without
-writing. A successful response reports `changed`, `dry_run`, the current engine
-`id`/`key`/`name`/`protocol`, option values, captured `option_definitions`, environment
-overrides and feature flags. Option values are returned as strings, matching GUI
-storage. Dry-run responses retain the current registration identity.
-
-Changing environment overrides changes registration identity. Use the ID/key
-returned by the successful update, or run `list_engines` again; old IDs/keys are
-not silently redirected. Names remain unchanged. Native engine option changes
-keep the current identity. Existing tournament tabs retain their captured
-registration settings; create a new tournament to benchmark the updated settings.
-
-Updates are refused with `BUSY` while the engine is reserved by a game or
-annotator, while a running/stopping tournament references it (including its
-adjudicator), or while its engine settings window is open. Inspection and dry
-runs remain available. Stop the affected activity before applying a change.
-Conflicting installations remain blocked. Invalid patches do not write settings;
-`STORAGE` reports write failures. The existing settings serializers publish files
-atomically; when updating both Hub/DXP parameters and the registry, a reported
-failure restores their previous bytes. This is not a crash-safe multi-file
-transaction.
-
-#### Interactive CLI command and parameter reference
-
-Start the normal GUI and its interactive command input with `zgui.exe --cli`
-on Windows or `./zgui --cli` on Linux. The same commands work through pipes.
-
-| Command | Parameters | Purpose |
-| --- | --- | --- |
-| `list_engines` | None | List registered engines, their session IDs, keys, names, protocols, game and executable availability. Does not launch engines. |
-| `configure_engine` | One engine selector; optional `options`, `environment`, `feature_flags`, `file`, `dry_run` | Inspect or update an existing engine using the GUI settings storage. |
-| `run_tournament` | Two engine selectors; optional settings below | Create and start a two-engine match in a normal tournament tab. Returns immediately with a tournament ID. |
-| `query_tournament` | Required `id=N`; optional `pairs=true`, `sprt=true` (both default false) | Read the current state of the CLI-created tournament with that returned ID. Repeat to monitor progress. |
-| `stop_tournament` | Required `id=N` | Request the GUI Stop action for that tournament; return immediately and keep its tab/results. Query to monitor shutdown. |
-
-Parameters for `run_tournament` use `name=value` syntax. Quote values containing
-spaces. Supply exactly one selector for each engine:
-
-| Parameter | Value and meaning |
-| --- | --- |
-| `engine1="Name"` | First engine's unambiguous registered name. |
-| `engine1_id=1` | Alternatively, first engine's session ID from list_engines. |
-| `engine1_key="..."` | Alternatively, first engine's identity key from list_engines. |
-| `engine2="Name"` | Second engine's unambiguous registered name. |
-| `engine2_id=2` | Alternatively, second engine's session ID. |
-| `engine2_key="..."` | Alternatively, second engine's identity key. |
-| `name="Test match"` | Optional tournament name; generated automatically when omitted. |
-| `ballot="C:\Matches\ballot2.fen"` | Optional opening-position file (`.fen` for either game; `.epd` also accepted for chess). Omit for a double round-robin from the game's default starting position. Relative paths use the launch directory; an explicitly empty filename is rejected. |
-| `fixed_depth=8` | Search to a fixed depth with two UCI engines or two Hub engines. Use a positive integer. Omit time, moves, increment, time_forfeit and adjudication options. |
-| `fixed_depth_timeout=120` | Maximum whole seconds per search. Requires `fixed_depth`. Zero or omitted means unlimited. |
-| `shuffle_opening_pairs=true` | Shuffle ballot entries before creating pairings, keeping both colour-reversed games together. Accepts true or false; default: false. True requires a ballot. The actual order is saved and reused on load, resume and SPRT replay. |
-| `time=300` | Positive finite number of seconds per time-control period, not minutes. Omitted: selected game's GUI default. |
-| `moves=75` | Nonnegative integer moves per period; 0 means sudden death. Omitted: selected game's GUI default. |
-| `increment=3` | Nonnegative finite increment in seconds; decimal values such as 0.5 are accepted. Omitted: selected game's GUI default. |
-| `concurrent=1` | Positive integer maximum simultaneous games. Default: 1. Values above 1 prepare private UCI/Hub instances automatically; preparation and available resources can limit admission. DXP multiplication is currently unsupported. |
-| `allow_shared_executable=true` | Deprecated compatibility syntax (true/false). It does not permit sharing an installed directory or executable. |
-| `time_forfeit=loss` | Default rules-based timeout policy, including chess timeout draws. Alternatively, use a unique compatible Hub/UCI engine name for symmetric evaluation adjudication. |
-| `time_forfeit_id=3` | Select the adjudicator by session ID instead of its name; supply only one time-forfeit selector. |
-| `time_forfeit_key="..."` | Select the adjudicator by identity key instead of its name or ID. |
-| `adjudication_time=1.0` | Positive finite analysis time in seconds, at most 3600; default 1.0 when an adjudicator is selected. Requires an engine policy. |
-| `adjudication_threshold=200` | Positive finite evaluation threshold in cp, at most 1000000000; default 200 when an adjudicator is selected. Requires an engine policy. |
-
-Both registrations must be distinct and belong to the same game: UCI means chess;
-Hub and DXP mean draughts. A ballot creates two colour-reversed games per position.
-Without a ballot, the match has two colour-reversed games. Use decimal points in
-commands, regardless of the GUI's local decimal separator.
-
-```text
-list_engines
-run_tournament engine1_id=1 engine2_id=2 name="Test match" time=300 moves=0 increment=3 concurrent=1
-query_tournament id=1
-```
-
-Replace the engine IDs and use the tournament ID returned by run_tournament.
-Query response fields are:
-
-| Field | Meaning |
-| --- | --- |
-| `command`, `tournament` | Command name and tournament's session ID. |
-| `state`, `reason` | Current state and its explanation. |
-| `games_total`, `games_completed`, `games_active`, `games_pending`, `unresolved_games` | Counts of all games, known effective results, active games, pending games and unresolved stopped/failed games. |
-| `pairs_total`, `pairs_completed` | Total opening pairs and pairs with both results known. |
-| `wins`, `draws`, `losses` | Results from engine1's perspective, regardless of colour. |
-| `referee_results` | Number of games with an effective referee result override. |
-| `sprt` | Present only with sprt=true: the live pane's current GSPRT design and evidence report (section 7.7). |
-| `pairs` | Present only with pairs=true: all scheduled pairs with opening number/FEN, game numbers and normalized engine1 scores. |
-
-Each response is one `OK ` or `ERROR ` line followed by JSON. Engine and tournament
-IDs belong to the current ZGUI session; a new process starts a new session.
-
-Separate startup forms, entered at the operating-system shell rather than at
-the interactive prompt, are:
-
-| Startup command | Purpose |
-| --- | --- |
-| `zgui.exe --cli` | Open the GUI and interactive terminal/pipe input. |
-| `zgui.exe run_tournament file="C:\Matches\tournament.json"` | Open and start a saved tournament. Also accepts `--file "path"` or a positional filename. |
-| `zgui.exe --help` | Show command-line help in the GUI. |
-| `zgui.exe help run_tournament` | Show help for saved-tournament startup. |
-
-Use `./zgui` instead of `zgui.exe` on Linux. Do not combine startup modes. The
-interactive run_tournament command creates a match; its startup namesake takes
-only a saved file. There are no interactive quit, engine-registration or SPRT commands. Use
-stop_tournament or the GUI to stop tournaments; close ZGUI through its GUI.
-
-Interactive `run_tournament` also accepts `time_forfeit=loss` (default) or a unique
-Hub/UCI engine name, `adjudication_time=1.0` (seconds), and
-`adjudication_threshold=200` (cp). The last two require a selected adjudicator.
-Use `time_forfeit_id` or `time_forfeit_key` instead of its name if ambiguous.
-See **Time forfeit adjudication** in section 7 for the outcome and reason rules.
-
-#### Testing the interactive CLI on Windows
-
-These steps are a native Windows QA checklist; they do not imply that Windows
-validation has already been completed. Rebuild the latest ZGUI with `build.bat`
-before testing. Register two available engines for the same game through
-**Engines...** first.
-
-1. Open PowerShell in the ZGUI directory and start:
-
-   ```powershell
-   .\zgui.exe --cli
-   ```
-
-   Expect the normal GUI and a separate console with a `zgui>` prompt. Enter the
-   following commands in that new console, not at the PowerShell prompt.
-
-2. List the registered engines:
-
-   ```text
-   list_engines
-   ```
-
-   Expect `OK` followed by JSON. Choose two available engines of the same game
-   and use their returned IDs in place of `1` and `2` below.
-
-3. Start a short tournament:
-
-   ```text
-   run_tournament engine1_id=1 engine2_id=2 name="Windows CLI test" time=30 moves=0 increment=0 concurrent=1
-   ```
-
-   This creates two colour-reversed games, each with 30 seconds per player and
-   no increment. Expect a normal tournament tab and an immediate `OK` response
-   containing `"tournament":N`; the command does not wait for completion.
-   Use separate installed directories and executables for the two registrations.
-   A directory/executable conflict is rejected; the legacy shared-executable flag
-   does not bypass it.
-
-4. Query the returned tournament ID (replace `1` if necessary):
-
-   ```text
-   query_tournament id=1
-   ```
-
-   Repeat while it runs. Check `state`, `games_completed`, `pairs_completed`,
-   `wins`, `draws` and `losses`. Results are from engine1's perspective. After
-   both games finish with known results, expect two completed games and one
-   completed pair. Unresolved `*` results do not count as completed.
-
-5. To test an opening ballot, use an existing file and suitable engine IDs:
-
-   ```text
-   run_tournament engine1_id=1 engine2_id=2 name="Ballot test" ballot="C:\Matches\ballot2.fen" time=600 moves=75 increment=0 concurrent=1
-   ```
-
-   Each position produces two games with colours reversed. This works with
-   either chess or draughts ballots and two engines for that game. Add the
-   appropriate engine IDs, then query the new returned ID.
-
-6. Check interaction with the live GUI:
-
-   - Click a tournament game row to watch its board, moves and PV.
-   - Enter `stop_tournament id=N`, substituting the returned ID, then query again.
-     Active games should drain to zero; the tab and results remain available.
-     Repeat the stop to check that it is harmless. Test the GUI **Stop** button
-     with another match as well.
-   - Open Preferences and issue a command. Expect `ERROR` with code `BUSY`;
-     close Preferences and retry successfully.
-   - Press **Ctrl+Z**, then Enter in the CLI console. Input should end while
-     the GUI and its tournaments remain open.
-   - Close ZGUI through its GUI and check the normal save/discard/cancel handling.
-
-7. Test pipes from **cmd.exe**, in the ZGUI directory:
-
-   ```bat
-   echo list_engines | zgui.exe --cli > replies.txt 2> diagnostics.txt
-   ```
-
-   `replies.txt` should contain one complete `OK` JSON response, without a prompt,
-   banner or Lazarus messages. Diagnostics belong in `diagnostics.txt`; do not
-   merge stderr into stdout with `2>&1`. Input EOF should leave the GUI open.
-   Close it normally before the next test.
-
-   For a multi-command test, create a UTF-8 text file without a BOM named
-   `commands.txt`, with the following lines, substituting the two engine IDs. In this fresh process,
-   the first successfully created CLI tournament has ID 1:
-
-   ```text
-   list_engines
-   run_tournament engine1_id=1 engine2_id=2 name="Pipe test" time=30 moves=0 increment=0 concurrent=1
-   query_tournament id=1
-   ```
-
-   Then run from cmd:
-
-   ```bat
-   type commands.txt | zgui.exe --cli > replies.txt 2> diagnostics.txt
-   ```
-
-   Expect exactly three complete response lines. The query is an immediate
-   snapshot, not a wait for completion. For repeated polling, a client must keep
-   stdin/stdout pipes open and send further queries in the same ZGUI process.
-   Launching a new process does not retain the previous session's IDs.
-
-For the stdout-isolation regression check, create and query at least five
-successful tournaments in one pipe session. Every stdout line, including through
-normal GUI shutdown, must be a complete `OK ` or `ERROR ` JSON response, with no
-partial diagnostic text. Also check GUI close with idle input or a client that
-stops reading responses. The transport helper and further Windows checks are
-described in `tests/CLI_WINDOWS_TRANSPORT_CHECK.md`.
 
 ## 1. Getting started
 
@@ -924,7 +417,7 @@ update the Windows and Linux executables together. Private options do not isolat
 files an engine writes beside its executable; use separate directories if that
 engine's logs or learning files cannot safely be shared.
 Engine paths in `engines.json` belong to one operating system; a copy from
-another system has to be re-registered (see section 11).
+another system has to be re-registered (see section 12).
 
 ## 3. Starting and playing a game
 
@@ -2371,7 +1864,584 @@ Preferences are stored in `prefs.json` beside the ZGUI executable, under
 remain as fallbacks for older files and are preserved when saving a game section.
 Board orientation remains shared.
 
-## 11. Common problems
+## 11. Command-line interface
+
+For machine-readable replies, start ZGUI with `--cli`. All five interactive
+commands return a status word followed by JSON, including when piped.
+See **Example replies for all five interactive commands** below.
+
+Shell startup options behave differently. `zgui --version` prints a plain
+version string and exits. Help and saved-tournament startup use the GUI.
+
+### Starting a saved tournament
+
+Use the normal ZGUI executable; the tournament opens live in the Tournaments
+window, using the same Play action, clocks, engine reservations and scheduler as
+manual play. Both chess and draughts saved tournament JSON files are supported.
+
+```text
+zgui run_tournament file="GWD-Kingsrow.json"
+zgui.exe run_tournament --file "C:\Tournaments\GWD versus Kingsrow.json"
+zgui run_tournament "tournament.json"
+zgui --help
+zgui help run_tournament
+```
+
+Relative filenames use the directory from which you launch ZGUI. The saved file
+supplies the engines, time control, concurrency, pairing and any embedded opening
+ballot; the original ballot file is not needed. Configure these in the GUI and
+save the tournament before launching it this way.
+
+This continues eligible unplayed games. Completed results and referee decisions
+are preserved; stopped or failed games require the existing Reschedule action.
+An already-running tournament in the same window is selected without starting it
+twice. The main board selects the tournament's game once. Later background games
+follow the Game History rule: automatically switch only when the previously
+selected game was last in the list, fully finished and in live-follow mode.
+Browsing an earlier game or a clicked move preserves the current view. Select a
+game row to watch its board and moves.
+
+Help and startup errors are shown in the GUI, including on Windows. The GUI stays
+open after completion, and its Stop and Save/Discard/Cancel controls keep their
+normal behavior. Launching another command starts another ZGUI process; engine
+reservations coordinate tournaments and annotators within one process.
+
+A tournament snapshot and its publication file are protected against simultaneous
+writing by another ZGUI process. A second process reports that exclusive access
+failed. Small `.lock` sidecar files remain after closing; their presence alone does
+not block opening, and operating-system locks release automatically after a crash.
+Playing and saving require writable directories. An archive in a read-only folder
+opens for viewing with “read-only” in its tab and caption; Play, Save, pairing,
+settings edits and referee changes are disabled. Closing that view does not save
+or prompt to save. A file locked by another ZGUI is still refused. Older ZGUI
+versions do not participate in this protection.
+
+### Interactive terminal and pipe commands
+
+Run `zgui --cli` to open the normal GUI with a `zgui>` terminal prompt. On Windows,
+interactive input gets its own console window so it does not compete with cmd or
+PowerShell. When input is redirected, ZGUI preserves the pipe/file handles and
+prints no prompt. Close ZGUI through its GUI; the dedicated console's close menu
+is disabled to preserve the normal save and stop handling.
+
+The initial commands are:
+
+```text
+list_engines
+run_tournament engine1="GWD multi-cut" engine2="GWD 8.1279" ballot="ballot2.fen" time=600 moves=75
+query_tournament id=1
+```
+
+`list_engines` reports registered names, session-local numeric IDs, identity keys,
+game/protocol and executable availability. It does not launch engines. Names must
+be unambiguous. Instead of `engine1`/`engine2`, you can use `engine1_id`/`engine2_id`
+or `engine1_key`/`engine2_key`; supply exactly one selector per participant. IDs are
+not reused for a new identity; refresh the list after changing an engine's path,
+protocol ID, arguments or INI configuration. Identity keys can be stored in
+scripts, but those changes can invalidate them too. Saved UCI option values do
+not change the key or its session ID; a key is not a snapshot of engine settings.
+
+`run_tournament` creates a two-engine match in a normal visible tournament tab and
+returns its tournament ID when the existing start action accepts it. It does not
+wait for games to finish or engines to become free. Both engines must belong to
+the same game: UCI is chess; Hub and DXP are draughts. Without a ballot it creates
+an ordinary double round-robin; a ballot creates two colour-reversed game rows per
+position, preserving the position's side to move and duplicate entries.
+
+Optional settings: `name`, `ballot`, `shuffle_opening_pairs`, `fixed_depth`, `fixed_depth_timeout`, `time` (seconds per period), `moves` (zero for
+sudden death), `increment` (fractional seconds allowed) and `concurrent`. Omitted
+clock settings use the selected game's existing GUI defaults. Use a decimal point
+in commands even if GUI edits use a decimal comma. Relative paths use the launch
+directory. Each participant must have its own installed directory and executable.
+Conflicting registrations are rejected before pairing. The legacy
+`allow_shared_executable` flag cannot override this rule.
+
+For two UCI engines or two Hub engines, you can replace the clock settings with a fixed search depth.
+
+```text
+run_tournament engine1="GWD candidate" engine2="GWD baseline" ballot="ballot2.fen" fixed_depth=8 fixed_depth_timeout=120 concurrent=2
+```
+
+This interactive `run_tournament` form creates a match. The separate one-shot
+startup form `zgui run_tournament file="saved.json"` opens a saved event. Do not
+combine that startup command with `--cli`.
+
+`query_tournament` reads the current event without changing its board or saved
+files. Wins, draws and losses are from **engine1's perspective**, regardless of its
+colour. `games_completed` counts known effective results; `*` is unresolved or
+pending, never a draw. `pairs_completed` counts openings with both colour-reversed
+results known. Thus 25 completed games can mean only 12 complete opening pairs.
+Referee overrides count; archived replay attempts do not. Rescheduling or correcting
+results can reduce these counts. IDs are valid for the current session; closed,
+replaced or structurally changed events are reported explicitly.
+
+Add `pairs=true` to request the complete pair snapshot:
+
+```text
+query_tournament id=1 pairs=true
+```
+
+Omitting pairs, or setting `pairs=false`, keeps the existing aggregate-only
+response. The option accepts true or false. The extra `pairs` array contains
+**every scheduled opening occurrence**, including incomplete pairs, ordered by
+its saved opening number. For example, the added field can contain:
+
+```json
+{"pairs":[{"pair":1,"fen":"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1","games":[1,2],"results":[1,0.5]},{"pair":2,"fen":"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1","games":[3,4],"results":[null,0]}]}
+```
+
+This is an excerpt; the full response also contains the usual aggregate fields.
+FENs use the stored starting-position spelling; ballot positions are normalized
+when loaded. Each entry has:
+
+| Pair field | Meaning |
+| --- | --- |
+| `pair` | One-based scheduled opening number. Duplicate FEN entries retain distinct pair numbers. |
+| `fen` | Stored starting FEN shared by both games. |
+| `games` | Two game numbers, in their stored scheduled row order. |
+| `results` | Two corresponding scores from engine1's perspective: 1 for win, 0.5 for draw, 0 for loss, null for unfinished or unresolved. The scale is the same for chess and draughts. |
+
+The current two-engine ballot generator schedules games 1/2, 3/4 and so on,
+but pair membership is read from the saved opening number and validated against
+the FEN and reversed engine colours. Completion order does not change it. Equal
+FENs remain separate scheduled occurrences; no grouping or sorting by FEN is used.
+Without a ballot, the two colour-reversed games form one pair.
+
+Scores reflect the current effective results, including referee overrides;
+rescheduling clears the affected score to null. Archived replay attempts are not
+included. Each query rebuilds the snapshot from the existing tournament state,
+and reloading the same saved event reconstructs its pair results. Session IDs
+retain their existing lifetime; automatic reconnect or binding a saved event
+after a ZGUI restart is separate functionality.
+
+An external paired-SPRT runner should consume the **contiguous completed prefix**:
+process pairs in pair-number order and wait when either result is null, even if
+later pairs are complete. Keep the statistical hypotheses, pair-count categories,
+likelihood calculation and stopping decision in that runner, or request the shared
+calculation with `sprt=true` (see below). At its first boundary
+crossing, record the deciding pair and call `stop_tournament`; any later finished
+games remain in ZGUI's match record outside that decision sample. ZGUI does not
+automatically stop at an external decision boundary.
+
+Add `sprt=true` to include the live pane's calculation:
+
+```text
+query_tournament id=1 pairs=true sprt=true
+```
+
+The optional `sprt` object uses the candidate/baseline and hypotheses currently
+selected in that tournament tab. Its perspective can differ from the ordinary
+engine1 aggregate and `pairs` array. Omitted or false leaves the response unchanged.
+`sprt` accepts true or false. Available reports contain:
+
+| Field | Meaning |
+| --- | --- |
+| `available`, `model` | Availability and `paired-logistic-v1` (paired logistic-Elo GSPRT). An unavailable report contains `reason`. |
+| `candidate_key`, `baseline_key` | Exact engine registration identities selected in the pane. |
+| `elo0`, `elo1`, `alpha`, `beta`, `mode` | Current design and provenance, described in section 7.7. |
+| `counts` | Five counts in pair-score order: 0, 0.5, 1, 1.5, 2. Only the decision sample counts. |
+| `pairs_total`, `pairs_complete`, `pairs_included`, `prefix_complete` | Scheduled, complete, included and contiguous-complete-prefix pair counts. |
+| `waiting_at_pair` | First unfinished pair number, or 0 if none. |
+| `later_complete` | Complete pairs outside the included sample. |
+| `llr`, `lower_bound`, `upper_bound` | Current generalized log-likelihood ratio and decision boundaries. |
+| `decision`, `decision_pair` | `continue`, `h0` or `h1`; first crossing's opening number (0 before crossing). |
+| `automatic_stop` | Always false. The external runner may call `stop_tournament`. |
+
+Querying does not edit saved files. The current interactive IDs still refer only
+to CLI-created two-engine matches. The GUI pane also supports selecting a
+head-to-head comparison inside a multi-engine tournament. Changing a CLI match's
+schedule retains the existing `MATCH_CHANGED` protection.
+
+While private engine instances are being prepared, the state can be `preparing`.
+Other query states are `error`, `stopping`, `completed`, `running`, `waiting`, `attention`
+or `stopped`, with that precedence. The response includes total/completed/active/
+pending/unresolved games, complete pairs, wins/draws/losses, referee-result count and
+a reason. `attention` means an unresolved stopped/failed row needs referee action.
+GUI Stop and normal referee controls remain available. A GUI modal dialog causes
+commands to return `BUSY`; retry after it closes. In `--cli` sessions, engine-failure
+notices appear in the existing analysis log without a blocking popup. Ordinary
+GUI sessions keep their engine-problem dialogs. New background games use the
+same conditional automatic-follow rule as Game History.
+
+`stop_tournament id=N` requests the same asynchronous Stop action as the GUI
+button for that CLI-created tournament. The `OK` JSON acknowledgement contains
+`command` and `tournament`; it does not wait for engines to finish. Poll
+`query_tournament id=N` until `games_active` reaches zero and the state is no
+longer `stopping`. Stopped active games use **Referee stopped tournament** and
+remain unresolved for referee action; completed results and unplayed rows are
+preserved. The tab stays open. Stopping a queued tournament removes its waiting
+request without launching its games. Repeated stops are harmless. Other
+tournaments continue. Unknown, closed or replaced tournament IDs are refused,
+and an open modal dialog returns `BUSY`, just as for other commands.
+
+Each nonblank command receives one physical UTF-8 line: `OK ` or `ERROR ` followed
+by JSON. Lists are JSON arrays in that one response. Prompts go to stderr only
+when input and output are terminals. Ordinary RTL/Lazarus stdout is redirected
+to stderr before GUI initialization; only protocol responses use the original
+stdout. Keep stderr separate from stdout in scripts (do not merge them with
+`2>&1`). Engine processes retain their own protocol pipes.
+For automation, keep stdin/stdout pipes open, send commands, read one response per
+command and poll `query_tournament`. Input EOF detaches command input and leaves
+ZGUI and its tournaments open; do not wait for application exit as a completion
+signal. On Unix, Ctrl+C at the prompt cancels the input line while engines continue;
+background terminal input waits until the job is foreground. Ctrl+D ends Unix
+input; on Windows use Ctrl+Z then Enter. Closing the GUI cancels blocked terminal
+I/O and follows the existing save/stop dialogs.
+
+Command text accepts single and double quotes. Unquoted backslashes are literal,
+so `ballot=C:\Matches\ballot2.fen` works. Inside double quotes only `\"` and `\\`
+are escapes; other backslashes remain literal. Single quotes preserve all
+backslashes, useful for UNC paths: `ballot='\\server\share\my ballot.fen'`.
+Commands are single-line, at most 64 KiB, with LF or CRLF endings. Invalid UTF-8,
+NUL bytes, malformed quoting and oversized lines are rejected; processing resumes
+at the next line. There is no shell execution, completion/history, CLI quit
+command or automatic SPRT stopping in this version.
+
+Stable error codes: `BAD_ARGUMENT`, `UNKNOWN_ENGINE`, `AMBIGUOUS_ENGINE`,
+`GAME_MISMATCH`, `BUSY`, `CONFIGURE`, `PAIRING`, `STORAGE`,
+`CONFIRMATION_REQUIRED`, `START`, `UNKNOWN_TOURNAMENT`, `TOURNAMENT_REPLACED`,
+`MATCH_CHANGED`, `TRANSPORT`, `SHUTDOWN` and `INTERNAL`. Messages give details.
+If a failure leaves an already-published event, its error response identifies the
+retained tournament and file. Invalid unpublished setups are discarded.
+
+Native Windows console/pipe validation remains outstanding for this release.
+
+#### Configure an existing engine from the CLI
+
+Use `configure_engine` to inspect or update one existing registration before a
+benchmark. It uses the GUI's option schemas, validation and settings storage;
+it does not launch an engine, create a registration, change its executable or
+edit its INI file. Register the installed copy and use **Launch engine** and
+**Launched correctly** once to capture its advertised options first. Separate
+benchmark configurations require separate installed directories and executables.
+
+```text
+list_engines
+configure_engine engine_id=1
+configure_engine engine_id=1 options='{"Hash":256,"Threads":1}' dry_run=true
+configure_engine engine_id=1 options='{"Hash":256,"Threads":1}'
+configure_engine engine="GWD candidate" environment='{"GWD_EXPERIMENT":"1"}'
+configure_engine engine="GWD candidate" feature_flags='["no-pondering"]'
+```
+
+Replace the example environment variable with one supported by your engine.
+These are ZGUI prompt commands, also valid as lines in a piped command file on
+Windows or Linux. Single quotes preserve the JSON double quotes. For paths in
+JSON, escape each backslash as `\\`, or use forward slashes. When passing text
+through a shell, its own quoting rules apply before ZGUI receives it; a command
+file avoids that extra quoting layer.
+
+| Parameter | Meaning |
+| --- | --- |
+| `engine="name"` | Select a unique registered engine name. |
+| `engine_id=N` | Select an ID returned by `list_engines` in this session. |
+| `engine_key="..."` | Select the exact current registration identity key. Supply exactly one engine selector. |
+| `options='{"Threads":1}'` | Merge values into known engine options; names are case-insensitive. Accept strings, numbers and booleans. Unknown options, button actions and `gui-` metadata are rejected. Existing advertised types/ranges/choices are validated as in the GUI; Hub validation follows its protocol syntax. |
+| `environment='{"NAME":"value"}'` | Replace the registration's complete environment overrides. Values must be strings; `{}` clears overrides, and `""` supplies an explicitly empty value. Other settings are preserved. |
+| `feature_flags='["no-pondering"]'` | Replace GUI compatibility flags. `[]` clears the flags. |
+| `file="candidate.json"` | Read a JSON object containing `options`, `environment` and/or `feature_flags`. Relative paths use ZGUI's launch directory. Maximum size: 1 MiB. Unknown fields or fields supplied both inline and in the file are rejected. |
+| `dry_run=true` | Validate and return the proposed values without writing files. Accepts true/false; default false. |
+
+For example, `candidate.json` can contain:
+
+```json
+{
+  "options": {"nthreads-alpha-beta": 1},
+  "environment": {"GWD_EXPERIMENT": "1"},
+  "feature_flags": ["no-pondering"]
+}
+```
+
+```text
+configure_engine engine="GWD candidate" file="candidate.json"
+run_tournament engine1="GWD candidate" engine2="GWD baseline" ballot="ballot2.fen"
+```
+
+Omitting all three setting groups and `file` inspects current settings without
+writing. A successful response reports `changed`, `dry_run`, the current engine
+`id`/`key`/`name`/`protocol`, option values, captured `option_definitions`, environment
+overrides and feature flags. Option values are returned as strings, matching GUI
+storage. Dry-run responses retain the current registration identity.
+
+Changing environment overrides changes registration identity. Use the ID/key
+returned by the successful update, or run `list_engines` again; old IDs/keys are
+not silently redirected. Names remain unchanged. Native engine option changes
+keep the current identity. Existing tournament tabs retain their captured
+registration settings; create a new tournament to benchmark the updated settings.
+
+Updates are refused with `BUSY` while the engine is reserved by a game or
+annotator, while a running/stopping tournament references it (including its
+adjudicator), or while its engine settings window is open. Inspection and dry
+runs remain available. Stop the affected activity before applying a change.
+Conflicting installations remain blocked. Invalid patches do not write settings;
+`STORAGE` reports write failures. The existing settings serializers publish files
+atomically; when updating both Hub/DXP parameters and the registry, a reported
+failure restores their previous bytes. This is not a crash-safe multi-file
+transaction.
+
+#### Interactive CLI command and parameter reference
+
+Start the normal GUI and its interactive command input with `zgui.exe --cli`
+on Windows or `./zgui --cli` on Linux. The same commands work through pipes.
+
+| Command | Parameters | Purpose |
+| --- | --- | --- |
+| `list_engines` | None | List registered engines, their session IDs, keys, names, protocols, game and executable availability. Does not launch engines. |
+| `configure_engine` | One engine selector; optional `options`, `environment`, `feature_flags`, `file`, `dry_run` | Inspect or update an existing engine using the GUI settings storage. |
+| `run_tournament` | Two engine selectors; optional settings below | Create and start a two-engine match in a normal tournament tab. Returns immediately with a tournament ID. |
+| `query_tournament` | Required `id=N`; optional `pairs=true`, `sprt=true` (both default false) | Read the current state of the CLI-created tournament with that returned ID. Repeat to monitor progress. |
+| `stop_tournament` | Required `id=N` | Request the GUI Stop action for that tournament; return immediately and keep its tab/results. Query to monitor shutdown. |
+
+Parameters for `run_tournament` use `name=value` syntax. Quote values containing
+spaces. Supply exactly one selector for each engine:
+
+| Parameter | Value and meaning |
+| --- | --- |
+| `engine1="Name"` | First engine's unambiguous registered name. |
+| `engine1_id=1` | Alternatively, first engine's session ID from list_engines. |
+| `engine1_key="..."` | Alternatively, first engine's identity key from list_engines. |
+| `engine2="Name"` | Second engine's unambiguous registered name. |
+| `engine2_id=2` | Alternatively, second engine's session ID. |
+| `engine2_key="..."` | Alternatively, second engine's identity key. |
+| `name="Test match"` | Optional tournament name; generated automatically when omitted. |
+| `ballot="C:\Matches\ballot2.fen"` | Optional opening-position file (`.fen` for either game; `.epd` also accepted for chess). Omit for a double round-robin from the game's default starting position. Relative paths use the launch directory; an explicitly empty filename is rejected. |
+| `fixed_depth=8` | Search to a fixed depth with two UCI engines or two Hub engines. Use a positive integer. Omit time, moves, increment, time_forfeit and adjudication options. |
+| `fixed_depth_timeout=120` | Maximum whole seconds per search. Requires `fixed_depth`. Zero or omitted means unlimited. |
+| `shuffle_opening_pairs=true` | Shuffle ballot entries before creating pairings, keeping both colour-reversed games together. Accepts true or false; default: false. True requires a ballot. The actual order is saved and reused on load, resume and SPRT replay. |
+| `time=300` | Positive finite number of seconds per time-control period, not minutes. Omitted: selected game's GUI default. |
+| `moves=75` | Nonnegative integer moves per period; 0 means sudden death. Omitted: selected game's GUI default. |
+| `increment=3` | Nonnegative finite increment in seconds; decimal values such as 0.5 are accepted. Omitted: selected game's GUI default. |
+| `concurrent=1` | Positive integer maximum simultaneous games. Default: 1. Values above 1 prepare private UCI/Hub instances automatically; preparation and available resources can limit admission. DXP multiplication is currently unsupported. |
+| `allow_shared_executable=true` | Deprecated compatibility syntax (true/false). It does not permit sharing an installed directory or executable. |
+| `time_forfeit=loss` | Default rules-based timeout policy, including chess timeout draws. Alternatively, use a unique compatible Hub/UCI engine name for symmetric evaluation adjudication. |
+| `time_forfeit_id=3` | Select the adjudicator by session ID instead of its name; supply only one time-forfeit selector. |
+| `time_forfeit_key="..."` | Select the adjudicator by identity key instead of its name or ID. |
+| `adjudication_time=1.0` | Positive finite analysis time in seconds, at most 3600; default 1.0 when an adjudicator is selected. Requires an engine policy. |
+| `adjudication_threshold=200` | Positive finite evaluation threshold in cp, at most 1000000000; default 200 when an adjudicator is selected. Requires an engine policy. |
+
+Both registrations must be distinct and belong to the same game: UCI means chess;
+Hub and DXP mean draughts. A ballot creates two colour-reversed games per position.
+Without a ballot, the match has two colour-reversed games. Use decimal points in
+commands, regardless of the GUI's local decimal separator.
+
+```text
+list_engines
+run_tournament engine1_id=1 engine2_id=2 name="Test match" time=300 moves=0 increment=3 concurrent=1
+query_tournament id=1
+```
+
+Replace the engine IDs and use the tournament ID returned by run_tournament.
+Query response fields are:
+
+| Field | Meaning |
+| --- | --- |
+| `command`, `tournament` | Command name and tournament's session ID. |
+| `state`, `reason` | Current state and its explanation. |
+| `games_total`, `games_completed`, `games_active`, `games_pending`, `unresolved_games` | Counts of all games, known effective results, active games, pending games and unresolved stopped/failed games. |
+| `pairs_total`, `pairs_completed` | Total opening pairs and pairs with both results known. |
+| `wins`, `draws`, `losses` | Results from engine1's perspective, regardless of colour. |
+| `referee_results` | Number of games with an effective referee result override. |
+| `sprt` | Present only with sprt=true: the live pane's current GSPRT design and evidence report (section 7.7). |
+| `pairs` | Present only with pairs=true: all scheduled pairs with opening number/FEN, game numbers and normalized engine1 scores. |
+
+Engine and tournament IDs are valid only in the current ZGUI session.
+
+Separate startup forms, entered at the operating-system shell rather than at
+the interactive prompt, are:
+
+| Startup command | Purpose |
+| --- | --- |
+| `zgui.exe --version` | Print the version as plain text and exit. |
+| `zgui.exe --cli` | Open the GUI and interactive terminal/pipe input. |
+| `zgui.exe run_tournament file="C:\Matches\tournament.json"` | Open and start a saved tournament. Also accepts `--file "path"` or a positional filename. |
+| `zgui.exe --help` | Show command-line help in the GUI. |
+| `zgui.exe help run_tournament` | Show help for saved-tournament startup. |
+
+Use `./zgui` instead of `zgui.exe` on Linux. Do not combine startup modes. The
+interactive run_tournament command creates a match; its startup namesake takes
+only a saved file. There are no interactive quit, engine-registration or SPRT commands. Use
+stop_tournament or the GUI to stop tournaments; close ZGUI through its GUI.
+
+Interactive `run_tournament` also accepts `time_forfeit=loss` (default) or a unique
+Hub/UCI engine name, `adjudication_time=1.0` (seconds), and
+`adjudication_threshold=200` (cp). The last two require a selected adjudicator.
+Use `time_forfeit_id` or `time_forfeit_key` instead of its name if ambiguous.
+See **Time forfeit adjudication** in section 7 for the outcome and reason rules.
+
+#### Example replies for all five interactive commands
+
+In a `--cli` session, each nonblank command gets one line. Split it at the
+first space. The first word is `OK` or `ERROR`. Parse the rest as a JSON
+object. A JSON parser cannot read the whole line with the prefix attached.
+
+These examples show one session with two Hub engines. Whitespace is compacted
+and engine keys are shortened for readability. Use the actual IDs or full keys
+from your session. Each block shows what you type followed by ZGUI's reply.
+
+**List engines.** Both registrations are available. Use their IDs 1 and 2
+to avoid typing names with spaces.
+
+```text
+list_engines
+OK {"command":"list_engines","engines":[{"id":1,"key":"hub|...A","name":"GWD candidate","protocol":"hub","game":"draughts","available":true,"error":""},{"id":2,"key":"hub|...B","name":"GWD baseline","protocol":"hub","game":"draughts","available":true,"error":""}]}
+```
+
+**Preview a configuration change.** The reply shows the proposed environment.
+With `dry_run=true`, nothing is saved. This example assumes an engine with no
+advertised options. Other engines can return long option lists.
+
+```text
+configure_engine engine_id=1 environment='{"GWD_EXPERIMENT":"1"}' dry_run=true
+OK {"changed":false,"dry_run":true,"environment":{"GWD_EXPERIMENT":"1"},"feature_flags":[],"options":{},"option_definitions":[],"command":"configure_engine","id":1,"key":"hub|...A","name":"GWD candidate","protocol":"hub"}
+```
+
+**Start a match.** Without a ballot, the engines play one pair. Use the
+returned `tournament` number for subsequent commands. The reply arrives
+while play is still in progress.
+
+```text
+run_tournament engine1_id=1 engine2_id=2 name="Trial" time=300 moves=0
+OK {"command":"run_tournament","tournament":1,"uuid":"{7BBDAB50-1F91-40F2-B706-7030225D59EB}","file":"/home/alex/Trial.json","engine1":1,"engine2":2,"state":"running","games_total":2,"pairs_total":1}
+```
+
+**Check progress.** Here game 1 is active and game 2 is waiting. Neither
+has a result yet. Omit `pairs=true` to get the same summary without the
+`pairs` array. Add `sprt=true` to include the `sprt` object described above.
+
+```text
+query_tournament id=1 pairs=true
+OK {"state":"running","reason":"","games_total":2,"games_completed":0,"games_active":1,"games_pending":1,"unresolved_games":0,"wins":0,"draws":0,"losses":0,"referee_results":0,"pairs_total":1,"pairs_completed":0,"pairs":[{"pair":1,"fen":"W:W31-50:B1-20","games":[1,2],"results":[null,null]}],"command":"query_tournament","tournament":1}
+```
+
+**Request a stop.** The reply acknowledges the request. Query again until
+`games_active` is zero and `state` has left `stopping`.
+
+```text
+stop_tournament id=1
+OK {"command":"stop_tournament","tournament":1}
+```
+
+**Handle an error.** If the session has no tournament 99, the reply includes
+an error code for scripts and a message for the user. Some errors occur
+before ZGUI can identify a command, so `command` can be absent.
+
+```text
+query_tournament id=99
+ERROR {"code":"UNKNOWN_TOURNAMENT","message":"Unknown tournament ID","command":"query_tournament"}
+```
+
+#### Testing the interactive CLI on Windows
+
+These steps are a native Windows QA checklist; they do not imply that Windows
+validation has already been completed. Rebuild the latest ZGUI with `build.bat`
+before testing. Register two available engines for the same game through
+**Engines...** first.
+
+1. Open PowerShell in the ZGUI directory and start:
+
+   ```powershell
+   .\zgui.exe --cli
+   ```
+
+   Expect the normal GUI and a separate console with a `zgui>` prompt. Enter the
+   following commands in that new console, not at the PowerShell prompt.
+
+2. List the registered engines:
+
+   ```text
+   list_engines
+   ```
+
+   Expect `OK` followed by JSON. Choose two available engines of the same game
+   and use their returned IDs in place of `1` and `2` below.
+
+3. Start a short tournament:
+
+   ```text
+   run_tournament engine1_id=1 engine2_id=2 name="Windows CLI test" time=30 moves=0 increment=0 concurrent=1
+   ```
+
+   This creates two colour-reversed games, each with 30 seconds per player and
+   no increment. Expect a normal tournament tab and an immediate `OK` response
+   containing `"tournament":N`; the command does not wait for completion.
+   Use separate installed directories and executables for the two registrations.
+   A directory/executable conflict is rejected; the legacy shared-executable flag
+   does not bypass it.
+
+4. Query the returned tournament ID (replace `1` if necessary):
+
+   ```text
+   query_tournament id=1
+   ```
+
+   Repeat while it runs. Check `state`, `games_completed`, `pairs_completed`,
+   `wins`, `draws` and `losses`. Results are from engine1's perspective. After
+   both games finish with known results, expect two completed games and one
+   completed pair. Unresolved `*` results do not count as completed.
+
+5. To test an opening ballot, use an existing file and suitable engine IDs:
+
+   ```text
+   run_tournament engine1_id=1 engine2_id=2 name="Ballot test" ballot="C:\Matches\ballot2.fen" time=600 moves=75 increment=0 concurrent=1
+   ```
+
+   Each position produces two games with colours reversed. This works with
+   either chess or draughts ballots and two engines for that game. Add the
+   appropriate engine IDs, then query the new returned ID.
+
+6. Check interaction with the live GUI:
+
+   - Click a tournament game row to watch its board, moves and PV.
+   - Enter `stop_tournament id=N`, substituting the returned ID, then query again.
+     Active games should drain to zero; the tab and results remain available.
+     Repeat the stop to check that it is harmless. Test the GUI **Stop** button
+     with another match as well.
+   - Open Preferences and issue a command. Expect `ERROR` with code `BUSY`;
+     close Preferences and retry successfully.
+   - Press **Ctrl+Z**, then Enter in the CLI console. Input should end while
+     the GUI and its tournaments remain open.
+   - Close ZGUI through its GUI and check the normal save/discard/cancel handling.
+
+7. Test pipes from **cmd.exe**, in the ZGUI directory:
+
+   ```bat
+   echo list_engines | zgui.exe --cli > replies.txt 2> diagnostics.txt
+   ```
+
+   `replies.txt` should contain one complete `OK` JSON response, without a prompt,
+   banner or Lazarus messages. Diagnostics belong in `diagnostics.txt`; do not
+   merge stderr into stdout with `2>&1`. Input EOF should leave the GUI open.
+   Close it normally before the next test.
+
+   For a multi-command test, create a UTF-8 text file without a BOM named
+   `commands.txt`, with the following lines, substituting the two engine IDs. In this fresh process,
+   the first successfully created CLI tournament has ID 1:
+
+   ```text
+   list_engines
+   run_tournament engine1_id=1 engine2_id=2 name="Pipe test" time=30 moves=0 increment=0 concurrent=1
+   query_tournament id=1
+   ```
+
+   Then run from cmd:
+
+   ```bat
+   type commands.txt | zgui.exe --cli > replies.txt 2> diagnostics.txt
+   ```
+
+   Expect exactly three complete response lines. The query is an immediate
+   snapshot, not a wait for completion. For repeated polling, a client must keep
+   stdin/stdout pipes open and send further queries in the same ZGUI process.
+   Launching a new process does not retain the previous session's IDs.
+
+For the stdout-isolation regression check, create and query at least five
+successful tournaments in one pipe session. Every stdout line, including through
+normal GUI shutdown, must be a complete `OK ` or `ERROR ` JSON response, with no
+partial diagnostic text. Also check GUI close with idle input or a client that
+stops reading responses. The transport helper and further Windows checks are
+described in `tests/CLI_WINDOWS_TRANSPORT_CHECK.md`.
+
+## 12. Common problems
 
 ### An engine does not appear in a game dialog
 
@@ -2451,7 +2521,7 @@ elsewhere on that computer. With a database open, PowerShell can show its locati
   Select-Object FileName
 ```
 
-## 12. Installation and developer notes
+## 13. Installation and developer notes
 
 ZGUI is an Object Pascal application built with Lazarus/LCL 3.0 or later (GTK2
 on Linux), its bundled SynEdit package, and Free Pascal 3.2.2 or later. The
@@ -2513,7 +2583,7 @@ units named `uDraughts*`. `tests/source_audit_check.sh` enforces the separation.
 For DXP details, see [DXP Protocol.md](DXP%20Protocol.md). A local Scan
 distribution includes `protocol.txt` for its Hub handshake and commands.
 
-### 12.1 File locations and portability
+### 13.1 File locations and portability
 
 - `engines.json` and `prefs.json` live beside the ZGUI executable. Keep that
   directory writable. Private UCI options and per-registration environment overrides are in `engines.json`. Hub/DXP and legacy
@@ -2526,7 +2596,7 @@ distribution includes `protocol.txt` for its Hub handshake and commands.
   `tournaments` (normally `~/.config/zgui/tournaments` on Linux). The tournament
   **Load** dialog opens that recovery directory for an unnamed tournament.
 
-## 13. Keyboard reference
+## 14. Keyboard reference
 
 Use **Alt+F** for File, **Alt+D** for Database and **Alt+H** for Help. Keyboard
 shortcuts are also shown beside their menu items:
@@ -2554,7 +2624,7 @@ shortcuts are also shown beside their menu items:
 window. Choose Cancel in a save prompt to keep working.
 
 
-## 14. Help and version
+## 15. Help and version
 
 Choose **Help → Manual** (F1) to open this manual inside ZGUI. The manual is
 read-only and available offline in builds made with `build.sh` or the Windows

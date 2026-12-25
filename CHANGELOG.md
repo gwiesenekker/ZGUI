@@ -4,6 +4,12 @@ ZGUI changes, newest first, starting from the GWDGUI 3.4 baseline.
 
 ## Unreleased
 
+### Command-line manual — 2026-12-25
+
+- The command-line section now follows Preferences. It shows sample replies
+  for all five interactive commands and an error, and explains how to parse
+  the status prefix and JSON separately.
+
 ### Tournament event log and stable game clocks — 2026-12-25
 
 - Chess and draughts tournament tabs show a resizable event log by default.
