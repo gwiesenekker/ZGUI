@@ -23,7 +23,7 @@ type
     FGameResult: string;
     FEngineEndReason: string;
     FGameEndReason, FEngineEndActor, FEngineEndCode: string;
-    FLastError: string;
+    FLastError, FLaunchDiagnostics: string;
     FLogLines: TStringList;
     FLogRevision: QWord;
     FMoveAnnotationsText: string;
@@ -64,6 +64,7 @@ type
     property GameEndReason: string read FGameEndReason;
     property EngineEndActor: string read FEngineEndActor;
     property EngineEndCode: string read FEngineEndCode;
+    property LaunchDiagnostics:string read FLaunchDiagnostics;
     property LastError: string read FLastError;
     property LogLines: TStringList read FLogLines;
     property LogRevision: QWord read FLogRevision;
@@ -101,7 +102,7 @@ type
     FPvBasePosition: TGamePosition; // nil until the first PV
     FVariant: TGameVariant;
     FPvBasePly: Integer;
-    FRunnerError: string;
+    FRunnerError, FLaunchDiagnostics: string;
     FRunnerFailed: Boolean;
     FRuntimePlan:IEngineLaunchPlan;
     FSetup: TGameSetup;
@@ -265,6 +266,7 @@ begin
   FEngineEndActor := ASource.FEngineEndActor;
   FEngineEndCode := ASource.FEngineEndCode;
   FLastError := ASource.FLastError;
+  FLaunchDiagnostics:=ASource.FLaunchDiagnostics;
   if (FLogRevision <> ASource.FLogRevision) or
     (FLogLines.Count <> ASource.FLogLines.Count) then
   begin
@@ -603,7 +605,7 @@ var
 
   procedure CreateRegisteredEngine(ASide: TGameSide;
     ADefinition: TExternalEngineDefinition);
-  var LaunchDefinition:TExternalEngineDefinition;
+  var LaunchDefinition:TExternalEngineDefinition; Header,Player:string;
   begin
     if FStopToken.IsCancelled then Exit;
     if ADefinition = nil then
@@ -612,7 +614,17 @@ var
 
     LaunchDefinition:=ADefinition;
     if FRuntimePlan<>nil then LaunchDefinition:=FRuntimePlan.DefinitionFor(Ord(ASide),ADefinition);
-    LEngine:=CreateGameEngine(LaunchDefinition);
+    Player:=PlayerDisplayName(pkRegistered,ADefinition);
+    Header:='Side: '+SideToString(ASide)+LineEnding+'Registration: '+Player+LineEnding;
+    try
+      LEngine:=CreateGameEngine(LaunchDefinition);
+    except on E:Exception do begin
+      // Settings may fail to load before an adapter or process exists.
+      FLaunchDiagnostics:=Header+'Protocol: '+LaunchDefinition.KindText+LineEnding+
+        'Executable: '+LaunchDefinition.ExePath+LineEnding+'Stage: preparing engine'+LineEnding+
+        'Process: not started'+LineEnding+'Failure: '+E.Message;
+      raise EInvalidOperation.Create(SideToString(ASide)+' '+Player+' preparation failed: '+E.Message);
+    end;end;
     try
       LEngine.SetGamePonderAllowed(not FSetup.ForcePonderOff);
       LEngine.StopToken := FStopToken;
@@ -620,9 +632,9 @@ var
       LEngine.OnLog := @RuntimeLog;
       if not LEngine.LaunchAndInit then begin
         if FStopToken.IsCancelled then Exit;
-        raise EInvalidOperation.Create(SideToString(ASide) + ' ' +
-          LEngine.ProtocolName + ' engine did not launch correctly: '+LEngine.LastError+
-          '; executable='+LaunchDefinition.ExePath);
+        FLaunchDiagnostics:=Header+LEngine.LaunchDiagnostics;
+        raise EInvalidOperation.Create(SideToString(ASide)+' '+Player+
+          ' ('+LEngine.ProtocolName+') '+LEngine.LastError);
       end;
       FOrchestrator.Engine[ASide] := LEngine;
       LEngine := nil;
@@ -649,6 +661,7 @@ var
   LPvEngine: TGameEngine;
 begin
   Result := TGameRunnerSnapshot.Create;
+  Result.FLaunchDiagnostics:=FLaunchDiagnostics;
   if FOrchestrator = nil then
   begin
     Result.FState := gosError;

@@ -125,6 +125,7 @@ type
     FRunningGames: TList;
     FGameRecords: TObjectList;
     FLegacyPdnFileName: string;
+    FDiagnosticsItem:TMenuItem;
     FStartStopButton: TButton;
     FStartingFENEdit: TEdit;
     FBallotPositions:TStringList;
@@ -192,6 +193,8 @@ type
     procedure SaveClick(Sender: TObject);
     procedure SetSelectedResultClick(Sender: TObject);
     procedure StartStopClick(Sender: TObject);
+    procedure PairingPopupOpen(Sender:TObject);
+    procedure ShowLaunchDiagnostics(Sender:TObject);
     procedure RefereeStopClick(Sender: TObject);
     procedure StartPendingGames;
     procedure LeaveEngineQueue;
@@ -717,6 +720,11 @@ begin
   PopupItem.Caption := 'Reschedule selected game';
   PopupItem.OnClick := @RescheduleSelectedGame;
   PairingPopup.Items.Add(PopupItem);
+  FDiagnosticsItem:=TMenuItem.Create(Self);
+  FDiagnosticsItem.Caption:='Show diagnostics...';
+  FDiagnosticsItem.OnClick:=@ShowLaunchDiagnostics;
+  PairingPopup.Items.Add(FDiagnosticsItem);
+  PairingPopup.OnPopup:=@PairingPopupOpen;
   FGrid.PopupMenu := PairingPopup;
   Splitter:=TSplitter.Create(Self);Splitter.Parent:=PairingPanel;Splitter.Align:=alBottom;Splitter.Height:=6;
   Splitter.ResizeAnchor:=akBottom;
@@ -1443,11 +1451,26 @@ begin
   Result := GameTreeToPdnTextEx(TRunningGame(AGame).GameTree,Options);
 end;
 
+procedure TTournamentDialog.PairingPopupOpen(Sender:TObject);
+begin
+  FDiagnosticsItem.Enabled:=(FGrid.Row>0) and (FGrid.Row<=FGameRecords.Count) and
+    (GameRecord(FGrid.Row).LaunchDiagnostics<>'');
+end;
+
+procedure TTournamentDialog.ShowLaunchDiagnostics(Sender:TObject);
+begin
+  PairingPopupOpen(Sender);
+  if FDiagnosticsItem.Enabled then
+    ShowGuiTextDialog(Self,'Engine launch diagnostics - game '+IntToStr(FGrid.Row),
+      GameRecord(FGrid.Row).LaunchDiagnostics);
+end;
+
 procedure TTournamentDialog.CaptureTournamentGame(
   ARunningGame: TTournamentRunningGame; AGame: TObject);
 begin
   if (ARunningGame = nil) or not (AGame is TRunningGame) then Exit;
   try
+    GameRecord(ARunningGame.Row).LaunchDiagnostics:=TRunningGame(AGame).LaunchDiagnostics;
     if FProfile.FileFormat=gffPgn then GameRecord(ARunningGame.Row).StartDate:=FormatDateTime('yyyy.mm.dd',TRunningGame(AGame).StartedAt);
     GameRecord(ARunningGame.Row).RecordPlayedGame(CaptureGamePdn(AGame),
       TRunningGame(AGame).ResultText);

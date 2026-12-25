@@ -36,11 +36,14 @@ type
 
   TPlatformProcess = class
   private
+    FCapturing: Boolean;
+    FStarted: QWord;
+    FStdoutTail, FStderrTail, FExecutable, FCommands: string;
     FOnData: TPlatformProcessDataEvent;
     FSynchronizeData: Boolean;
     {$IFDEF MSWINDOWS}
     FInputWriteHandle: THandle;
-    FOutputReadHandle: THandle;
+    FOutputReadHandle, FErrorReadHandle: THandle;
     FProcessInfo: TProcessInformation;
     FReaderThread: TPlatformProcessReaderThread;
     FRunning: Boolean;
@@ -51,10 +54,16 @@ type
     FProcess: TProcess;
     {$IFDEF UNIX}procedure IsolateChild(Sender:TObject);{$ENDIF}
     {$ENDIF}
+    procedure DrainPipes(Deliver: Boolean);
     procedure DeliverData(const AText: string);
   public
+    LaunchStage: string;
+    LaunchTimeoutMs: Integer;
     constructor Create;
     destructor Destroy; override;
+    procedure BeginLaunch(const Exe: string; TimeoutMs: Integer);
+    procedure EndLaunch;
+    function LaunchReport(const Failure: string; out Summary: string): string;
     function HasProcess: Boolean;
     function IsRunning: Boolean;
     function NeedsPolling: Boolean;
@@ -65,6 +74,7 @@ type
     procedure RequestQuit(const AQuitCommand: string; AWaitMs: Integer);
     procedure Terminate(AWaitMs: Integer);
     procedure Close;
+    property CapturingLaunch:Boolean read FCapturing;
     property OnData: TPlatformProcessDataEvent read FOnData write FOnData;
     property SynchronizeData: Boolean read FSynchronizeData write FSynchronizeData;
   end;
@@ -245,6 +255,7 @@ procedure TPlatformProcess.Start(const AFileName: string; ALaunchArgs: TStrings;
   const ACurrentDirectory: string; const AEnvironmentJson:string);
 var Environment,InheritedEnv:TStringList;
 {$IFDEF MSWINDOWS}
+  ErrorRead, ErrorWrite: THandle;
   Child2ParentRead: THandle;
   Child2ParentWrite: THandle;
   CommandLine: string;
@@ -260,6 +271,7 @@ var Environment,InheritedEnv:TStringList;
   I: Integer;
 {$ENDIF}
 begin
+  LaunchStage:='starting process';
   Environment:=nil;InheritedEnv:=nil;
   LaunchLock.Acquire;
   try
@@ -270,6 +282,7 @@ begin
   end;
   Close;
   {$IFDEF MSWINDOWS}
+  ErrorRead:=0; ErrorWrite:=0;
   Parent2ChildRead := 0;
   Parent2ChildWrite := 0;
   Child2ParentRead := 0;
@@ -291,7 +304,9 @@ begin
   FillChar(FProcessInfo, SizeOf(FProcessInfo), 0);
   FillChar(StartupInfo, SizeOf(StartupInfo), 0);
   StartupInfo.cb := SizeOf(StartupInfo);
-  StartupInfo.hStdError := Child2ParentWrite;
+  if not CreatePipe(ErrorRead, ErrorWrite, @Security, 0) then RaiseLastOSError;
+  if not SetHandleInformation(ErrorRead, HANDLE_FLAG_INHERIT, 0) then RaiseLastOSError;
+  StartupInfo.hStdError := ErrorWrite;
   StartupInfo.hStdInput := Parent2ChildRead;
   StartupInfo.hStdOutput := Child2ParentWrite;
   StartupInfo.dwFlags := STARTF_USESTDHANDLES;
@@ -318,10 +333,13 @@ begin
     Child2ParentWrite := 0;
     FInputWriteHandle := Parent2ChildWrite;
     FOutputReadHandle := Child2ParentRead;
+    FErrorReadHandle:=ErrorRead; ErrorRead:=0;
     FRunning := True;
     Parent2ChildWrite := 0;
     Child2ParentRead := 0;
   finally
+    if ErrorRead<>0 then CloseHandle(ErrorRead);
+    if ErrorWrite<>0 then CloseHandle(ErrorWrite);
     if Parent2ChildWrite <> 0 then CloseHandle(Parent2ChildWrite);
     if Child2ParentRead <> 0 then CloseHandle(Child2ParentRead);
     if Parent2ChildRead <> 0 then
@@ -336,7 +354,7 @@ begin
     FProcess.Parameters.Add(ALaunchArgs[I]);
   FProcess.CurrentDirectory := ACurrentDirectory;
   if Environment<>nil then FProcess.Environment.Assign(Environment);
-  FProcess.Options := [poUsePipes, poStderrToOutPut];
+  FProcess.Options := [poUsePipes];
   {$IFDEF UNIX}FProcess.OnForkEvent:=@IsolateChild;{$ENDIF}
   FProcess.ShowWindow := swoHIDE;
   FProcess.Execute;
@@ -344,6 +362,7 @@ begin
   // Serialize launches until all parent descriptors are close-on-exec. Other
   // engines must never inherit pipes belonging to an already running child.
   if (fpFcntl(FProcess.Input.Handle, F_SETFD, fpFcntl(FProcess.Input.Handle, F_GETFD) or LocalFdCloseOnExec) < 0) or
+    (fpFcntl(FProcess.Stderr.Handle, F_SETFD, fpFcntl(FProcess.Stderr.Handle, F_GETFD) or LocalFdCloseOnExec) < 0) or
     (fpFcntl(FProcess.Output.Handle, F_SETFD, fpFcntl(FProcess.Output.Handle, F_GETFD) or LocalFdCloseOnExec) < 0) then
     RaiseLastOSError;
   {$ENDIF}
@@ -360,6 +379,9 @@ var
 begin
   if not IsRunning then
     Exit;
+  // Record handshake commands only. Options and environment may contain secrets.
+  if FCapturing and ((AText='hub') or (AText='init') or (AText='uci') or (AText='isready')) then
+    FCommands+='> '+AText+LineEnding;
   CommandText := AText + LineEnding;
   if CommandText = '' then
     Exit;
@@ -373,49 +395,127 @@ begin
   {$ENDIF}
 end;
 
-procedure TPlatformProcess.ReadAvailable;
-var
-  Buffer: array[0..4095] of Byte;
-  Chunk: string;
-  {$IFDEF MSWINDOWS}
-  Available: DWORD;
-  BytesReadWin: DWORD;
-  {$ELSE}
-  BytesRead: LongInt;
-  {$ENDIF}
+procedure TPlatformProcess.BeginLaunch(const Exe: string; TimeoutMs: Integer);
 begin
-  {$IFDEF MSWINDOWS}
-  if FOutputReadHandle = 0 then
-    Exit;
-  while True do
+  FStarted:=GetTickCount64;
+  FExecutable:=Exe; FCommands:='';
+  LaunchStage:='preparing launch';
+  LaunchTimeoutMs:=TimeoutMs;
+  FStdoutTail:=''; FStderrTail:='';
+  FCapturing:=True;
+end;
+
+procedure TPlatformProcess.EndLaunch;
+begin
+  FCapturing:=False;
+  FStdoutTail:=''; FStderrTail:='';
+end;
+
+procedure TPlatformProcess.ReadAvailable;
+begin
+  DrainPipes(True);
+end;
+
+procedure TPlatformProcess.DrainPipes(Deliver: Boolean);
+const TailSize=16384;
+var I: Integer; GotOutput,GotError:Boolean;
+  function ReadChunk(IsError: Boolean; var Tail: string):Boolean;
+  var Buffer:array[0..4095] of Char; Chunk:string;
+    {$IFDEF MSWINDOWS}Handle:THandle;Available,N:DWORD;
+    {$ELSE}N:LongInt;{$ENDIF}
   begin
-    Available := 0;
-    if not PeekNamedPipe(FOutputReadHandle, nil, 0, nil, @Available, nil) then
-      Break;
-    if Available = 0 then
-      Break;
-    BytesReadWin := 0;
-    if not ReadFile(FOutputReadHandle, Buffer[0], SizeOf(Buffer),
-      BytesReadWin, nil) then
-      Break;
-    if BytesReadWin = 0 then
-      Break;
-    SetString(Chunk, PChar(@Buffer[0]), BytesReadWin);
-    DeliverData(Chunk);
+    Result:=False;
+    {$IFDEF MSWINDOWS}
+    if IsError then Handle:=FErrorReadHandle else Handle:=FOutputReadHandle;
+    if Handle=0 then Exit;
+    if not PeekNamedPipe(Handle,nil,0,nil,@Available,nil) or (Available=0) then Exit;
+    if not ReadFile(Handle,Buffer[0],SizeOf(Buffer),N,nil) then Exit;
+    {$ELSE}
+    if FProcess=nil then Exit;
+    if IsError then begin
+      if (FProcess.Stderr=nil) or (FProcess.Stderr.NumBytesAvailable=0) then Exit;
+      N:=FProcess.Stderr.Read(Buffer,SizeOf(Buffer));
+    end else begin
+      if (FProcess.Output=nil) or (FProcess.Output.NumBytesAvailable=0) then Exit;
+      N:=FProcess.Output.Read(Buffer,SizeOf(Buffer));
+    end;
+    {$ENDIF}
+    if N<=0 then Exit;
+    Result:=True;
+    SetString(Chunk,PChar(@Buffer[0]),N);
+    if FCapturing then begin
+      Tail+=Chunk;
+      if Length(Tail)>TailSize then Delete(Tail,1,Length(Tail)-TailSize);
+    end;
+    if Deliver and not IsError then DeliverData(Chunk);
   end;
-  {$ELSE}
-  if FProcess = nil then
-    Exit;
-  while (FProcess.Output <> nil) and
-    (FProcess.Output.NumBytesAvailable > 0) do
+begin
+  // Alternate streams and bound the work so noisy peers cannot starve the deadline.
+  for I:=1 to 256 do begin
+    GotError:=ReadChunk(True,FStderrTail);
+    GotOutput:=ReadChunk(False,FStdoutTail);
+    if not (GotOutput or GotError) then Break;
+  end;
+end;
+
+function TPlatformProcess.LaunchReport(const Failure: string; out Summary: string): string;
+var Pid,Status,Dir:string; Elapsed:QWord;
+  {$IFDEF MSWINDOWS}Code:DWORD;{$ELSE}Code:Integer;{$ENDIF}
+  function Clean(const S:string):string;
   begin
-    BytesRead := FProcess.Output.Read(Buffer, SizeOf(Buffer));
-    if BytesRead <= 0 then
-      Break;
-    SetString(Chunk, PChar(@Buffer[0]), BytesRead);
-    DeliverData(Chunk);
+    // A byte-limited tail may start inside a UTF-8 character.
+    Result:=UTF8Encode(UTF8Decode(StringReplace(S,#0,'?', [rfReplaceAll])));
   end;
-  {$ENDIF}
+begin
+  Elapsed:=GetTickCount64-FStarted;
+  Dir:=ExcludeTrailingPathDelimiter(ExtractFilePath(FExecutable));
+  Pid:='unavailable'; Status:='not started';
+  Summary:=LaunchStage+': '+Failure;
+  if SameText(Failure,'timeout') then
+    Summary:=LaunchStage+' timed out after '+IntToStr(LaunchTimeoutMs)+' ms';
+  if HasProcess then begin
+    {$IFDEF MSWINDOWS}
+    if FProcessInfo.hProcess<>0 then Pid:=IntToStr(FProcessInfo.dwProcessId);
+    {$ELSE}
+    if FProcess.ProcessID>0 then Pid:=IntToStr(FProcess.ProcessID);
+    {$ENDIF}
+    if Pid<>'unavailable' then begin
+      if IsRunning then Status:='running before cleanup'
+      else begin
+        Status:='exit status unavailable';
+        {$IFDEF MSWINDOWS}
+        if GetExitCodeProcess(FProcessInfo.hProcess,Code) then
+          Status:='exit code '+UIntToStr(Code)+' (0x'+IntToHex(Code,8)+')';
+        {$ELSE}
+        Code:=FProcess.ExitStatus;
+        if Code>=0 then begin
+          if WIFEXITED(Code) then Status:='exit code '+IntToStr(WEXITSTATUS(Code))
+          else if WIFSIGNALED(Code) then begin
+            Status:='signal '+IntToStr(WTERMSIG(Code));
+            case WTERMSIG(Code) of
+              SIGSEGV:Status+=' (SIGSEGV)';
+              SIGABRT:Status+=' (SIGABRT)';
+              SIGKILL:Status+=' (SIGKILL)';
+              SIGTERM:Status+=' (SIGTERM)';
+            end;
+          end;
+        end;
+        {$ENDIF}
+        Summary:='exited during '+LaunchStage+' ('+Status+')';
+      end;
+      // Preserve the last partial line, without re-entering the protocol parser.
+      try DrainPipes(False); except on E:Exception do Status+=' (pipe error: '+E.Message+')'; end;
+    end;
+  end;
+  Result:='Instance directory: '+ExtractFileName(Dir)+LineEnding+
+    'Executable: '+FExecutable+LineEnding+'Working directory: '+Dir+LineEnding+
+    'PID: '+Pid+LineEnding+'Stage: '+LaunchStage+LineEnding+
+    'Elapsed: '+UIntToStr(Elapsed)+' ms'+LineEnding+
+    'Startup timeout: '+IntToStr(LaunchTimeoutMs)+' ms'+LineEnding+
+    'Process: '+Status+LineEnding+'Failure: '+Failure+LineEnding+
+    FCommands+'Standard error (last 16 KiB):'+LineEnding+Clean(FStderrTail)+LineEnding+
+    'Standard output (last 16 KiB):'+LineEnding+Clean(FStdoutTail);
+  EndLaunch;
 end;
 
 procedure TPlatformProcess.RequestQuit(const AQuitCommand: string; AWaitMs: Integer);
@@ -482,6 +582,9 @@ begin
   begin
     CloseHandle(FInputWriteHandle);
     FInputWriteHandle := 0;
+  end;
+  if ACloseOutputHandle and (FErrorReadHandle<>0) then begin
+    CloseHandle(FErrorReadHandle); FErrorReadHandle:=0;
   end;
   if ACloseOutputHandle and (FOutputReadHandle <> 0) then
   begin

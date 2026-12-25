@@ -484,44 +484,43 @@ var
 begin
   Result := False;
   if StopRequested then Exit;
-  if FEngine.RegistrationProblem<>'' then begin
-    Log(FEngine.RegistrationProblem);ChangeState(esError,FEngine.RegistrationProblem);Exit;end;
+  BeginLaunchCheck(FProcess,FEngine.ExePath,EngineStartupTimeoutMs(FParams));
   Args := TStringList.Create;
   try
-    AcquireLaunchLease;
-    FWorker.PrepareLaunch(FEngine,FParams,Args);
-    FStopping := False;
-    if StopRequested then Exit;
-    Log('launch; executable=' + FEngine.ExePath);
-    ChangeState(esLaunching, 'starting hub process');
-    FProcess.Start(FEngine.ExePath, Args, ExtractFilePath(FEngine.ExePath),FEngine.EnvironmentJson);
-    ChangeState(esInitializing, 'process launched; sending hub handshake');
-
-    SendLine('hub');
-    if not WaitForLine('wait', EngineStartupTimeoutMs(FParams), Line) then
-      Log('hub wait not received before init; reason=' + FLastWaitFailure);
-    SendHubParams;
-
-    SendLine('init');
-
-    ChangeState(esWaitingForReady, 'init sent; waiting for ready');
-    Result := WaitForLine('ready', EngineStartupTimeoutMs(FParams), Line);
-    if Result then
-    begin
+    try
+      if FEngine.RegistrationProblem<>'' then raise EInvalidOperation.Create(FEngine.RegistrationProblem);
+      AcquireLaunchLease;
+      FWorker.PrepareLaunch(FEngine,FParams,Args);
+      FStopping := False;
+      if StopRequested then Exit;
+      Log('launch; executable=' + FEngine.ExePath);
+      ChangeState(esLaunching, 'starting hub process');
+      FProcess.Start(FEngine.ExePath, Args, ExtractFilePath(FEngine.ExePath),FEngine.EnvironmentJson);
+      FProcess.LaunchStage:='Hub handshake (waiting for wait)';
+      ChangeState(esInitializing, 'process launched; sending hub handshake');
+      SendLine('hub');
+      if not WaitForLine('wait', FProcess.LaunchTimeoutMs, Line) then begin
+        Log('hub wait not received before init; reason=' + FLastWaitFailure);
+        // Keep compatibility with engines omitting wait, but never send init to a dead process.
+        if FLastWaitFailure<>'timeout' then raise EInvalidOperation.Create(FLastWaitFailure);
+      end;
+      FProcess.LaunchStage:='Hub initialization';
+      SendHubParams;
+      SendLine('init');
+      FProcess.LaunchStage:='Hub initialization (waiting for ready)';
+      ChangeState(esWaitingForReady, 'init sent; waiting for ready');
+      if not WaitForLine('ready', FProcess.LaunchTimeoutMs, Line) then
+        raise EInvalidOperation.Create(FLastWaitFailure);
+      FProcess.EndLaunch;
       FStopFailed := False;
       Log('launch check passed; ready received');
       ChangeState(esReady, 'hub ready');
-    end
-    else
-    begin
-      Log('launch check failed; ready not received; reason=' + FLastWaitFailure);
-      ChangeState(esError, 'hub ready failed; reason=' + FLastWaitFailure);
-      if FProcess.IsRunning then
-        FProcess.RequestQuit('quit', 800);
-      if FProcess.IsRunning then
-        FProcess.Terminate(1000);
-      FProcess.Close;
-    end;
+      Result:=True;
+    except on E:Exception do begin
+      LaunchFailed(FProcess,E.Message);
+      Log('launch check failed; '+LastError);
+      try FWorker.StopProcess; except on Cleanup:Exception do Log(Cleanup.Message); end;
+    end;end;
   finally
     Args.Free;
   end;

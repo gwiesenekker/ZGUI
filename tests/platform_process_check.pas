@@ -14,7 +14,7 @@ procedure Check(Value: Boolean; const MessageText: string);
 begin if not Value then raise Exception.Create(MessageText); end;
 var First, Second: TPlatformProcess; Args: TStringList; Probe: TOutputProbe;
   Tick: QWord; Auxiliary: TProcess; Lines: TStringList;
-  {$IFDEF LINUX}I: Integer; Target, InputPipe, OutputPipe, ErrorPipe: string;{$ENDIF}
+  {$IFDEF LINUX}I: Integer; Target, InputPipe, OutputPipe, ErrorPipe,Report,Summary: string;{$ENDIF}
 begin
   RegisterDefaultGameVariant(DraughtsVariant);
   {$IFDEF UNIX}
@@ -59,6 +59,13 @@ begin
   Args := TStringList.Create; Probe := TOutputProbe.Create; Auxiliary := nil;
   try
     First.SynchronizeData := False; Second.SynchronizeData := False;
+    Second.BeginLaunch(ParamStr(0)+'.missing',1000);
+    Report:='';
+    try Second.Start(ParamStr(0)+'.missing',Args,GetTempDir);
+    except on E:Exception do Report:=Second.LaunchReport(E.Message,Summary);end;
+    Check((Pos('not started',Report)>0) and (Pos('starting process',Summary)>0),
+      'Failed spawn has no fabricated exit code: '+Report);
+    Second.Close;
     Args.Add('--group-probe');Second.OnData:=@Probe.Data;
     Second.Start(ExpandFileName(ParamStr(0)),Args,GetTempDir);
     Tick:=GetTickCount64;

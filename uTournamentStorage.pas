@@ -166,6 +166,7 @@ begin
       not TryStrToInt(Copy(Value,9,2),D) or (Y<1) or (Y>9999) or (M<1) or (M>12) or
       (D<1) or (D>31) or not TryEncodeDate(Y,M,D,DateValue) then
       raise EConvertError.Create('Invalid tournament game start date');
+  CheckField(Data, 'launch_diagnostics', [jtString]);
   CheckField(Data, 'capture_error', [jtString]);
   CheckField(Data, 'white_engine_key', [jtString]);
   CheckField(Data, 'black_engine_key', [jtString]);

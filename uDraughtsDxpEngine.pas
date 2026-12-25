@@ -84,6 +84,7 @@ type
     function GameRequestPacket(ASide: TDraughtsSide; out APacketName: string): string;
     procedure DoBeginGame(const AStartingFEN: string; ASide: TDraughtsSide;
       AGameMinutes: Double; AGameMoves: Integer; AIncrementSeconds: Double);
+    function TryLaunch: Boolean;
     function DoLaunchAndInit: Boolean;
     procedure DoRequestStop;
     procedure DoSetClockInfo(AMovesRemaining: Integer; ARemainingSeconds,
@@ -984,13 +985,28 @@ begin
 end;
 
 function TDxpEngine.DoLaunchAndInit: Boolean;
+var Failure:string;
+begin
+  BeginLaunchCheck(FProcess,FEngine.ExePath,DxpLaunchSocketTimeoutMs);
+  try
+    Result:=TryLaunch;
+    if Result then begin FProcess.EndLaunch; Exit; end;
+    Failure:='timeout';
+    if (FAcceptThread<>nil) and (FAcceptThread.ErrorMessage<>'') then Failure:=FAcceptThread.ErrorMessage
+    else if StopRequested or FStopping then Failure:='stopping'
+    else if FProcess.HasProcess and not FProcess.IsRunning then Failure:='process exited';
+  except on E:Exception do begin Result:=False; Failure:=E.Message; end;end;
+  LaunchFailed(FProcess,Failure);
+  try DoStop; except on Cleanup:Exception do Log(Cleanup.Message); end;
+end;
+
+function TDxpEngine.TryLaunch: Boolean;
 var
   TimeWaitCount: Integer;
 begin
   Result := False;
   FStopping := False;
-  if FEngine.RegistrationProblem<>'' then begin
-    Log(FEngine.RegistrationProblem);ChangeState(esError,FEngine.RegistrationProblem);Exit;end;
+  if FEngine.RegistrationProblem<>'' then raise EInvalidOperation.Create(FEngine.RegistrationProblem);
   AcquireLaunchLease;
   CloseSocket;
   TimeWaitCount := TcpTimeWaitCountForPort(FEngine.DxpPort);
@@ -1001,42 +1017,21 @@ begin
   else
     Log('DXP port check; port=' + IntToStr(FEngine.DxpPort) +
       '; time_wait_count=0');
-  if FEngine.DxpRole = derListen then
-  begin
-    if not StartListening(DxpLaunchListenTimeoutMs) then
-    begin
-      DoStop;
-      Exit;
-    end;
-    if not LaunchProcess then
-    begin
-      DoStop;
-      Exit;
-    end;
-    ChangeState(esInitializing, 'process launched; waiting for DXP socket');
-    Result := ConnectSocket(DxpLaunchSocketTimeoutMs);
-  end
-  else
-  begin
-    if not LaunchProcess then
-    begin
-      DoStop;
-      Exit;
-    end;
-    ChangeState(esInitializing, 'process launched; connecting DXP socket');
-    Result := ConnectSocket(DxpLaunchSocketTimeoutMs);
+  if FEngine.DxpRole=derListen then begin
+    FProcess.LaunchStage:='DXP listener on port '+IntToStr(FEngine.DxpPort);
+    FProcess.LaunchTimeoutMs:=DxpLaunchListenTimeoutMs;
+    if not StartListening(DxpLaunchListenTimeoutMs) then Exit;
   end;
-
-  if Result then
-  begin
+  FProcess.LaunchTimeoutMs:=DxpLaunchSocketTimeoutMs;
+  if not LaunchProcess then Exit;
+  if FEngine.DxpRole=derListen then FProcess.LaunchStage:='DXP accept'
+  else FProcess.LaunchStage:='DXP connect';
+  FProcess.LaunchStage+=' on port '+IntToStr(FEngine.DxpPort);
+  ChangeState(esInitializing,FProcess.LaunchStage);
+  Result:=ConnectSocket(DxpLaunchSocketTimeoutMs);
+  if Result then begin
     Log('DXP launch check passed; socket connected');
-    ChangeState(esReady, 'DXP ready');
-  end
-  else
-  begin
-    Log('DXP launch check failed; socket not connected');
-    ChangeState(esError, 'DXP socket timeout');
-    DoStop;
+    ChangeState(esReady,'DXP ready');
   end;
 end;
 

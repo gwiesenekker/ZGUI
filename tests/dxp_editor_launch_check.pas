@@ -64,7 +64,7 @@ var V:TGameVariant;F:TEngineEditForm;E:TExternalEngineDefinition;Port:Word;
 begin
  if ParamStr(1)='--fast-client' then begin FakeClient;Halt(0);end;
  if ParamStr(1)='--fast-server' then begin FakeServer;Halt(0);end;
- if ParamStr(1)='--no-connect' then Halt(0);
+ if ParamStr(1)='--no-connect' then begin WriteLn(StdErr,'early DXP failure');Halt(23);end;
  RequireDerivedFormResource:=False;Application.Initialize;
  Errors:=TErrors.Create;Application.OnException:=@Errors.Report;
  V:=TDraughtsVariant.Create;RegisterGame(V,DraughtsGuiProfile);
@@ -88,6 +88,9 @@ begin
   E.Arguments:='--no-connect';E.DxpPort:=FreePort;
   F:=TEngineEditForm.Create(nil,V);
   try F.LoadEngine(E);LaunchButton(F).Click;
+   for J:=1 to 30 do begin Application.ProcessMessages;Sleep(10);end;
+   Check((Pos('early DXP failure',Logs(F))>0) and (Pos('exit code 23',Logs(F))>0),
+     'Editor should retain stderr and process exit: '+Logs(F));
   finally F.Free;end;
   Blocked:=TInetServer.Create('127.0.0.1',E.DxpPort);
   try Blocked.ReuseAddress:=True;Blocked.Listen;

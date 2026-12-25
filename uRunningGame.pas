@@ -98,6 +98,7 @@ type
     function IsTournamentGame: Boolean;
     function ListCaptionMatches(const ACaption: string): Boolean;
     function BlackNameText: string;
+    function LaunchDiagnostics:string;
     function LastErrorText: string;
     function EngineEndReasonText: string;
     function GameEndReasonText: string;
@@ -428,6 +429,9 @@ function TRunningGame.EngineEndActorText: string;
 begin Result:=Trim(FSnapshot.EngineEndActor);end;
 function TRunningGame.EngineEndCodeText: string;
 begin Result:=Trim(FSnapshot.EngineEndCode);end;
+
+function TRunningGame.LaunchDiagnostics:string;
+begin Result:=FSnapshot.LaunchDiagnostics;end;
 
 function TRunningGame.LastErrorText: string;
 begin

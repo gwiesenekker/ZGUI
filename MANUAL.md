@@ -1675,6 +1675,29 @@ An engine crash, unexpected process exit or failed launch leaves result `*`;
 it does not automatically forfeit the game. The referee can declare a result or
 reschedule it after investigating the diagnostic.
 
+#### Diagnosing an engine launch failure
+
+For a failed Hub, UCI or local DXP launch, right-click the game in the
+tournament list and choose **Show diagnostics...**. The command is available
+when the current attempt has a launch report. Older tournament files may
+contain only a reason.
+
+The report identifies the side, registration, runtime directory, executable,
+PID (if available), startup stage, elapsed time and timeout. It records the
+process status **before** ZGUI cleans up the game. An exit code or signal
+describes how the process ended. A timeout with the process still running
+means ZGUI was waiting for a response. An exit code alone may not explain
+why the engine stopped.
+
+The report includes the last 16 KiB each of standard error and standard
+output during startup. Only stdout is interpreted as engine protocol traffic.
+Use **Launch engine** in the engine editor to investigate a repeatable failure.
+
+Tournament JSON stores the report under `record.launch_diagnostics`.
+Rescheduling moves the report into that record's attempt history. Review
+the file before sharing it because engine output can include local paths
+and sensitive settings.
+
 #### Reason reference
 
 These are the fixed reason families currently produced by ZGUI. Names, sides,

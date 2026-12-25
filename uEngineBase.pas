@@ -6,7 +6,7 @@ interface
 
 uses
   Classes, SyncObjs, SysUtils,
-  uCancellationToken, uEngineRegistry, uEngineLaunchLease, uGamePosition;
+  uPlatformProcess, uCancellationToken, uEngineRegistry, uEngineLaunchLease, uGamePosition;
 
 type
   TEngineState = (
@@ -46,7 +46,7 @@ type
     FGameEndCode: string;
     FGameResultLock: TCriticalSection;
     FLastDepth: string;
-    FLastError: string;
+    FLastError, FLaunchDiagnostics: string;
     FLastErrorLock: TCriticalSection;
     FLogLock: TCriticalSection;
     FLogTarget: TStrings;
@@ -82,6 +82,8 @@ type
     function BindLaunchDefinition(Definition:TExternalEngineDefinition):TExternalEngineDefinition;
     procedure AcquireLaunchLease;
     procedure ReleaseLaunchLease;
+    procedure BeginLaunchCheck(P:TPlatformProcess; const Exe:string; TimeoutMs:Integer);
+    procedure LaunchFailed(P:TPlatformProcess; const Failure:string);
     procedure SetLastError(const AValue: string);
     // The game's standard spelling of move text from or for the engine. The
     // base trims; a game's engine class normalizes (draughts: no leading zeros).
@@ -141,6 +143,7 @@ type
     property GameEndReason: string read GetGameEndReason;
     property GameEndCode: string read GetGameEndCode;
     property LastDepth: string read GetLastDepth write SetLastDepth;
+    property LaunchDiagnostics:string read FLaunchDiagnostics;
     property LastError: string read GetLastError;
     property LastScore: string read GetLastScore write SetLastScore;
     property LastTimeText: string read GetLastTimeText write SetLastTimeText;
@@ -431,6 +434,22 @@ begin
   finally
     FLastErrorLock.Release;
   end;
+end;
+
+procedure TGameEngine.BeginLaunchCheck(P:TPlatformProcess; const Exe:string; TimeoutMs:Integer);
+begin
+  SetLastError('');
+  FLaunchDiagnostics:='';
+  P.BeginLaunch(Exe,TimeoutMs);
+end;
+
+procedure TGameEngine.LaunchFailed(P:TPlatformProcess; const Failure:string);
+var Summary:string;
+begin
+  FLaunchDiagnostics:='Engine: '+EngineName+LineEnding+'Protocol: '+ProtocolName+LineEnding+
+    P.LaunchReport(Failure,Summary);
+  SetLastError(Summary);
+  ChangeState(esError,Summary);
 end;
 
 procedure TGameEngine.SetLastError(const AValue: string);

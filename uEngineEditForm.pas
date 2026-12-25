@@ -639,6 +639,7 @@ var
   VersionText: string;
 begin
   LowerLine := LowerCase(Trim(ALine));
+  if (LowerLine='ready') and (FProcess.LaunchStage='Hub initialization') then FProcess.EndLaunch;
   if Copy(LowerLine, 1, 6) = 'param ' then
   begin
     NameText := ExtractHubArgument(ALine, 'name');
@@ -740,6 +741,7 @@ end;
 
 procedure TEngineEditForm.DxpLog(Sender: TObject; const AText: string);
 begin
+  if Pos('[DXP socket connected',AText)=1 then FProcess.EndLaunch;
   Log(AText);
 end;
 
@@ -854,7 +856,7 @@ procedure TEngineEditForm.LaunchClick(Sender: TObject);
 var
   Args: TStringList;
   Engine: TExternalEngineDefinition;
-  LaunchArguments,ListenerError: string;
+  LaunchArguments,ListenerError,Summary: string;
 begin
   Args := TStringList.Create;
   StoreParamsGrid;
@@ -916,12 +918,17 @@ begin
     Log('[launching ' + Engine.ExePath + ']');
     if Args.Count > 0 then
       Log('[arguments: ' + Args.DelimitedText + ']');
+    FProcess.BeginLaunch(Engine.ExePath,EngineStartupTimeoutMs(FCapturedParams));
     try FProcess.Start(Engine.ExePath, Args, ExtractFilePath(Engine.ExePath),Engine.EnvironmentJson);
     except on E:Exception do begin
+      Log(FProcess.LaunchReport(E.Message,Summary));
       StopProcessFor(Engine);Log('[could not launch engine: '+E.Message+']');Exit;
     end;end;
     FProcessPollTimer.Enabled := True;
+    if Engine.Kind=eekHub then FProcess.LaunchStage:='Hub handshake'
+    else FProcess.LaunchStage:='DXP connection';
     ReadForMs(250);
+    if not FProcess.IsRunning then begin ProcessPollTimer(nil); Exit; end;
 
     if Engine.Kind = eekHub then
     begin
@@ -929,11 +936,14 @@ begin
       FProcess.WriteLine('hub');
       ReadForMs(1000);
 
+      if not FProcess.IsRunning then begin ProcessPollTimer(nil); Exit; end;
+      FProcess.LaunchStage:='Hub initialization';
       SendHubParamsToProcess;
 
       Log('> init');
       FProcess.WriteLine('init');
       ReadForMs(2500);
+      if not FProcess.IsRunning then begin ProcessPollTimer(nil); Exit; end;
       if Trim(FHubIdEdit.Text) = '' then
         FHubIdEdit.Text := ExtractFileName(Engine.ExePath);
       FAllowHubIdAutoUpdate := False;
@@ -1258,7 +1268,7 @@ begin
 end;
 
 procedure TEngineEditForm.ProcessPollTimer(Sender: TObject);
-var Obj: TObject;
+var Obj: TObject; Summary:string;
 begin
   while FUciLogs.TryPop(Obj) do try Log(TUciEditorLog(Obj).Text); finally Obj.Free; end;
   if FUciEngine<>nil then begin
@@ -1278,6 +1288,7 @@ begin
     if FProcess.NeedsPolling then
       FProcess.ReadAvailable;
     FProcessPollTimer.Enabled := False;
+    if FProcess.CapturingLaunch then Log(FProcess.LaunchReport('process exited',Summary));
   end;
 end;
 
@@ -1433,7 +1444,10 @@ procedure TEngineEditForm.FinishUciDiscovery;
 var Options: TEngineParamArray; I,J,N: Integer; Value: string;
 begin
   try
-    if not FUciInit.BoolResult then Log('[UCI discovery failed: '+FUciEngine.LastError+']');
+    if not FUciInit.BoolResult then begin
+      Log('[UCI discovery failed: '+FUciEngine.LastError+']');
+      Log(FUciEngine.LaunchDiagnostics);
+    end;
     StoreParamsGrid;
     Options:=FUciEngine.DiscoveredOptions;
     for I:=0 to High(Options) do begin

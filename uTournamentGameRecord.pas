@@ -8,7 +8,7 @@ type
     FAttempt: Integer;
     FWhiteEngineKey, FBlackEngineKey: string;
     FPdn: string;
-    FCaptureError: string;
+    FCaptureError, FLaunchDiagnostics: string;
     FPlayedResult: string;
     FStartDate: string;
     FStartingFEN: string;
@@ -34,6 +34,7 @@ type
     property StartingFEN:string read FStartingFEN write FStartingFEN;
     property WhiteEngineKey: string read FWhiteEngineKey write FWhiteEngineKey;
     property BlackEngineKey: string read FBlackEngineKey write FBlackEngineKey;
+    property LaunchDiagnostics:string read FLaunchDiagnostics write FLaunchDiagnostics;
     property CaptureError: string read FCaptureError;
     property Attempt: Integer read FAttempt;
     property ManualResult: string read FManualResult;
@@ -64,6 +65,7 @@ begin
   Result.Add('pdn', FPdn);
   if FStartingFEN<>'' then Result.Add('starting_fen',FStartingFEN);
   if FStartDate<>'' then Result.Add('start_date',FStartDate);
+  if FLaunchDiagnostics<>'' then Result.Add('launch_diagnostics',FLaunchDiagnostics);
   if FCaptureError <> '' then Result.Add('capture_error', FCaptureError);
   Result.Add('played_result', FPlayedResult);
   Result.Add('manual_result', FManualResult);
@@ -101,6 +103,7 @@ begin
   FAttempt := Data.Get('attempt', 1);
   FPdn := Data.Get('pdn', '');FStartDate:=Data.Get('start_date','');
   FStartingFEN:=Data.Get('starting_fen',FStartingFEN);
+  FLaunchDiagnostics:=Data.Get('launch_diagnostics','');
   FCaptureError := Data.Get('capture_error', '');
   FPlayedResult := Data.Get('played_result', '');
   FManualResult := Data.Get('manual_result', '');
@@ -137,6 +140,7 @@ begin
   if HasRecord then
     FHistory.Add(CurrentJson);
   Inc(FAttempt);
+  FLaunchDiagnostics:='';
   FCaptureError := '';FStartDate:='';
   FPdn := '';
   FPlayedResult := '';

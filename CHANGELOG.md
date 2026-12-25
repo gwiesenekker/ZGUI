@@ -4,6 +4,15 @@ ZGUI changes, newest first, starting from the GWDGUI 3.4 baseline.
 
 ## Unreleased
 
+### Engine launch diagnostics — 2026-12-25
+
+- Failed Hub, UCI and local DXP launches identify the engine and startup stage.
+  When a process exits, ZGUI reports its exit code or termination signal.
+- Right-click a failed tournament game and choose **Show diagnostics...** for
+  process details and separate stderr and stdout excerpts. The report stays
+  with the saved attempt, including when a referee reschedules the game.
+- Engine launch tests in the editor also show startup failure details.
+
 ### Fixed-depth search timeout — 2026-12-24
 
 - Set **Timeout (s)** or `fixed_depth_timeout=N` to limit each UCI or Hub

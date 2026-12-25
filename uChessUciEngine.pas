@@ -32,7 +32,7 @@ type
     procedure ProcessData(Sender: TObject; const Text: string);
     procedure ConsumeLine(const Line: string);
     procedure Fault(const Text: string);
-    procedure Ready;
+    procedure Ready(Launching:Boolean=False);
     function Initialize: Boolean;
     procedure SendOptions;
     procedure StopCurrentSearch(WaitLimitMs: Integer=-1);
@@ -122,12 +122,14 @@ begin
   if FFaulted then raise EInvalidOperation.Create(FFaultText);
   if WorkerStopping or not FWorker.Process.IsRunning then raise EInvalidOperation.Create('UCI session is not synchronized; reopen the engine');
 end;
-procedure TUciEngine.Ready;
+procedure TUciEngine.Ready(Launching:Boolean);
 var Line: string;
 begin
   FExpectReady:=True; FWorker.SendLine('isready');
   if not FWorker.WaitForLine('readyok',EngineStartupTimeoutMs(FParams),Line) then
-    begin Fault('UCI readyok not received: '+FWorker.LastWaitFailure); FWorker.StopProcess; raise EInvalidOperation.Create(LastError); end;
+    begin
+      if Launching then raise EInvalidOperation.Create(FWorker.LastWaitFailure);
+      Fault('UCI readyok not received: '+FWorker.LastWaitFailure); FWorker.StopProcess; raise EInvalidOperation.Create(LastError); end;
 end;
 procedure TUciEngine.SendOptions;
 var I,J: Integer; P: TEngineParam; Value,Line: string; Found: Boolean;
@@ -156,6 +158,7 @@ begin
   try
     try
       if WorkerStopping then Exit;
+      BeginLaunchCheck(FWorker.Process,FDefinition.ExePath,EngineStartupTimeoutMs(FParams));
       if FDefinition.RegistrationProblem<>'' then raise EInvalidOperation.Create(FDefinition.RegistrationProblem);
       Init.Text:=FDefinition.InitText;
       for I:=0 to Init.Count-1 do begin
@@ -167,14 +170,22 @@ begin
       FOptions:=nil; FWorker.PrepareLaunch(FDefinition,FParams,Args);
       ChangeState(esLaunching,'starting UCI process');
       FWorker.Process.Start(FDefinition.ExePath,Args,ExtractFilePath(FDefinition.ExePath),FDefinition.EnvironmentJson);
+      FWorker.Process.LaunchStage:='UCI handshake (waiting for uciok)';
       ChangeState(esInitializing,'UCI handshake'); FExpectUci:=True; FWorker.SendLine('uci');
       if not FWorker.WaitForLine('uciok',EngineStartupTimeoutMs(FParams),Line) then
-        raise EInvalidOperation.Create('UCI uciok not received: '+FWorker.LastWaitFailure);
+        raise EInvalidOperation.Create(FWorker.LastWaitFailure);
+      FWorker.Process.LaunchStage:='UCI initialization';
       SendOptions;
       for I:=0 to Init.Count-1 do if Trim(Init[I])<>'' then FWorker.SendLine(Trim(Init[I]));
-      ChangeState(esWaitingForReady,'waiting for readyok'); Ready;
+      FWorker.Process.LaunchStage:='UCI initialization (waiting for readyok)';
+      ChangeState(esWaitingForReady,'waiting for readyok'); Ready(True);
+      FWorker.Process.EndLaunch;
       FFaulted:=False; ChangeState(esReady,'UCI ready'); Result:=True;
-    except on E:Exception do begin Fault(E.Message); FWorker.StopProcess; end; end;
+    except on E:Exception do begin
+      LaunchFailed(FWorker.Process,E.Message);
+      Fault(LastError);
+      try FWorker.StopProcess; except on Cleanup:Exception do Log(Cleanup.Message); end;
+    end; end;
   finally Args.Free; Init.Free; end;
 end;
 procedure TUciEngine.ProcessData(Sender: TObject; const Text: string);
