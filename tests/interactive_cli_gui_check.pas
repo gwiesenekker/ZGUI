@@ -86,11 +86,28 @@ end;
 procedure Error(const Command,Code:string);
 var J:TJSONObject;
 begin J:=Response(Command,'ERROR',Code);J.Free;end;
+procedure CheckListedReason(Engine:TExternalEngineDefinition;const Reason:string);
+var J,Item:TJSONObject;I:Integer;
+begin
+ J:=Response('list_engines','OK');
+ try
+  for I:=0 to J.Arrays['engines'].Count-1 do begin
+   Item:=J.Arrays['engines'].Objects[I];
+   if Item.Get('key','')<>EngineIdentityKey(Engine) then Continue;
+   Check(Item.Get('available',False) and (Item.Get('error','missing')=''),'Busy state leaves executable availability intact');
+   Check(Item.Get('busy',Reason='')=(Reason<>''),'List reports current busy state');
+   Check(Item.Get('busy_reason','missing')=Reason,'List reports exact reason: '+Item.AsJSON);
+   Exit;
+  end;
+  Check(False,'Missing engine in list: '+EngineRegistrationName(Engine));
+ finally J.Free;end;
+end;
 procedure CheckBusyReason(Engine:TExternalEngineDefinition;const Activity:string);
 var J:TJSONObject;Reason:string;
 begin
  Reason:=Main.EngineConfigurationInUse(Engine);
  Check(Pos(Activity,Reason)>0,'GUI identifies '+Activity+': '+Reason);
+ CheckListedReason(Engine,Reason);
  J:=Response('configure_engine engine="'+EngineRegistrationName(Engine)+'" feature_flags=''[]''','ERROR','BUSY');
  try Check(J.Get('message','')=Reason,'CLI returns the GUI reservation reason: '+J.AsJSON);
  finally J.Free;end;
@@ -404,6 +421,7 @@ begin
    Tick:=GetTickCount64;repeat Pump;until (Main.TestAnalyzerRunner<>nil) or (GetTickCount64-Tick>5000);
    Check(Main.TestAnalyzerRunner<>nil,'Real annotator started');
    CheckBusyReason(L[K*2],'Annotator');
+   CheckListedReason(L[K*2+1],'');
    if K=0 then Args:='CLI Chess 0' else Args:='CLI Draughts 2';
    J:=Response('configure_engine engine="'+Args+'"','OK');J.Free;
    Item:=nil;for I:=0 to Main.ComponentCount-1 do if (Main.Components[I] is TMenuItem) and
@@ -411,6 +429,7 @@ begin
    Check(Item<>nil,'Close annotator available');Popup.OnPopup(Popup);Item.Click;
    Tick:=GetTickCount64;repeat Pump;until (Main.TestAnalyzerRunner=nil) or (GetTickCount64-Tick>5000);
    Check(Main.TestAnalyzerRunner=nil,'Annotator stopped');
+   CheckListedReason(L[K*2],'');
   end;
   Main.SelectGameVariant(Chess);
   for I:=0 to Main.ComponentCount-1 do if (Main.Components[I] is TButton) and
@@ -419,6 +438,7 @@ begin
   Check((EngineDialog<>nil) and EngineDialog.Visible,'Engine settings window opened');
   J:=Response('configure_engine engine_id=1 feature_flags=''[]''','ERROR','BUSY');
   try Check(J.Get('message','')='Close the Engines dialog before configuring CLI Chess 0','Editor lock identifies dialog and engine');
+   CheckListedReason(L[0],J.Get('message',''));
   finally J.Free;EngineDialog.Hide;end;
  finally L.Free;Text.Free;end;
 end;

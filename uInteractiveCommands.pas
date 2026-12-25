@@ -17,6 +17,7 @@ type
     FExecuting:Boolean;
     FOnTournament:TCliTournamentEvent;
     FOnEngineBusyCheck:TCliEngineBusyCheck;
+    function BusyReason(Engine:TExternalEngineDefinition):string;
     function ConfigureEngine(Engine:TExternalEngineDefinition;Engines:TExternalEngineList;Cmd:TCliCommand):TJSONObject;
     function EngineId(const Key:string):Integer;
   public
@@ -55,6 +56,11 @@ begin FEngineKeys.Free;inherited Destroy;end;
 function TInteractiveCommands.EngineId(const Key:string):Integer;
 begin
  Result:=FEngineKeys.IndexOf(Key);if Result<0 then Result:=FEngineKeys.Add(Key);Inc(Result);
+end;
+function TInteractiveCommands.BusyReason(Engine:TExternalEngineDefinition):string;
+begin
+ if not Assigned(FOnEngineBusyCheck) then Exit('Engine availability cannot be checked');
+ Result:=FOnEngineBusyCheck(Engine);
 end;
 function TInteractiveCommands.ConfigureEngine(Engine:TExternalEngineDefinition;Engines:TExternalEngineList;Cmd:TCliCommand):TJSONObject;
 var Patch:TJSONObject;Data:TJSONData;Params:TEngineParamArray;Names,Flags:TStringList;
@@ -112,8 +118,7 @@ begin
   end;
   ValidateEngineConfiguration(Engine,Params);
   if Mutating and not DryRun then begin
-   if not Assigned(FOnEngineBusyCheck) then Fail('BUSY','Engine availability cannot be checked');
-   Reason:=FOnEngineBusyCheck(Engine);
+   Reason:=BusyReason(Engine);
    if Reason<>'' then Fail('BUSY',Reason);
    try SaveEngineConfiguration(EnginesJsonFileName,Engines,Engine,Params);
    except on E:Exception do Fail('STORAGE',E.Message);end;
@@ -231,6 +236,7 @@ begin
        Item.Add('id',Id);Item.Add('key',Key);Item.Add('name',EngineRegistrationName(A));Item.Add('protocol',A.KindText);
        if A.Kind=eekUci then Item.Add('game','chess') else Item.Add('game','draughts');
        Msg:=EngineExecutableProblem(A);Item.Add('available',Msg='');Item.Add('error',Msg);
+       Msg:=BusyReason(A);Item.Add('busy',Msg<>'');Item.Add('busy_reason',Msg);
      end;
    end else if (Name='query_tournament') or (Name='stop_tournament') then begin
      Id:=IntegerValue('id');if (Id<1) or (Id>Length(FBindings)) then Fail('UNKNOWN_TOURNAMENT','Unknown tournament ID');

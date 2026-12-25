@@ -56,11 +56,13 @@ with tempfile.TemporaryDirectory(prefix='zgui-cli-application-') as tmp:
  live=root/'live';live.mkdir();state=live/'state.json';c=Client(helper,['--session',str(state)],live)
  try:
   data=c.command('list_engines');check(len(data['engines'])==4,'session sees test registrations')
+  check(all(e['busy'] is False and e['busy_reason']=='' for e in data['engines']),'idle engines have no busy reason')
   a=c.command('run_tournament engine1_id=1 engine2_id=2 name="Chess Ö" time=120 increment=0 allow_shared_executable=true')
   b=c.command('run_tournament engine1_id=3 engine2_id=4 name="Draughts" time=120 increment=0')
   check(a['tournament']!=b['tournament'],'distinct tournament handles')
   r=report(state,lambda x:x['chess_plies']>0 and x['draughts_plies']>0 and x['chess_viewed'] and x['draughts_viewed'])
   check(r['main_visible'] and r['host_visible'] and r['games']==2,'GUI stays live and rows select both running boards')
+  check(all(e['busy'] is True and e['busy_reason'] and e['available'] for e in c.command('list_engines')['engines']),'both active tournaments report busy registrations over pipes')
   for match in [a,b]:
    q=c.command('query_tournament id='+str(match['tournament']));check(q['games_total']==2,'query actual ordinary match')
    check('pairs' not in q and 'log' not in q,'default query keeps its existing shape')

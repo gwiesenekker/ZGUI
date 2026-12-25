@@ -2144,7 +2144,15 @@ query_tournament id=1
 ```
 
 `list_engines` reports registered names, session-local numeric IDs, identity keys,
-game/protocol and executable availability. It does not launch engines. Names must
+game/protocol, executable availability and current reservations. It does not launch engines.
+
+- `available` and `error` describe the installation. A working engine can be busy.
+- `busy` is true when the registration is in use. `busy_reason` gives the same
+  explanation as a blocked `configure_engine` update, including an open editor.
+  An idle registration has `busy: false` and an empty `busy_reason`.
+  This is a snapshot. Listing engines does not reserve them.
+
+Names must
 be unambiguous. Instead of `engine1`/`engine2`, you can use `engine1_id`/`engine2_id`
 or `engine1_key`/`engine2_key`; supply exactly one selector per participant. IDs are
 not reused for a new identity; refresh the list after changing an engine's path,
@@ -2441,7 +2449,7 @@ on Windows or `./zgui --cli` on Linux. The same commands work through pipes.
 
 | Command | Parameters | Purpose |
 | --- | --- | --- |
-| `list_engines` | None | List registered engines, their session IDs, keys, names, protocols, game and executable availability. Does not launch engines. |
+| `list_engines` | None | List registered engines, their session IDs, keys, names, protocols, game, executable availability, busy status and reason. Does not launch engines. |
 | `configure_engine` | One engine selector; optional `options`, `environment`, `feature_flags`, `file`, `dry_run` | Inspect or update an existing engine using the GUI settings storage. |
 | `run_tournament` | Two engine selectors; optional settings below | Create and start a two-engine match in a normal tournament tab. Returns immediately with a tournament ID. |
 | `query_tournament` | Required `id=N`; optional `pairs=true`, `sprt=true`, `log=true` (all default false) | Read the current state of the CLI-created tournament with that returned ID. Repeat to monitor progress. |
@@ -2560,7 +2568,7 @@ to avoid typing names with spaces.
 
 ```text
 list_engines
-{ "command" : "list_engines", "engines" : [{ "id" : 1, "key" : "hub|...A", "name" : "GWD candidate", "protocol" : "hub", "game" : "draughts", "available" : true, "error" : "" }, { "id" : 2, "key" : "hub|...B", "name" : "GWD baseline", "protocol" : "hub", "game" : "draughts", "available" : true, "error" : "" }], "status" : "OK" }
+{ "command" : "list_engines", "engines" : [{ "id" : 1, "key" : "hub|...A", "name" : "GWD candidate", "protocol" : "hub", "game" : "draughts", "available" : true, "error" : "", "busy" : true, "busy_reason" : "Engine in use: Annotator" }, { "id" : 2, "key" : "hub|...B", "name" : "GWD baseline", "protocol" : "hub", "game" : "draughts", "available" : true, "error" : "", "busy" : false, "busy_reason" : "" }], "status" : "OK" }
 ```
 
 **Preview a configuration change.** The reply shows the proposed environment.
