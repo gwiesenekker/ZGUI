@@ -28,6 +28,7 @@ type
     FAcceptingClose: Boolean;
     FRegistrationEnvironment:string;
     FRegistrationReadOnlyData:string;
+    FRegistrationExcludeData:string;
     FRawLaunchLease:TEngineLaunchLease;
     FRegistrationUciOptions:string;
     FCapturedParams: TEngineParamArray;
@@ -60,7 +61,7 @@ type
     procedure ParamDoubleClick(Sender: TObject);
     procedure EditFeatureFlags(Row:Integer);
     procedure EditEnvironment(Row:Integer);
-    procedure EditReadOnlyData(Row:Integer);
+    procedure EditDataPaths(Row:Integer);
     function IsComboParamRow(Row: Integer): Boolean;
     procedure AcceptClick(Sender: TObject);
     procedure CheckRegistration(Engine:TExternalEngineDefinition);
@@ -489,7 +490,9 @@ begin
   FStdoutMemo.Clear;
   FTextBuffer := '';
   FRegistrationReadOnlyData:='[]';
+  FRegistrationExcludeData:='[]';
   if AEngine<>nil then FRegistrationReadOnlyData:=AEngine.ReadOnlyDataJson;
+  if AEngine<>nil then FRegistrationExcludeData:=AEngine.ExcludeDataJson;
   FRegistrationEnvironment:='{}';
   if AEngine<>nil then FRegistrationEnvironment:=AEngine.EnvironmentJson;
   FRegistrationUciOptions:='';
@@ -707,6 +710,7 @@ begin
   Result.UciOptionsJson:=FRegistrationUciOptions;
   Result.EnvironmentJson:=EngineParamValue(FCapturedParams,'gui-environment',FRegistrationEnvironment);
   Result.ReadOnlyDataJson:=EngineParamValue(FCapturedParams,'gui-readonly-data',FRegistrationReadOnlyData);
+  Result.ExcludeDataJson:=EngineParamValue(FCapturedParams,'gui-exclude-data',FRegistrationExcludeData);
   Result.ExePath := Trim(FExeEdit.Text);
   Result.ExecutableName := ExtractFileName(Result.ExePath);
   if FKindCombo.ItemIndex=2 then Result.Kind:=eekUci
@@ -980,7 +984,7 @@ var
   OtherSection: string;
   OtherValue: string;
   ParamsFileName: string;
-  Section,Environment,ReadOnlyData:string;
+  Section,Environment,ReadOnlyData,ExcludeData:string;
 
   procedure CopyOtherParam(const AName: string);
   var
@@ -1002,6 +1006,7 @@ begin
   OtherParams := nil;
   Environment:=EngineParamValue(FCapturedParams,'gui-environment',FRegistrationEnvironment);
   ReadOnlyData:=EngineParamValue(FCapturedParams,'gui-readonly-data',FRegistrationReadOnlyData);
+  ExcludeData:=EngineParamValue(FCapturedParams,'gui-exclude-data',FRegistrationExcludeData);
   ParamsFileName := EngineParamsFileName(Trim(FExeEdit.Text));
   if ParamsFileName = '' then
     Exit;
@@ -1048,6 +1053,7 @@ begin
 
   AddOrUpdateParam(FCapturedParams,'gui-environment','string',Environment,False);
   AddOrUpdateParam(FCapturedParams,'gui-readonly-data','string',ReadOnlyData,False);
+  AddOrUpdateParam(FCapturedParams,'gui-exclude-data','string',ExcludeData,False);
   UpdateFieldsFromParams;
   Engine := CurrentEngineDefinition;
   try
@@ -1164,8 +1170,9 @@ begin
     Exit;
 
   FSelectedParamRow := Row;
-  if (Col in [0,2]) and SameText(FParamsGrid.Cells[0,Row],'gui-readonly-data') then begin
-    FInlineParamCombo.Visible:=False;EditReadOnlyData(Row);Exit;
+  if (Col in [0,2]) and (SameText(FParamsGrid.Cells[0,Row],'gui-readonly-data') or
+    SameText(FParamsGrid.Cells[0,Row],'gui-exclude-data')) then begin
+    FInlineParamCombo.Visible:=False;EditDataPaths(Row);Exit;
   end;
   if (Col in [0,2]) and SameText(FParamsGrid.Cells[0,Row],'gui-environment') then begin
     FInlineParamCombo.Visible:=False;EditEnvironment(Row);Exit;
@@ -1472,12 +1479,19 @@ begin
  except on E:Exception do ShowGuiOkDialog(Self,'Engine environment',E.Message);end;
 end;
 
-procedure TEngineEditForm.EditReadOnlyData(Row:Integer);
-var Value:string;
+procedure TEngineEditForm.EditDataPaths(Row:Integer);
+var Value,Other,OtherName:string;Excluded:Boolean;I:Integer;
 begin
  Value:=FParamsGrid.Cells[2,Row];
- try if EditEngineReadOnlyData(Self,Trim(FExeEdit.Text),Value) then FParamsGrid.Cells[2,Row]:=Value;
- except on E:Exception do ShowGuiOkDialog(Self,'Engine read-only data',E.Message);end;
+ Excluded:=SameText(FParamsGrid.Cells[0,Row],'gui-exclude-data');
+ if Excluded then OtherName:='gui-readonly-data' else OtherName:='gui-exclude-data';
+ Other:='[]';
+ for I:=1 to FParamsGrid.RowCount-1 do
+  if SameText(FParamsGrid.Cells[0,I],OtherName) then Other:=FParamsGrid.Cells[2,I];
+ try
+  if EditEnginePaths(Self,Trim(FExeEdit.Text),Trim(FIniPathEdit.Text),Other,Excluded,Value) then
+   FParamsGrid.Cells[2,Row]:=Value;
+ except on E:Exception do ShowGuiOkDialog(Self,'Engine data paths',E.Message);end;
 end;
 
 procedure TEngineEditForm.EditFeatureFlags(Row:Integer);

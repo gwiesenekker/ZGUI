@@ -4,6 +4,14 @@ ZGUI changes, newest first, starting from the GWDGUI 3.4 baseline.
 
 ## Unreleased
 
+### Excluding engine files — 2026-12-25
+
+- Added `gui-exclude-data` to the engine editor. Choose files or folders,
+  type relative paths or edit the JSON list.
+- Private chess and draughts tournament instances omit excluded files and
+  recreate existing excluded folders empty. Excluded contents no longer
+  count toward the copy budget or affect snapshot fingerprints.
+
 ### Engine copy budget — 2026-12-25
 
 - The copy budget error now lists each engine’s estimated space in MiB

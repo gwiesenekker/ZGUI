@@ -8,7 +8,17 @@ begin Inc(Checks);if not Value then raise Exception.Create(Text);end;
 procedure Invalid(const Text:string);
 var Raised:Boolean;
 begin Raised:=False;try CanonicalEngineReadOnlyData(Text);except on E:EConvertError do Raised:=True;end;
- Check(Raised,'Reject unsafe list '+Text);end;
+ Check(Raised,'Reject unsafe list '+Text);
+ Raised:=False;try CanonicalEngineExcludeData(Text);except on E:EConvertError do Raised:=True;end;
+ Check(Raised,'Reject unsafe exclusion '+Text);end;
+procedure InvalidExclusion(const Exe,Shared,Excluded:string);
+var Raised:Boolean;
+begin
+ Raised:=False;
+ try ValidateEngineDataLists(Exe,'cfg/engine.ini',EngineParamsFileName(Exe),Shared,Excluded);
+ except on E:EConvertError do Raised:=True;end;
+ Check(Raised,'Reject conflicting exclusion '+Excluded);
+end;
 {$IFDEF UNIX}
 procedure CheckContainingFolder(const Root:string);
 var Exe,Folder,Alias:string;Raised:Boolean;
@@ -23,6 +33,7 @@ begin
   try CanonicalEngineReadOnlyData('["bin/"]',Exe);
   except on E:EConvertError do Raised:=Pos('bin',E.Message)>0;end;
   Check(Raised,'Reject folder containing the resolved executable');
+  InvalidExclusion(Exe,'[]','["bin"]');
   CanonicalEngineReadOnlyData('["binary-data"]',Exe);
  finally DeleteFile(Exe);DeleteFile(Alias);RemoveDir(Folder);end;
 end;
@@ -43,22 +54,35 @@ begin
  try
   Def.ExePath:=InstallEngineFixture(ParamStr(0),'readonly');Def.InitText:='';
   {$IFDEF UNIX}CheckContainingFolder(ExtractFileDir(Def.ExePath));{$ENDIF}
+  InvalidExclusion(Def.ExePath,'[]','["'+ExtractFileName(Def.ExePath)+'"]');
+  InvalidExclusion(Def.ExePath,'[]','["'+ExtractFileName(EngineParamsFileName(Def.ExePath))+'"]');
+  InvalidExclusion(Def.ExePath,'[]','["cfg"]');
+  InvalidExclusion(Def.ExePath,'[]','["cfg/engine.ini"]');
+  InvalidExclusion(Def.ExePath,'["book"]','["BOOK"]');
+  InvalidExclusion(Def.ExePath,'["data/book"]','["data"]');
+  InvalidExclusion(Def.ExePath,'["data"]','["data/book"]');
   for Kind:=Low(Kind) to High(Kind) do begin
-   Def.Kind:=Kind;Def.ReadOnlyDataJson:='[]';Params:=nil;
+   Def.Kind:=Kind;Def.ReadOnlyDataJson:='[]';Def.ExcludeDataJson:='[]';Params:=nil;
    SeedDefaultGuiParams(Params,Def);
    Check(EngineParamValue(Params,'gui-readonly-data','missing')='[]','Every protocol defaults to empty declaration');
+   Check(EngineParamValue(Params,'gui-exclude-data','missing')='[]','No default exclusions');
    Key:=EngineIdentityKey(Def);
+   AddOrUpdateParam(Params,'gui-exclude-data','string','["logs/","args.txt"]',False);
    AddOrUpdateParam(Params,'gui-readonly-data','string',Expected,False);
    ValidateEngineConfiguration(Def,Params);SaveEngineDefinitionParams(Def,Params);
+   Check(Def.ExcludeDataJson=CanonicalEngineExcludeData('["args.txt","logs"]'),'Canonical exclusions');
    Check(Def.ReadOnlyDataJson=Expected,'Save uses canonical registration metadata');
    Check(EngineIdentityKey(Def)=Key,'Sharing declaration does not replace logical identity');
    CopyDef:=TExternalEngineDefinition.Create;CopyDef.Assign(Def);Check(CopyDef.ReadOnlyDataJson=Expected,'Definition clone preserves declaration');FreeAndNil(CopyDef);
    Params:=nil;LoadEngineDefinitionParams(Def,LowerCase(Def.KindText),Params);
    Check(EngineParamValue(Params,'gui-readonly-data','missing')=Expected,'Parameter loader uses registration metadata');
+   Check(EngineParamValue(Params,'gui-exclude-data','')=Def.ExcludeDataJson,'Reload exclusions');
+   Check(not EngineParamShouldSendToHub('gui-exclude-data'),'Never forward exclusions');
    Check(not EngineParamShouldSendToHub('gui-readonly-data'),'GUI declaration never sent to Hub');
    CopyDef:=TExternalEngineDefinition.Create;CopyDef.Assign(Def);List.Add(CopyDef);CopyDef:=nil;
    SaveExternalEngines(Registry,List);LoadExternalEngines(Registry,Reload);
    Check((Reload.Count=1) and (Reload[0].ReadOnlyDataJson=Expected),'Registry round trip');
+   Check(Reload[0].ExcludeDataJson=Def.ExcludeDataJson,'Exclusions survive clone and registry round trip');
    Reload.Clear;List.Clear;
   end;
   WriteLn('Engine read-only data checks passed (',Checks,' checks)');

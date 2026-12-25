@@ -5,13 +5,16 @@ uses Classes,Forms,uGuiLayout,StdCtrls,Grids,ComCtrls;
 type
  TEngineEnvironmentDialog=class(TGuiLayoutForm)
  private
-  FReadOnlyData:Boolean;
+  FPathList,FExclude:Boolean;
+  FOtherList,FIniFile:string;
   FExecutable:string;
   FInfo:TLabel;
+  FAddFile,FAddFolder:TButton;
   FGrid:TStringGrid;
   FJson:TMemo;
   FPages:TPageControl;
-  procedure ConfigureReadOnlyData;
+  procedure ConfigurePaths(Excluded:Boolean);
+  procedure PickPath(Sender:TObject);
   function TableJson:string;
   procedure FillTable(const AValue:string);
   procedure PageChanging(Sender:TObject;var AllowChange:Boolean);
@@ -24,8 +27,10 @@ type
  end;
 function EditEngineEnvironment(Owner:TCustomForm;var Value:string):Boolean;
 function EditEngineReadOnlyData(Owner:TCustomForm;const Executable:string;var Value:string):Boolean;
+function EditEnginePaths(Owner:TCustomForm;const Executable,IniFile,OtherList:string;
+ Excluded:Boolean;var Value:string):Boolean;
 implementation
-uses SysUtils,Controls,ExtCtrls,Dialogs,Math,fpjson,uEngineEnvironment,uEngineReadOnlyData,uGuiDialogs;
+uses SysUtils,Controls,ExtCtrls,Dialogs,Math,fpjson,uEngineEnvironment,uEngineReadOnlyData,uGuiDialogs,uEngineParamsJson;
 constructor TEngineEnvironmentDialog.Create(AOwner:TComponent);
 var Info:TLabel;Buttons,Tools:TPanel;TableTab,JsonTab:TTabSheet;B,CancelButton,AddButton:TButton;H:Integer;
 begin
@@ -49,7 +54,9 @@ begin
  Tools:=TPanel.Create(Self);Tools.Parent:=TableTab;Tools.Align:=alBottom;Tools.BevelOuter:=bvNone;
  B:=TButton.Create(Self);B.Parent:=Tools;B.Caption:='Add';B.OnClick:=@AddRow;AddButton:=B;
  B:=TButton.Create(Self);B.Parent:=Tools;B.Caption:='Remove';B.OnClick:=@RemoveRow;
- LayoutFlow(Tools,[AddButton,B]);Tools.AutoSize:=True;
+ FAddFile:=TButton.Create(Self);FAddFile.Caption:='Add file...';FAddFile.OnClick:=@PickPath;FAddFile.Visible:=False;
+ FAddFolder:=TButton.Create(Self);FAddFolder.Caption:='Add folder...';FAddFolder.OnClick:=@PickPath;FAddFolder.Visible:=False;
+ LayoutFlow(Tools,[AddButton,FAddFile,FAddFolder,B]);Tools.AutoSize:=True;
  FGrid:=TStringGrid.Create(Self);FGrid.Name:='EnvironmentVariables';FGrid.Parent:=TableTab;FGrid.Align:=alClient;
  FGrid.FixedCols:=0;FGrid.ColCount:=2;FGrid.RowCount:=2;FGrid.FixedRows:=1;
  FGrid.Cells[0,0]:='Name';FGrid.Cells[1,0]:='Value';
@@ -60,24 +67,56 @@ begin
  FPages.OnChanging:=@PageChanging;
  EnableAutoLayout;
 end;
-procedure TEngineEnvironmentDialog.ConfigureReadOnlyData;
+procedure TEngineEnvironmentDialog.ConfigurePaths(Excluded:Boolean);
 begin
- FReadOnlyData:=True;Caption:='Engine read-only data';
+ FPathList:=True;FExclude:=Excluded;
+ if Excluded then begin
+  Caption:='Engine excluded data';
+  FInfo.Caption:='Skip these files when creating private engine instances. Existing folders are recreated empty.'+LineEnding+
+   'Enter relative paths such as logs or args.txt. Keep required files and read-only data out of this list.';
+  FAddFile.Visible:=True;FAddFolder.Visible:=True;
+ end else begin
+ Caption:='Engine read-only data';
  FInfo.Caption:='Declare files or folders that this engine never modifies, relative to its installed directory.'+LineEnding+
   'Linux and Windows try symbolic links, then private copies. Exclude the executable and configuration files.'+LineEnding+
   'Use literal paths such as data or networks/eval.nnue. This declaration does not set file permissions.';
+ end;
  FGrid.ColCount:=1;FGrid.Cells[0,0]:='Relative file or folder';
  FPages.Pages[0].Caption:='Files and folders';
+end;
+procedure TEngineEnvironmentDialog.PickPath(Sender:TObject);
+var Picker:TOpenDialog;Relative:string;
+begin
+ if FExecutable='' then begin ShowGuiOkDialog(Self,Caption,'Choose the engine executable first.');Exit;end;
+ if Sender=FAddFolder then Picker:=TSelectDirectoryDialog.Create(Self)
+ else Picker:=TOpenDialog.Create(Self);
+ try
+  Picker.InitialDir:=ExtractFilePath(ExpandFileName(FExecutable));
+  if Sender=FAddFolder then Picker.Title:='Select a folder to recreate empty'
+  else Picker.Title:='Select a file to exclude';
+  if not ExecuteGuiFileDialog(Picker) then Exit;
+  Relative:=ExtractRelativePath(ExpandFileName(FExecutable),Picker.FileName);
+  try
+   with TJSONArray.Create([Relative]) do
+   try
+    ValidateEngineDataLists(FExecutable,FIniFile,EngineParamsFileName(FExecutable),FOtherList,AsJSON);
+   finally Free;end;
+  except on E:Exception do begin ShowGuiOkDialog(Self,Caption,E.Message);Exit;end;end;
+  FGrid.EditorMode:=False;
+  if FGrid.Cells[0,FGrid.RowCount-1]<>'' then AddRow(nil);
+  FGrid.Cells[0,FGrid.RowCount-1]:=Relative;
+ finally Picker.Free;end;
 end;
 function TEngineEnvironmentDialog.TableJson:string;
 var Items:TJSONArray;Obj:TJSONObject;I:Integer;VarName:string;
 begin
  FGrid.EditorMode:=False;
- if FReadOnlyData then begin
+ if FPathList then begin
   Items:=TJSONArray.Create;
   try
    for I:=1 to FGrid.RowCount-1 do if FGrid.Cells[0,I]<>'' then Items.Add(FGrid.Cells[0,I]);
-   Result:=CanonicalEngineReadOnlyData(Items.AsJSON);
+   if FExclude then Result:=CanonicalEngineExcludeData(Items.AsJSON)
+   else Result:=CanonicalEngineReadOnlyData(Items.AsJSON);
   finally Items.Free;end;
   Exit;
  end;
@@ -94,8 +133,8 @@ end;
 procedure TEngineEnvironmentDialog.FillTable(const AValue:string);
 var Items:TJSONArray;Obj:TJSONObject;I:Integer;
 begin
- if FReadOnlyData then begin
-  Items:=ParseEngineReadOnlyData(AValue);
+ if FPathList then begin
+  Items:=ParseEngineDataPaths(AValue,FExclude);
   try
    FGrid.RowCount:=Max(2,Items.Count+1);FGrid.Rows[1].Clear;
    for I:=0 to Items.Count-1 do FGrid.Cells[0,I+1]:=Items.Items[I].AsString;
@@ -128,9 +167,15 @@ end;
 procedure TEngineEnvironmentDialog.Accept(Sender:TObject);
 begin
  try
-  if FReadOnlyData then begin
+  if FPathList then begin
    if FPages.ActivePageIndex=0 then Value:=TableJson else Value:=FJson.Text;
-   Value:=CanonicalEngineReadOnlyData(Value,FExecutable);
+   if FExclude then begin
+    Value:=CanonicalEngineExcludeData(Value);
+    ValidateEngineDataLists(FExecutable,FIniFile,EngineParamsFileName(FExecutable),FOtherList,Value);
+   end else begin
+    Value:=CanonicalEngineReadOnlyData(Value);
+    ValidateEngineDataLists(FExecutable,FIniFile,EngineParamsFileName(FExecutable),Value,FOtherList);
+   end;
   end else if FPages.ActivePageIndex=0 then Value:=TableJson
   else Value:=CanonicalEngineEnvironment(FJson.Text);
   ModalResult:=mrOk;
@@ -146,11 +191,15 @@ begin
  finally Form.Free;end;
 end;
 function EditEngineReadOnlyData(Owner:TCustomForm;const Executable:string;var Value:string):Boolean;
+begin Result:=EditEnginePaths(Owner,Executable,'','[]',False,Value);end;
+function EditEnginePaths(Owner:TCustomForm;const Executable,IniFile,OtherList:string;
+ Excluded:Boolean;var Value:string):Boolean;
 var Form:TEngineEnvironmentDialog;
 begin
  Form:=TEngineEnvironmentDialog.Create(Owner);
  try
-  Form.FExecutable:=Executable;Form.ConfigureReadOnlyData;Form.FillTable(Value);CenterFormOnOwner(Form,Owner);
+  Form.FExecutable:=Executable;Form.FOtherList:=OtherList;Form.FIniFile:=IniFile;
+  Form.ConfigurePaths(Excluded);Form.FillTable(Value);CenterFormOnOwner(Form,Owner);
   Result:=Form.ShowModal=mrOk;if Result then Value:=Form.Value;
  finally Form.Free;end;
 end;

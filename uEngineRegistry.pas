@@ -17,6 +17,7 @@ type
     FArguments: string;
     FEnvironmentJson:string;
     FReadOnlyDataJson:string;
+    FExcludeDataJson:string;
     FRegistrationProblem:string;
     FDxpHost: string;
     FDxpId: string;
@@ -33,6 +34,7 @@ type
     FKind: TExternalEngineKind;
     procedure SetEnvironmentJson(const Value:string);
     procedure SetReadOnlyDataJson(const Value:string);
+    procedure SetExcludeDataJson(const Value:string);
     procedure SetExePath(const AValue: string);
     procedure SetKind(AValue: TExternalEngineKind);
   public
@@ -44,6 +46,7 @@ type
 
     property RegistrationProblem:string read FRegistrationProblem;
     property ReadOnlyDataJson:string read FReadOnlyDataJson write SetReadOnlyDataJson;
+    property ExcludeDataJson:string read FExcludeDataJson write SetExcludeDataJson;
     property EnvironmentJson:string read FEnvironmentJson write SetEnvironmentJson;
     property Arguments: string read FArguments write FArguments;
     property DxpHost: string read FDxpHost write FDxpHost;
@@ -108,12 +111,15 @@ begin FEnvironmentJson:=CanonicalEngineEnvironment(Value);end;
 
 procedure TExternalEngineDefinition.SetReadOnlyDataJson(const Value:string);
 begin FReadOnlyDataJson:=CanonicalEngineReadOnlyData(Value);end;
+procedure TExternalEngineDefinition.SetExcludeDataJson(const Value:string);
+begin FExcludeDataJson:=CanonicalEngineExcludeData(Value);end;
 
 constructor TExternalEngineDefinition.Create;
 begin
   inherited Create;
   FEnvironmentJson:='{}';
   FReadOnlyDataJson:='[]';
+  FExcludeDataJson:='[]';
   FKind := eekHub;
   FDxpHost := '127.0.0.1';
   FDxpPort := 27531;
@@ -128,6 +134,7 @@ begin
   FArguments := Source.Arguments;
   FEnvironmentJson:=Source.EnvironmentJson;
   FReadOnlyDataJson:=Source.ReadOnlyDataJson;
+  FExcludeDataJson:=Source.ExcludeDataJson;
   FRegistrationProblem:=Source.RegistrationProblem;
   FDxpHost := Source.DxpHost;
   FDxpId := Source.DxpId;
@@ -505,6 +512,9 @@ begin
   if AObject.Find('readonly_data')<>nil then
     try Result.ReadOnlyDataJson:=AObject.Find('readonly_data').AsJSON;
     except Result.Free;raise;end;
+  if AObject.Find('exclude_data')<>nil then
+    try Result.ExcludeDataJson:=AObject.Find('exclude_data').AsJSON;
+    except Result.Free;raise;end;
   Result.HubId := AObject.Get('hub_id', '');
   Result.DxpId := AObject.Get('dxp_id', '');
   Result.Arguments := AObject.Get('arguments', '');
@@ -545,6 +555,7 @@ begin
   end;
   if AEngine.EnvironmentJson<>'{}' then Result.Add('environment',GetJSON(AEngine.EnvironmentJson));
   if AEngine.ReadOnlyDataJson<>'[]' then Result.Add('readonly_data',GetJSON(AEngine.ReadOnlyDataJson));
+  if AEngine.ExcludeDataJson<>'[]' then Result.Add('exclude_data',GetJSON(AEngine.ExcludeDataJson));
   Result.Add('kind', LowerCase(AEngine.KindText));
   Result.Add('arguments', AEngine.Arguments);
   if AEngine.IniFileName <> '' then Result.Add('ini_file_name', AEngine.IniFileName);

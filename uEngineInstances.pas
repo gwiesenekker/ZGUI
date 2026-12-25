@@ -43,7 +43,7 @@ type
  TInstanceTemplate=class
   Parent:TExternalEngineDefinition;
   Key,Source,Directory,Generation:string;
-  ReadOnlyPaths,SharedPaths:TStringList;
+  ReadOnlyPaths,SharedPaths,ExcludedPaths:TStringList;
   Demand,Multiplicity:Integer;
   Params:TEngineParamArray;
   Bytes:Int64;
@@ -175,11 +175,15 @@ begin
  ReadOnlyPaths.CaseSensitive:=FileNameCaseSensitive;
  SharedPaths:=TStringList.Create;
  SharedPaths.CaseSensitive:=FileNameCaseSensitive;
- Data:=ParseEngineReadOnlyData(Definition.ReadOnlyDataJson);
+ ExcludedPaths:=TStringList.Create;
+ ExcludedPaths.CaseSensitive:=FileNameCaseSensitive;
+ Data:=ParseEngineDataPaths(Definition.ExcludeDataJson,True);
+ try for I:=0 to Data.Count-1 do ExcludedPaths.Add(Data.Items[I].AsString);finally Data.Free;end;
+ Data:=ParseEngineDataPaths(Definition.ReadOnlyDataJson);
  try for I:=0 to Data.Count-1 do ReadOnlyPaths.Add(Data.Items[I].AsString);finally Data.Free;end;
 end;
 destructor TInstanceTemplate.Destroy;
-begin Parent.Free;SharedPaths.Free;ReadOnlyPaths.Free;inherited;end;
+begin Parent.Free;ExcludedPaths.Free;SharedPaths.Free;ReadOnlyPaths.Free;inherited;end;
 destructor TInstanceSlot.Destroy;
 begin Definition.Free;inherited;end;
 function TemplateOrder(A,B:Pointer):Integer;
@@ -289,6 +293,14 @@ begin
   CheckCancel(Worker);if (Entry.Name='.') or (Entry.Name='..') then Continue;
   Rel:=Entry.Name;if Relative<>'' then Rel:=Relative+'/'+Rel;
   FromName:=IncludeTrailingPathDelimiter(Source)+Entry.Name;ToName:=IncludeTrailingPathDelimiter(Dest)+Entry.Name;
+  // Never descend into excluded folders. Preserve only their empty, private
+  // directory in both the template and every instance grown from it.
+  if (Template<>nil) and (Template.ExcludedPaths.IndexOf(Rel)>=0) then begin
+   if IsLink(FromName) then raise EConvertError.Create('Excluded data entries must not be links: '+Rel);
+   if CopyFiles and ((Entry.Attr and faDirectory)<>0) and not ForceDirectories(ToName) then
+    raise EInOutError.Create('Cannot create empty instance directory: '+ToName);
+   Continue;
+  end;
   // Declared data goes directly into game directories. Keep the template
   // free of links, so subsequent growth cannot traverse a template link.
   if (Template<>nil) and (Template.ReadOnlyPaths.IndexOf(Rel)>=0) then begin
@@ -370,6 +382,16 @@ var I,J,Existing,Needed,K:Integer;Template:TInstanceTemplate;Slot:TInstanceSlot;
  begin
   Lock.Acquire;
   try Detail:=Text;WaitingForEngine:=Busy;finally Lock.Release;end;
+ end;
+ procedure AddGenerationSettings;
+ var Index:Integer;
+ begin
+  // Keep the previous fingerprint for registrations without exclusions.
+  for Index:=0 to High(Template.Params) do
+   with Template.Params[Index] do begin
+    if SameText(Name,'gui-exclude-data') and (Value='[]') then Continue;
+    Config+=#0+Name+'='+Value;
+   end;
  end;
  procedure IncludeCopies(Size:Int64;Count:Integer);
  begin
@@ -459,7 +481,7 @@ begin
    if Template.Parent.Kind=eekDxp then begin
     if Template.Generation='' then begin
      LoadEngineDefinitionParams(Template.Parent,'dxp',Template.Params);Config:=Template.Key;
-     for J:=0 to High(Template.Params) do Config+=#0+Template.Params[J].Name+'='+Template.Params[J].Value;
+     AddGenerationSettings;
      Template.Generation:=SHA1Print(SHA1String(Config));Template.Directory:='exclusive-source';
      Slot:=TInstanceSlot.Create;Slot.Template:=Template;
      Slot.Definition:=TExternalEngineDefinition.Create;Slot.Definition.Assign(Template.Parent);
@@ -475,10 +497,11 @@ begin
      if (ExtractFileDrive(Ini)='') and (Ini[1]<>DirectorySeparator) then Ini:=IncludeTrailingPathDelimiter(Template.Source)+Ini;
      if not Inside(Ini,Template.Source) then raise EConvertError.Create('INI/config file is outside the engine directory; cannot isolate it: '+Ini);
     end;
+    ValidateEngineDataLists(Template.Parent.ExePath,Ini,EngineParamsFileName(Template.Parent.ExePath),
+     Template.Parent.ReadOnlyDataJson,Template.Parent.ExcludeDataJson);
     for J:=0 to Template.ReadOnlyPaths.Count-1 do begin
      Full:=IncludeTrailingPathDelimiter(Template.Source)+Template.ReadOnlyPaths[J];
      if not FileExists(Full) and not DirectoryExists(Full) then raise EConvertError.Create('Read-only data does not exist: '+Full);
-     CheckEngineReadOnlyEntry(Template.Parent.ExePath,Template.ReadOnlyPaths[J]);
      if (Ini<>'') and (SamePath(Ini,Full) or Inside(Ini,Full)) then raise EConvertError.Create('Writable INI/config cannot be declared read-only');
      if SamePath(EngineParamsFileName(Template.Parent.ExePath),Full) then raise EConvertError.Create('Engine parameter sidecar cannot be shared');
     end;
@@ -487,7 +510,7 @@ begin
      Bytes:=0;Walk(Template,Template.Source,'','',Worker,Self,False,Bytes,Manifest);
      Template.Bytes:=Bytes;IncludeCopies(Bytes,1);Manifest.Sort;
      Config:=Template.Key+#0+Template.Parent.ReadOnlyDataJson+#0+Template.Parent.UciOptionsJson+#0+Manifest.Text;
-     for J:=0 to High(Template.Params) do Config+=#0+Template.Params[J].Name+'='+Template.Params[J].Value;
+     AddGenerationSettings;
      Template.Generation:=SHA1Print(SHA1String(Config));
     finally Manifest.Free;end;
    end;

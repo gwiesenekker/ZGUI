@@ -52,6 +52,12 @@ begin
   A:=TExternalEngineDefinition.Create;A.Kind:=eekUci;A.UciId:='Candidate';A.ExePath:=SourceA;A.Arguments:='--peer';A.InitText:='';A.ReadOnlyDataJson:='["data","networks/eval file.nnue"]';
   B:=TExternalEngineDefinition.Create;B.Kind:=eekHub;B.HubId:='Baseline';B.ExePath:=SourceB;B.Arguments:='--peer';
   List.Add(A);List.Add(B);OriginalKey:=EngineIdentityKey(A);
+  A.ExcludeDataJson:='["logs","args.txt","not-created.txt"]';
+  B.ExcludeDataJson:='["logs"]';
+  ForceDirectories(DirectoryA+'logs/nested');ForceDirectories(DirectoryB+'logs');
+  Text.SaveToFile(DirectoryA+'args.txt');Text.SaveToFile(DirectoryB+'logs/old');
+  Stream:=TFileStream.Create(DirectoryA+'logs/nested/large',fmCreate);
+  try Stream.Size:=DefaultBudgetBytes+1;finally Stream.Free;end;
   {$IFDEF ZGUI_TEST_COPY_DATA}
   BigFile:=DataPath+'/over-budget';
   Stream:=TFileStream.Create(BigFile,fmCreate);
@@ -93,6 +99,14 @@ begin
   Check(Failed,'Extra plan refused without partial reservations');
   PrivateA:=One.DefinitionFor(0,A).ExePath;PrivateB:=Two.DefinitionFor(0,A).ExePath;
   Check((PrivateA<>SourceA) and (PrivateB<>SourceA) and (PrivateA<>PrivateB),'Every concurrent player gets a different private directory');
+  Check(DirectoryExists(ExtractFilePath(PrivateA)+'logs') and
+   not DirectoryExists(ExtractFilePath(PrivateA)+'logs/nested'),'Excluded UCI folder recreated empty');
+  Check(not FileExists(ExtractFilePath(PrivateA)+'args.txt'),'Excluded file omitted');
+  Check(DirectoryExists(ExtractFilePath(One.DefinitionFor(1,B).ExePath)+'logs') and
+   not FileExists(ExtractFilePath(One.DefinitionFor(1,B).ExePath)+'logs/old'),'Hub log folder recreated empty');
+  Text.SaveToFile(ExtractFilePath(PrivateA)+'logs/fresh');
+  Check(not FileExists(ExtractFilePath(PrivateB)+'logs/fresh') and
+   not FileExists(DirectoryA+'logs/fresh'),'Excluded folders are private and writable');
   Check(One.DefinitionFor(2,A).ExePath<>PrivateA,'Same-parent adjudicator has a dedicated instance');
   Check((EngineIdentityKey(A)=OriginalKey) and (List.Count=2),'Registrations and parent identity unchanged');
   Failed:=False;try One.DefinitionFor(0,B);except on E:EInvalidOperation do Failed:=True;end;Check(Failed,'Wrong logical binding rejected');
@@ -128,6 +142,14 @@ begin
   Check(FileExists(ExtractFilePath(Three.DefinitionFor(0,A).ExePath)+'networks/eval file.nnue'),'New capacity includes declared data');
   Check(Two.DefinitionFor(0,A).ExePath=PrivateB,'Existing game binding survives growth');
   One:=nil;Two:=nil;Three:=nil;Snapshot:=nil;FreeAndNil(Prep);
+  Text.Text:='changed excluded data';Text.SaveToFile(DirectoryA+'logs/new');Text.SaveToFile(DirectoryA+'args.txt');
+  Prep:=TEngineInstancePreparation.Create(List,[8,4],OriginalKey,True);Prep.Grow(2);Wait(Prep);
+  Check(Prep.Data.Generations=Generations,'Excluded contents do not change generation');
+  FreeAndNil(Prep);
+  A.ExcludeDataJson:='["logs","args.txt"]';
+  Prep:=TEngineInstancePreparation.Create(List,[8,4],OriginalKey,True);Prep.Grow(2);Wait(Prep);
+  Check(Prep.Data.Generations<>Generations,'Changing the exclusion policy changes generation');
+  FreeAndNil(Prep);
   SavedPrivate:=PrivateA;SourceBook:=DataPath+'/book';
   {$IFDEF UNIX}
   // Resolve directory aliases before rebasing a selected INI into the copy.

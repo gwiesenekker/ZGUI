@@ -266,6 +266,7 @@ Important GUI parameters include:
 | Parameter | Meaning |
 | --- | --- |
 | `gui-readonly-data` | Read-only files/folders declared as a JSON list of paths relative to the engine directory; click to edit the table or JSON. Linux and Windows try symbolic links and use private copies when needed. |
+| `gui-exclude-data` | Files to omit and folders to recreate empty in private tournament instances. Click to edit relative paths or JSON. |
 | `gui-environment` | Private per-registration environment overrides as a JSON object; click its name or value to edit Variables or multi-line JSON |
 | `gui-feature-flags` | GUI compatibility flags as a JSON string; click its name or value to edit checkboxes |
 | `gui-engine-type` | Engine protocol: `hub`, `dxp` or `uci` |
@@ -407,6 +408,37 @@ The declaration is saved in the registration's `readonly_data` array in
 **engines.json**, independently of its native protocol settings. It is not sent
 to the engine and does not change its name or identity. Cancel leaves the setting
 unchanged. Adding a new registration starts with an empty list.
+
+#### Excluding engine files from private copies
+
+In the engine parameter grid, click **gui-exclude-data**. On **Files and
+folders**, use **Add file...** or **Add folder...** to choose an existing
+item under the engine directory. Use **Add** to type a relative path, even
+for a file the engine has yet to create. You can also paste a list on the
+**JSON** tab. For example, to start each new GWD instance without old logs
+or runtime reports, enter
+
+```json
+["logs", "args.txt", "version.txt"]
+```
+
+ZGUI skips the two files and creates an empty, writable `logs` directory
+in each new instance if that directory exists in the installation. Missing
+entries are ignored. Reusing an instance during a tournament preserves new
+files it has written. ZGUI leaves the original installation untouched.
+
+Excluded content does not count towards the copy budget. Changes to that
+content do not change the snapshot fingerprint. Changing the exclusion
+list itself changes the fingerprint. The default is `[]`. The setting is
+stored as `exclude_data` in **engines.json**. It only affects private
+tournament copies. Engines running from their original directory, including
+DXP engines, still have their original files.
+
+Use literal relative paths. Do not select symbolic links. ZGUI rejects
+overlap with **gui-readonly-data**, the executable, the configured INI file,
+the engine parameter file or folders containing them. Keep any other files
+the engine requires, including configuration files it opens on its own.
+Use **gui-readonly-data** for data the engine still needs to read.
 
 ### 2.6 Where engine settings are stored
 

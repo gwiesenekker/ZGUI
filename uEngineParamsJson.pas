@@ -303,7 +303,7 @@ var I,N:Integer;
 begin
   N:=0;
   for I:=0 to High(Params) do
-    if not (SameText(Params[I].Name,'gui-readonly-data') or SameText(Params[I].Name,'gui-environment') or SameText(Params[I].Name,'gui-engine-type') or SameText(Params[I].Name,'gui-uci-id') or
+    if not (SameText(Params[I].Name,'gui-readonly-data') or SameText(Params[I].Name,'gui-exclude-data') or SameText(Params[I].Name,'gui-environment') or SameText(Params[I].Name,'gui-engine-type') or SameText(Params[I].Name,'gui-uci-id') or
       SameText(Params[I].Name,'gui-uci-init') or SameText(Params[I].Name,'gui-uci-launch-arguments') or
       SameText(Params[I].Name,'gui-ini-file') or SameText(Params[I].Name,'gui-ini-content')) then begin
       Params[N]:=Params[I];Inc(N);
@@ -327,6 +327,7 @@ begin
   end else LoadEngineParamsFromJson(EngineParamsFileName(AEngine.ExePath),Section,AParams);
   AddOrUpdateParam(AParams,'gui-environment','string',AEngine.EnvironmentJson,False);
   AddOrUpdateParam(AParams,'gui-readonly-data','string',AEngine.ReadOnlyDataJson,False);
+  AddOrUpdateParam(AParams,'gui-exclude-data','string',AEngine.ExcludeDataJson,False);
 end;
 
 procedure SeedDefaultGuiParams(var AParams: TEngineParamArray;
@@ -339,6 +340,8 @@ begin
   else AddOrUpdateParam(AParams,'gui-environment','string','{}',True);
   if AEngine<>nil then AddOrUpdateParam(AParams,'gui-readonly-data','string',AEngine.ReadOnlyDataJson,True)
   else AddOrUpdateParam(AParams,'gui-readonly-data','string','[]',True);
+  if AEngine<>nil then AddOrUpdateParam(AParams,'gui-exclude-data','string',AEngine.ExcludeDataJson,True)
+  else AddOrUpdateParam(AParams,'gui-exclude-data','string','[]',True);
   AddOrUpdateParam(AParams,'gui-feature-flags','string','[]',True);
   AddOrUpdateParam(AParams, 'gui-startup-timeout-ms', 'string', '60000', True);
   if (AEngine<>nil) and (AEngine.Kind=eekUci) then begin
@@ -522,6 +525,7 @@ begin
 
   AEngine.EnvironmentJson:=EngineParamValue(AParams,'gui-environment',AEngine.EnvironmentJson);
   AEngine.ReadOnlyDataJson:=EngineParamValue(AParams,'gui-readonly-data',AEngine.ReadOnlyDataJson);
+  AEngine.ExcludeDataJson:=EngineParamValue(AParams,'gui-exclude-data',AEngine.ExcludeDataJson);
   // Retire the old Hub startup-script setting while preserving other keys.
   SetLength(Params,Length(AParams));N:=0;
   for I:=0 to High(AParams) do if not SameText(AParams[I].Name,'gui-hub-init') then begin
@@ -529,7 +533,7 @@ begin
   end;
   SetLength(Params,N);
   SeedDefaultGuiParams(Params, AEngine);
-  N:=0;for I:=0 to High(Params) do if not (SameText(Params[I].Name,'gui-environment') or SameText(Params[I].Name,'gui-readonly-data')) then begin
+  N:=0;for I:=0 to High(Params) do if not (SameText(Params[I].Name,'gui-environment') or SameText(Params[I].Name,'gui-readonly-data') or SameText(Params[I].Name,'gui-exclude-data')) then begin
     Params[N]:=Params[I];Inc(N);end;SetLength(Params,N);
   SortEngineParams(Params);
   if AEngine.Kind=eekUci then begin
