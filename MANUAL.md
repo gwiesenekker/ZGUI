@@ -1048,6 +1048,8 @@ Check a type again to restore its entries in their original order.
 Entries start with the local date and time down to milliseconds, just like
 the main game log. They identify game starts, results and reasons, errors,
 and referee actions such as changing a result or rescheduling a game.
+Closing a tournament logs each game stopped by the close as **[WARNING]**.
+Its result stays `*`. Engine crashes still appear as **[ERROR]**.
 
 The tournament JSON file keeps the complete event log, including the final
 summary when play finishes or the referee stops the tournament. Each entry
@@ -1056,7 +1058,10 @@ and a `message`. Game results, reasons and engine diagnostics remain separate.
 
 Each tournament save includes all events so far. ZGUI saves any remaining
 events within about a second and flushes pending entries on close. A log-only
-save leaves the PGN or PDN file unchanged.
+save leaves the PGN or PDN file unchanged. If this write fails, the log
+reports the error separately from game result errors. While the tab stays
+open, ZGUI keeps the pending entries and retries when another event arrives
+or you save the tournament.
 
 Loading a tournament restores the original timestamps and colours. Opening
 it for inspection leaves the log unchanged. Resuming play appends new events.

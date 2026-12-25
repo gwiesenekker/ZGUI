@@ -350,7 +350,7 @@ end;
 procedure CheckStopAndFailure(const Mode:string);
 var H:THost;D:TTournamentDialog;Grid:TStringGrid;Tick:QWord;Keys:TStringList;I:Integer;
  Setup:TGameSetup;SawLiveRetry:Boolean;WhiteKey,BlackKey:string;
- Events:TSynEdit;FileName:string;Data,Rec:TJSONObject;Probe:TErrors;Reloaded:TTournamentDialog;Popup:TPopupMenu;
+ Events:TSynEdit;FileName,Saved:string;Data,Rec:TJSONObject;Probe:TErrors;Reloaded:TTournamentDialog;Popup:TPopupMenu;
 begin
  RegisterPeers(2,Mode);H:=THost.Create;H.Games:=TList.Create;H.Main:=TMainForm.Create(nil);
  D:=TTournamentDialog.Create(H.Main,DefaultGameVariant);Keys:=TStringList.Create;
@@ -483,8 +483,22 @@ begin
    CheckLogColour(Events,'[ERROR] Game 1 result *',clRed);
    CheckLogColour(Events,'[ERROR] Game 1 ended without a result - ',clRed);
    Check(Pos('process exited',Events.Lines[Events.Lines.Count-2])>0,'Summary preserves engine exit reason');
+   Saved:=Contents(FileName);
+   Data:=ReadTournamentDocument(FileName,gffPgn);
+   try
+    Data.Strings['tournament_id']:='different';
+    WriteFile(FileName,Data.AsJSON);
+    Tick:=GetTickCount64;
+    repeat Pump(H,D) until GetTickCount64-Tick>=1100;
+    Check(D.StorageError='','Log-only failure leaves result storage status intact');
+    Check(Pos('[ERROR] Could not save tournament log: Tournament identity changed',Events.Text)>0,
+      'Failed deferred log write is reported separately');
+    Check(Pos('different',Contents(FileName))>0,'Log flush respects tournament identity');
+   finally Data.Free;WriteFile(FileName,Saved);end;
   end;
   D.SetSelectedResult('1/2-1/2');D.SaveTournamentToFile(FileName);
+  if Mode='crash' then Check(Pos('Could not save tournament log',Contents(FileName))>0,
+    'Next successful save includes pending log entries');
   Data:=ReadTournamentDocument(FileName,gffPgn);
   try
    Rec:=TJSONObject(TJSONObject(TJSONArray(Data.Find('games'))[0]).Find('record'));

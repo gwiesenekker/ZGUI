@@ -630,6 +630,11 @@ begin
   Before:=Contents(SaveName);Check(Pos('Stopped: tournament closed',Before)>0,'Saved row records explicit close-stop reason');
   Check(Pos('"result":"*"',StringReplace(Before,' ','',[rfReplaceAll]))>0,'Close-stopped result remains unfinished');
   D:=Host.OpenFile(SaveName,Chess);Check(D.TournamentIdentity=Identity,'Reopen retains saved tournament identity');
+  with D.EventLogSnapshot do
+  try
+    Check(Pos('Warning: Game 2 result * - Stopped: tournament closed',AsJSON)>0,
+      'Reopening preserves the warning for the game stopped on close');
+  finally Free;end;
   Check(Grid(D).Cells[TournamentColResult,1]='1-0','Reopen keeps completed pairing result');
   Check(Host.OpenFile(SaveName,Chess)=D,'Opening same tournament again selects its tab');
   Check(Host.Count=4,'Reopening existing file does not duplicate its tab');

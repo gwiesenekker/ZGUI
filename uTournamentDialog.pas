@@ -108,6 +108,7 @@ type
     FLogEntries:TLogEvents;
     FLogTimer:TTimer;
     FLogDirty:Boolean;
+    FLogSaveError:string;
     FRetryPass:Boolean;
     FLogSplitter:TSplitter;
     FLogPanel:TGuiCompositePanel;
@@ -215,7 +216,7 @@ type
     procedure AppendVisibleEvent(const Entry:TLogEvent);
     procedure RefreshLog;
     procedure LogEvent(const AText:string;Severity:TLogSeverity=lsNormal);
-    procedure LogResult(Row:Integer);
+    procedure LogResult(Row:Integer;ClosedByUser:Boolean=False);
     procedure RescheduleRow(Row:Integer);
     function LaunchRetryPending(Row:Integer):Boolean;
     function ScheduleLaunchRetries(LatestRound:Integer):Boolean;
@@ -1156,7 +1157,7 @@ procedure TTournamentDialog.ClearTournamentGameRefs;
 begin
   FreeAndNil(FInstances);FInstanceGenerations:='';FInstanceError:='';FInstanceEvidenceAmended:=False;
   FGameRecords.Clear;
-  FLogTimer.Enabled:=False;FLogDirty:=False;
+  FLogTimer.Enabled:=False;FLogDirty:=False;FLogSaveError:='';
   FLogEntries:=nil;
   FEventLog.ResetLines;
   if FRunningGames = nil then
@@ -1406,7 +1407,14 @@ begin
   // Results may exist only in memory after a failed save. Keep them until the
   // current tournament has been saved successfully instead of discarding them.
   if IsRunning or (FStorageError <> '') then Exit;
-  FlushLog;
+  try
+    FlushLog;
+  except
+    on E:Exception do begin
+      ShowGuiOkDialog(Self,'Could not save tournament log',E.Message);
+      Exit;
+    end;
+  end;
   HasRecords := False;
   for I := 0 to FGameRecords.Count - 1 do
     if TTournamentGameRecord(FGameRecords[I]).HasRecord or
@@ -2609,7 +2617,7 @@ begin
       end;
 
     WriteTextFileAtomically(AFileName, TournamentDocumentText(Data));
-    FLogDirty:=False;FLogTimer.Enabled:=False;
+    FLogDirty:=False;FLogSaveError:='';FLogTimer.Enabled:=False;
     FFileName := ExpandFileName(AFileName);
     FPdnFileName := NextPdnFileName;
   finally
@@ -3175,7 +3183,8 @@ begin
     if (not (AGame is TRunningGame)) or
       (TRunningGame(AGame).Lifecycle = rglFinished) then
     begin
-      if WasActive then LogResult(RunningGame.Row);
+      if WasActive then LogResult(RunningGame.Row,FCloseStopped and
+        (AGame is TRunningGame) and not (TRunningGame(AGame).State in [gosGameOver,gosError]));
       RunningGame.Active := False;
     end
     else if (AGame is TRunningGame) and
@@ -3255,7 +3264,7 @@ begin
       raise EInOutError.Create('Tournament identity changed while saving log');
     Data.Elements['event_log']:=TournamentEventsJson(FLogEntries);
     WriteTextFileAtomically(FFileName,TournamentDocumentText(Data));
-    FLogDirty:=False;
+    FLogDirty:=False;FLogSaveError:='';
   finally Data.Free;end;
 end;
 
@@ -3266,11 +3275,14 @@ begin
   try
     FlushLog;
   except
-    // Keep the dirty history for the next save. Do not log a recursive error.
-    on E:Exception do begin
-      FStorageError:='Could not save tournament log: '+E.Message;
-      if not FClosing and (Sender<>nil) then UpdateButtons;
-    end;
+    // Report once per failure. Retry on the next event or save, without
+    // marking the game results as unsaved or starting a timer loop.
+    on E:Exception do
+      if FLogSaveError<>E.Message then begin
+        FLogSaveError:=E.Message;
+        LogEvent('Could not save tournament log: '+E.Message,lsError);
+        FLogTimer.Enabled:=False;
+      end;
   end;
 end;
 
@@ -3323,7 +3335,7 @@ begin
   except Result.Free;raise;end;
 end;
 
-procedure TTournamentDialog.LogResult(Row:Integer);
+procedure TTournamentDialog.LogResult(Row:Integer;ClosedByUser:Boolean);
 var Detail,Reason:string;Event:TPlayEvent;R:TTournamentGameRecord;
 begin
   R:=GameRecord(Row);
@@ -3338,6 +3350,11 @@ begin
     else if R.LaunchDiagnostics<>'' then begin
       if R.PlayEvent=peRetryPending then Event:=peRetryFailed
       else Event:=peLaunchFailed;
+    end else if ClosedByUser and (R.Interruption.Kind=ikNone) then begin
+      // Closing a tab is neither a failed attempt nor a referee Stop command.
+      R.PlayEvent:=peNone;
+      LogEvent(Detail,lsWarning);
+      Exit;
     end else Event:=pePlayError;
   end else if R.PlayEvent=peRetryPending then
     Event:=peRecovered;
@@ -3667,7 +3684,7 @@ begin
       else
         FGrid.Cells[TournamentColReason, RunningGame.Row] := 'Unknown result';
     end;
-    LogResult(RunningGame.Row);
+    LogResult(RunningGame.Row,FCloseStopped and not (Game.State in [gosGameOver,gosError]));
     RunningGame.Active := False;
     FLastGameStartTick := GetTickCount64;
     FGrid.Invalidate;

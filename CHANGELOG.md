@@ -4,6 +4,13 @@ ZGUI changes, newest first, starting from the GWDGUI 3.4 baseline.
 
 ## Unreleased
 
+### Tournament log messages — 2026-12-25
+
+- Closing a chess or draughts tournament now logs a warning for each game
+  stopped by the close. Engine crashes still appear as errors.
+- A failed log-only save now reports a separate error and keeps pending
+  entries for the next save without marking game results as unsaved.
+
 ### Log size dropdowns — 2026-12-25
 
 - In Preferences > Logs, choose `<System size>`, select a preset or type a
