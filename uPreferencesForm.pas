@@ -5,7 +5,7 @@ unit uPreferencesForm;
 interface
 
 uses
-  uGuiLayout, Classes, ComCtrls, Controls, Dialogs, ExtCtrls, Forms, Graphics, StdCtrls,
+  Spin, uGuiLayout, Classes, ComCtrls, Controls, Dialogs, ExtCtrls, Forms, Graphics, StdCtrls,
   uPreferences, uNotationStyles;
 
 const ScoreColorBase = 9 + Ord(High(TNotationStyle));
@@ -18,6 +18,8 @@ type
 
   TPreferencesForm = class(TGuiLayoutForm)
   private
+    FBufferEdit:TSpinEdit;
+    FOriginalBuffer:Integer;
     FGameSelector:TComboBox;
     FDefaultsButton:TButton;
     FGameDrafts,FOriginals:TGamePreferencesEdits;
@@ -58,6 +60,7 @@ type
     constructor Create(AOwner: TComponent); override;
     procedure StartEdit(const APreferences: TGuiPreferences);
     procedure StartGameEdits(const Edits:TGamePreferencesEdits;const ActiveGameId:string);
+    function BufferKiB:Integer;
     property OnGamesAccepted:TGamePreferencesAcceptedEvent read FOnGamesAccepted write FOnGamesAccepted;
     property OnAccepted: TPreferencesAcceptedEvent read FOnAccepted
       write FOnAccepted;
@@ -66,7 +69,7 @@ type
 implementation
 
 uses
-  SysUtils, Math, uGuiDialogs;
+  SysUtils, Math, uGuiDialogs,uPlatformProcess;
 
 type
   TColorSwatchPanel=class(TPanel)
@@ -230,6 +233,38 @@ begin
     end;
     AddColorRow(LGroup,ScoreColorCaption(C),ScoreColorBase+Ord(C),30+36*(Ord(C) mod 4));
   end;
+
+  LTab:=TTabSheet.Create(Self);
+  LTab.PageControl:=LPageControl;
+  LTab.Caption:='Engines';
+  LGroup:=TGroupBox.Create(Self);
+  LGroup.Parent:=LTab;
+  LGroup.Caption:='Diagnostics for chess and draughts';
+  LGroup.Align:=alTop;
+  LGroup.BorderSpacing.Around:=8;
+  LGroup.AutoSize:=True;
+  LDescription:=TLabel.Create(Self);
+  LDescription.Parent:=LGroup;
+  LDescription.Caption:='Buffer per output stream (KiB)';
+  LDescription.BorderSpacing.Around:=8;
+  LDescription.Align:=alTop;
+  FBufferEdit:=TSpinEdit.Create(Self);
+  FBufferEdit.Name:='EngineDiagnosticKiB';
+  FBufferEdit.Parent:=LGroup;
+  FBufferEdit.MinValue:=1;
+  FBufferEdit.MaxValue:=MaxDiagnosticKiB;
+  FOriginalBuffer:=DiagnosticKiB;
+  FBufferEdit.Value:=FOriginalBuffer;
+  FBufferEdit.BorderSpacing.Around:=8;
+  FBufferEdit.Align:=alTop;
+  FBufferEdit.Top:=50;
+  LDescription:=TLabel.Create(Self);
+  LDescription.Parent:=LGroup;
+  LDescription.Top:=100;
+  LDescription.Align:=alTop;
+  LDescription.BorderSpacing.Around:=8;
+  LDescription.Caption:=Format('Range 1 to %d KiB. Default %d KiB.',[MaxDiagnosticKiB,DefaultDiagnosticKiB])+
+    LineEnding+'Applies to new engine launches.';
 
   LDefaultsButton := TButton.Create(Self);
   LDefaultsButton.Parent := LButtonPanel;
@@ -476,6 +511,9 @@ begin
   if FSelectedGame>=0 then FGameDrafts[FSelectedGame].Preferences:=FPreferences;
 end;
 
+function TPreferencesForm.BufferKiB:Integer;
+begin Result:=FBufferEdit.Value;end;
+
 procedure TPreferencesForm.ApplyClick(Sender:TObject);
 var Edits:TGamePreferencesEdits;I,N:Integer;
 begin
@@ -489,8 +527,9 @@ begin
     if not SameGuiPreferences(FGameDrafts[I].Preferences,FOriginals[I].Preferences) then begin
       N:=Length(Edits);SetLength(Edits,N+1);Edits[N]:=FGameDrafts[I];
     end;
-  if (Length(Edits)>0) and Assigned(FOnGamesAccepted) then begin
+  if ((Length(Edits)>0) or (BufferKiB<>FOriginalBuffer)) and Assigned(FOnGamesAccepted) then begin
     FOnGamesAccepted(Self,Edits);
+    FOriginalBuffer:=BufferKiB;
     FOriginals:=Copy(FGameDrafts,0,Length(FGameDrafts));
   end;
 end;
@@ -498,6 +537,7 @@ end;
 procedure TPreferencesForm.StartGameEdits(const Edits:TGamePreferencesEdits;const ActiveGameId:string);
 var I:Integer;
 begin
+  FOriginalBuffer:=DiagnosticKiB;FBufferEdit.Value:=FOriginalBuffer;
   FGameDrafts:=Copy(Edits,0,Length(Edits));FOriginals:=Copy(Edits,0,Length(Edits));
   FSelectedGame:=-1;FGameSelector.Items.Clear;
   for I:=0 to High(Edits) do begin
@@ -524,7 +564,7 @@ end;
 function TPreferencesForm.HasUnsavedChanges:Boolean;
 var I:Integer;
 begin
-  CaptureDraft;Result:=False;
+  CaptureDraft;Result:=BufferKiB<>FOriginalBuffer;
   for I:=0 to High(FGameDrafts) do
     if not SameGuiPreferences(FGameDrafts[I].Preferences,FOriginals[I].Preferences) then Exit(True);
 end;

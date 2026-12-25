@@ -1,8 +1,9 @@
 unit uStartupCommand;
 {$mode objfpc}{$H+}
 interface
-uses Classes;
+uses Classes,uCliErrors;
 type
+  EHelpUsage=class(ECliError);
   TStartupCommandKind=(sckNone,sckHelp,sckTournamentHelp,sckRunTournament,sckInteractive,sckVersion);
   TStartupCommand=record
     Kind:TStartupCommandKind;
@@ -11,7 +12,7 @@ type
 function ParseStartupCommand(Arguments:TStrings):TStartupCommand;
 function StartupCommandHelp(Kind:TStartupCommandKind):string;
 implementation
-uses SysUtils,uCliErrors,uCliBinder,uCliCommand,uCliDefinitions;
+uses SysUtils,uCliBinder,uCliCommand,uCliDefinitions;
 function StartupCommandHelp(Kind:TStartupCommandKind):string;
 begin
   if Kind=sckTournamentHelp then
@@ -91,7 +92,7 @@ begin
     if (Token='--help') or (Token='help') then begin
       if (Tokens.Count>2) or ((Token='--help') and (Tokens.Count<>1)) or
         ((Tokens.Count=2) and not SameText(Tokens[1],'run_tournament')) then
-        raise ECliError.Create('Use zgui help run_tournament or zgui --help');
+        raise EHelpUsage.Create('Use zgui help run_tournament or zgui --help');
       if Tokens.Count=2 then Result.Kind:=sckTournamentHelp else Result.Kind:=sckHelp;
       Exit;
     end;

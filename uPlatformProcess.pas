@@ -15,6 +15,12 @@ uses
   // After Windows: its TCriticalSection record must not hide the SyncObjs class.
   SyncObjs;
 
+const
+  DefaultDiagnosticKiB=16;
+  MaxDiagnosticKiB=256;
+function DiagnosticKiB:Integer;
+procedure SetDiagnosticKiB(Value:Integer);
+
 type
   TPlatformProcessDataEvent = procedure(Sender: TObject; const AText: string) of object;
 
@@ -36,6 +42,7 @@ type
 
   TPlatformProcess = class
   private
+    FTailSize:Integer;
     FCapturing: Boolean;
     FStarted: QWord;
     FStdoutTail, FStderrTail, FExecutable, FCommands: string;
@@ -54,6 +61,7 @@ type
     FProcess: TProcess;
     {$IFDEF UNIX}procedure IsolateChild(Sender:TObject);{$ENDIF}
     {$ENDIF}
+    function ProcessReport(const Stage,Failure:string;out Summary,Status:string;Startup:Boolean):string;
     procedure DrainPipes(Deliver: Boolean);
     procedure DeliverData(const AText: string);
   public
@@ -63,6 +71,7 @@ type
     destructor Destroy; override;
     procedure BeginLaunch(const Exe: string; TimeoutMs: Integer);
     procedure EndLaunch;
+    function CrashReport(out Status:string):string;
     function LaunchReport(const Failure: string; out Summary: string): string;
     function HasProcess: Boolean;
     function IsRunning: Boolean;
@@ -97,6 +106,16 @@ end;
 {$ENDIF}
 const LocalFdCloseOnExec = 1;
 var LaunchLock: TCriticalSection;
+    BufferKiB:LongInt=DefaultDiagnosticKiB;
+
+function DiagnosticKiB:Integer;
+begin Result:=InterlockedCompareExchange(BufferKiB,0,0);end;
+
+procedure SetDiagnosticKiB(Value:Integer);
+begin
+  if (Value<1) or (Value>MaxDiagnosticKiB) then raise ERangeError.Create('Invalid diagnostic buffer size');
+  InterlockedExchange(BufferKiB,Value);
+end;
 
 procedure ExecuteAuxiliaryProcess(AProcess: TProcess);
 {$IFDEF UNIX}
@@ -271,6 +290,8 @@ var Environment,InheritedEnv:TStringList;
   I: Integer;
 {$ENDIF}
 begin
+  FTailSize:=DiagnosticKiB*1024;
+  FStdoutTail:='';FStderrTail:='';
   LaunchStage:='starting process';
   Environment:=nil;InheritedEnv:=nil;
   LaunchLock.Acquire;
@@ -397,6 +418,7 @@ end;
 
 procedure TPlatformProcess.BeginLaunch(const Exe: string; TimeoutMs: Integer);
 begin
+  FTailSize:=DiagnosticKiB*1024;
   FStarted:=GetTickCount64;
   FExecutable:=Exe; FCommands:='';
   LaunchStage:='preparing launch';
@@ -407,8 +429,8 @@ end;
 
 procedure TPlatformProcess.EndLaunch;
 begin
+  // A read containing ready may already include output from a subsequent exit.
   FCapturing:=False;
-  FStdoutTail:=''; FStderrTail:='';
 end;
 
 procedure TPlatformProcess.ReadAvailable;
@@ -417,7 +439,6 @@ begin
 end;
 
 procedure TPlatformProcess.DrainPipes(Deliver: Boolean);
-const TailSize=16384;
 var I: Integer; GotOutput,GotError:Boolean;
   function ReadChunk(IsError: Boolean; var Tail: string):Boolean;
   var Buffer:array[0..4095] of Char; Chunk:string;
@@ -443,10 +464,8 @@ var I: Integer; GotOutput,GotError:Boolean;
     if N<=0 then Exit;
     Result:=True;
     SetString(Chunk,PChar(@Buffer[0]),N);
-    if FCapturing then begin
-      Tail+=Chunk;
-      if Length(Tail)>TailSize then Delete(Tail,1,Length(Tail)-TailSize);
-    end;
+    Tail+=Chunk;
+    if Length(Tail)>FTailSize then Delete(Tail,1,Length(Tail)-FTailSize);
     if Deliver and not IsError then DeliverData(Chunk);
   end;
 begin
@@ -459,7 +478,20 @@ begin
 end;
 
 function TPlatformProcess.LaunchReport(const Failure: string; out Summary: string): string;
-var Pid,Status,Dir:string; Elapsed:QWord;
+var Status:string;
+begin
+  Result:=ProcessReport(LaunchStage,Failure,Summary,Status,True);
+  EndLaunch;
+end;
+
+function TPlatformProcess.CrashReport(out Status:string):string;
+var Summary:string;
+begin
+  Result:=ProcessReport('play','unexpected process exit',Summary,Status,False);
+end;
+
+function TPlatformProcess.ProcessReport(const Stage,Failure:string;out Summary,Status:string;Startup:Boolean):string;
+var Pid,Dir,StartupInfo:string; Elapsed:QWord;
   {$IFDEF MSWINDOWS}Code:DWORD;{$ELSE}Code:Integer;{$ENDIF}
   function Clean(const S:string):string;
   begin
@@ -470,9 +502,9 @@ begin
   Elapsed:=GetTickCount64-FStarted;
   Dir:=ExcludeTrailingPathDelimiter(ExtractFilePath(FExecutable));
   Pid:='unavailable'; Status:='not started';
-  Summary:=LaunchStage+': '+Failure;
+  Summary:=Stage+': '+Failure;
   if SameText(Failure,'timeout') then
-    Summary:=LaunchStage+' timed out after '+IntToStr(LaunchTimeoutMs)+' ms';
+    Summary:=Stage+' timed out after '+IntToStr(LaunchTimeoutMs)+' ms';
   if HasProcess then begin
     {$IFDEF MSWINDOWS}
     if FProcessInfo.hProcess<>0 then Pid:=IntToStr(FProcessInfo.dwProcessId);
@@ -501,21 +533,22 @@ begin
           end;
         end;
         {$ENDIF}
-        Summary:='exited during '+LaunchStage+' ('+Status+')';
+        Summary:='exited during '+Stage+' ('+Status+')';
       end;
       // Preserve the last partial line, without re-entering the protocol parser.
       try DrainPipes(False); except on E:Exception do Status+=' (pipe error: '+E.Message+')'; end;
     end;
   end;
+  StartupInfo:='';
+  if Startup then StartupInfo:='Startup timeout: '+IntToStr(LaunchTimeoutMs)+' ms'+LineEnding+FCommands;
   Result:='Instance directory: '+ExtractFileName(Dir)+LineEnding+
     'Executable: '+FExecutable+LineEnding+'Working directory: '+Dir+LineEnding+
-    'PID: '+Pid+LineEnding+'Stage: '+LaunchStage+LineEnding+
+    'PID: '+Pid+LineEnding+'Stage: '+Stage+LineEnding+
     'Elapsed: '+UIntToStr(Elapsed)+' ms'+LineEnding+
-    'Startup timeout: '+IntToStr(LaunchTimeoutMs)+' ms'+LineEnding+
+    StartupInfo+
     'Process: '+Status+LineEnding+'Failure: '+Failure+LineEnding+
-    FCommands+'Standard error (last 16 KiB):'+LineEnding+Clean(FStderrTail)+LineEnding+
-    'Standard output (last 16 KiB):'+LineEnding+Clean(FStdoutTail);
-  EndLaunch;
+    'Standard error (last '+IntToStr(FTailSize div 1024)+' KiB):'+LineEnding+Clean(FStderrTail)+LineEnding+
+    'Standard output (last '+IntToStr(FTailSize div 1024)+' KiB):'+LineEnding+Clean(FStdoutTail);
 end;
 
 procedure TPlatformProcess.RequestQuit(const AQuitCommand: string; AWaitMs: Integer);

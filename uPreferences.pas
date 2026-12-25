@@ -44,7 +44,8 @@ type
   end;
   TGamePreferencesEdits = array of TGamePreferencesEdit;
 function SameGuiPreferences(const A,B:TGuiPreferences):Boolean;
-procedure SaveGamePreferences(const Edits: TGamePreferencesEdits);
+function LoadDiagnosticKiB:Integer;
+procedure SaveGamePreferences(const Edits: TGamePreferencesEdits;BufferKiB:Integer=0);
 function LoadInstanceBudgetMiB:Integer;
 procedure SaveInstanceBudgetMiB(Value:Integer);
 function LastGamePreference:string;
@@ -53,7 +54,7 @@ procedure RememberGamePreference(const GameId:string);
 implementation
 
 uses
-  Classes, FPJSON, JSONParser, SysUtils, uAtomicFile, uEngineInstances;
+  Classes, FPJSON, JSONParser, SysUtils, uAtomicFile, uEngineInstances,uPlatformProcess;
 
 const ScoreColorKeys: array[TScoreHistoryColor] of string = (
   'score_history_engine_nonnegative', 'score_history_engine_negative',
@@ -357,12 +358,29 @@ begin
   finally Values.Free;end;
 end;
 
-procedure SaveGamePreferences(const Edits:TGamePreferencesEdits);
-var Data,Games,Layer:TJSONObject;Value:TJSONData;I:Integer;
+function LoadDiagnosticKiB:Integer;
+var Data:TJSONObject;Value:TJSONData;
 begin
-  if Length(Edits)=0 then Exit;
   Data:=ReadPreferenceObject;
   try
+    Value:=Data.Find('engine_diagnostic_kib');
+    if (Value<>nil) and (Value.JSONType=jtNumber) and TryStrToInt(Value.AsString,Result)
+       and (Result>=1) and (Result<=MaxDiagnosticKiB) then Exit;
+    Result:=DefaultDiagnosticKiB;
+  finally Data.Free;end;
+end;
+
+procedure SaveGamePreferences(const Edits:TGamePreferencesEdits;BufferKiB:Integer);
+var Data,Games,Layer:TJSONObject;Value:TJSONData;I:Integer;
+begin
+  if (Length(Edits)=0) and (BufferKiB=0) then Exit;
+  if (BufferKiB<0) or (BufferKiB>MaxDiagnosticKiB) then raise ERangeError.Create('Invalid diagnostic buffer size');
+  Data:=ReadPreferenceObject;
+  try
+    if BufferKiB>0 then begin
+      Data.Delete('engine_diagnostic_kib');
+      Data.Add('engine_diagnostic_kib',BufferKiB);
+    end;
     Value:=Data.Find('game_preferences');
     if (Value<>nil) and (Value.JSONType=jtObject) then Games:=TJSONObject(Value)
     else begin Data.Delete('game_preferences');Games:=TJSONObject.Create;Data.Add('game_preferences',Games);end;
@@ -374,6 +392,7 @@ begin
       MergePreferences(Layer,Edits[I].Preferences);
     end;
     WriteTextFileAtomically(PreferencesJsonFileName,Data.FormatJSON([],2));
+    if BufferKiB>0 then SetDiagnosticKiB(BufferKiB);
   finally Data.Free;end;
 end;
 

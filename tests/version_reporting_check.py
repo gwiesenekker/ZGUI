@@ -83,6 +83,9 @@ if len(sys.argv)>1:
         reply=subprocess.run([sys.argv[1],*args],env=env,capture_output=True,timeout=5)
         assert reply.returncode==0 and not reply.stderr,(args,reply.returncode,reply.stderr)
         return reply.stdout.decode('utf-8')
+    for args in [('--sync','help','foo'),('help','foo'),('--help','run_tournament'),('help','run_tournament','extra')]:
+        reply=subprocess.run([sys.argv[1],*args],env=env,capture_output=True,timeout=5)
+        assert reply.returncode==2 and not reply.stdout and b'Use zgui help' in reply.stderr,reply
     general=help_text('help')
     assert general==help_text('--help') and 'zgui --cli' in general and 'zgui help run_tournament' in general
     tournament=help_text('help','run_tournament')

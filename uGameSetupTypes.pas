@@ -12,6 +12,7 @@ type
   TGameSetup = record
     LaunchPlan:IEngineLaunchPlan; // Ephemeral runtime binding; never saved in history.
     Variant:TGameVariant; // Application-owned, outlives this setup and its runner.
+    TournamentLabel:array[TGameSide] of string;
     ForcePonderOff: Boolean;
     DepthTimeoutSeconds: Integer;
     FixedDepth: Integer; // Zero selects ordinary clock play.

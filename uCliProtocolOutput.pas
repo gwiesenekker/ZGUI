@@ -93,20 +93,21 @@ begin
 end;
 function CliProtocolOutputHandle:THandle;
 begin Result:=ProtocolHandle;end;
-procedure PrintStartupTextAndExit(const Text:string);
+procedure PrintStartupTextAndExit(const Text:string; Code:Integer=0);
 var Handle:THandle;Line:string;Written,Offset:Integer;
  {$IFDEF MSWINDOWS}Opened:Boolean;{$ENDIF}
 begin
  try
   Line:=Text+LineEnding;
   {$IFDEF MSWINDOWS}
-  Opened:=False;Handle:=GetStdHandle(STD_OUTPUT_HANDLE);
+  Opened:=False;
+  if Code=0 then Handle:=GetStdHandle(STD_OUTPUT_HANDLE) else Handle:=GetStdHandle(STD_ERROR_HANDLE);
   if (Handle=0) or (Handle=INVALID_HANDLE_VALUE) then begin
    if not AttachConsole(DWORD(-1)) then RaiseLastOSError;
    Handle:=CreateFile('CONOUT$',GENERIC_WRITE,FILE_SHARE_READ or FILE_SHARE_WRITE,nil,OPEN_EXISTING,0,0);
    if Handle=INVALID_HANDLE_VALUE then RaiseLastOSError;Opened:=True;
   end;
-  {$ELSE}Handle:=1;{$ENDIF}
+  {$ELSE}if Code=0 then Handle:=1 else Handle:=2;{$ENDIF}
   try
    Offset:=1;
    while Offset<=Length(Line) do begin
@@ -116,7 +117,7 @@ begin
   finally {$IFDEF MSWINDOWS}if Opened then FileClose(Handle);{$ENDIF}end;
  except Halt(1);end;
  // Run before Interfaces, SynEdit, preferences and any application windows.
- Halt(0);
+ Halt(Code);
 end;
 procedure Bootstrap;
 var Args:TStringList;I:Integer;Request:TStartupCommand;
@@ -132,7 +133,12 @@ begin
      PrintStartupTextAndExit(StartupCommandHelp(Request.Kind));
    if Request.Kind=sckInteractive then PrepareCliProtocolOutput;
   except
-   // Startup reports argument/I/O errors through its normal GUI error path.
+   on E:EHelpUsage do PrintStartupTextAndExit(E.Message,2);
+   on E:Exception do begin
+     if (Args.Count>0) and (SameText(Args[0],'help') or SameText(Args[0],'--help')) then
+       PrintStartupTextAndExit(E.Message,2);
+     // Other startup failures are handled by the normal GUI path.
+   end;
   end;
  finally Args.Free;end;
 end;

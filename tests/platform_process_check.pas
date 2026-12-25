@@ -77,6 +77,18 @@ begin
         'Engine owns a separate process group before exec');
     finally Lines.Free;end;
     Second.Close;Probe.Text:='';Args.Clear;
+    SetDiagnosticKiB(1);
+    Args.Add('-c');Args.Add('ulimit -c 0; printf "%2048s" x >&2; printf FATAL >&2; kill -SEGV $$');
+    Second.BeginLaunch('/bin/sh',1000);
+    Second.Start('/bin/sh',Args,GetTempDir);
+    Second.EndLaunch;
+    SetDiagnosticKiB(16);
+    Tick:=GetTickCount64;
+    while Second.IsRunning and (GetTickCount64-Tick<3000) do Sleep(5);
+    Report:=Second.CrashReport(Summary);
+    Check((Summary='signal 11 (SIGSEGV)') and (Pos('last 1 KiB',Report)>0) and
+      (Pos('FATAL',Report)>0) and (Length(Report)<1800),'Crash tail uses limit at launch: '+Summary);
+    Second.Close;Args.Clear;
     First.Start('/bin/cat', Args, GetTempDir);
     Auxiliary := TProcess.Create(nil); Lines := TStringList.Create;
     try

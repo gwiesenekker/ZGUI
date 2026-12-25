@@ -71,7 +71,10 @@ begin
     end;
     if N>=0 then for I:=N+1 to Words.Count-1 do P.PlayMove(Words[I]);
    end else if Copy(Line,1,3)='go ' then begin
-    if Mode='crash' then Break;
+    if Mode='crash' then begin
+      Write(StdErr,'discard old output',StringOfChar('x',70000),'FATAL during search');Flush(StdErr);
+      Write('info string last output');Flush(Output);Halt(43);
+    end;
     if Mode='silent' then Continue;
     if Mode='slow' then Sleep(1800);
     if Mode='launch-once' then Sleep(600);
@@ -405,6 +408,17 @@ begin
   Data:=ReadTournamentDocument(FileName,gffPgn);
   try
    Rec:=TJSONObject(TJSONObject(TJSONArray(Data.Find('games'))[0]).Find('record'));
+   if Mode='crash' then begin
+    with Rec.Objects['interruption'] do begin
+     Check((Get('kind','')='crash') and (Get('side','')='white') and
+       (Get('engine_key','')=Rec.Get('white_engine_key','-')) and
+       (Pos('Peer ',Get('registration',''))=1),'Crash identifies white registration');
+     Check((Pos('exit code 43',Get('exit_status',''))>0) and
+       (Pos('FATAL during search',Get('diagnostics',''))>0) and
+       (Pos('discard old output',Get('diagnostics',''))=0) and
+       (Pos('last output',Get('diagnostics',''))>0),'Bounded stdout and stderr plus exit status');
+    end;
+   end;
    if Mode='launch-crash' then begin
     Check(Pos('fixture initialization failed',Rec.Get('launch_diagnostics',''))>0,'Saved diagnostics');
     Reloaded:=TTournamentDialog.Create(nil,DefaultGameVariant);Probe:=TErrors.Create;
@@ -426,6 +440,8 @@ begin
       (Copy(Events.Lines[I],24,1)=' '),'Timestamp with milliseconds: '+Events.Lines[I]);
   try
    Rec:=TJSONObject(TJSONObject(TJSONArray(Data.Find('games'))[0]).Find('record'));
+   if Mode='crash' then Check((Rec.Find('interruption')=nil) and
+     (Pos('FATAL during search',Rec.Arrays['history'].AsJSON)>0),'Crash detail archived on replay');
    Check(Rec.Get('crashed',False)=(Mode='crash'),'Only an unexpected UCI exit counts as a crash: '+Mode);
    Check(Rec.Get('stopped_by_referee',False)=((Mode='silent') or (Mode='init-stop')),'Stop survives reschedule: '+Mode);
    if Mode='launch-crash' then Check((Rec.Find('launch_diagnostics')=nil) and

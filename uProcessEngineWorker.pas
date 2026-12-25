@@ -6,6 +6,10 @@ interface
 uses Classes, SysUtils, SyncObjs, uPlatformProcess, uThreadMessageQueue,
   uEngineRegistry, uEngineParamsJson;
 type
+  TWaitOutcome=(woNone,woStopping,woMissing,woExited,woTimeout);
+const
+  WaitFailureText:array[TWaitOutcome] of string=('','stopping','process missing','process exited','timeout');
+type
   TProcessEngineCommand=class(TThreadMessage)
   private
     FCompleted: TSimpleEvent;
@@ -38,7 +42,8 @@ type
     FLineLock: TCriticalSection;
     FReceivedLines: TStringList;
     FProcess: TPlatformProcess;
-    FLastWaitFailure: string;
+    FWaitOutcome:TWaitOutcome;
+    function GetLastWaitFailure:string;
     procedure Log(const Text: string);
     procedure WaitForWorkerCommand(ACommand: TThreadMessage; ACompleted: TSimpleEvent; const AErrorText: string);
   public
@@ -59,7 +64,8 @@ type
     procedure PrepareLaunch(Definition: TExternalEngineDefinition; const Params: TEngineParamArray; Args: TStrings);
     procedure StopProcess;
     property Process: TPlatformProcess read FProcess;
-    property LastWaitFailure: string read FLastWaitFailure;
+    property WaitOutcome:TWaitOutcome read FWaitOutcome;
+    property LastWaitFailure:string read GetLastWaitFailure;
   end;
 implementation
 uses uProcessOutputLines;
@@ -135,6 +141,8 @@ begin
   try FReceivedLines.Add(Line); if FReceivedLines.Count>1024 then FReceivedLines.Delete(0);
   finally FLineLock.Release; end;
 end;
+function TProcessEngineWorker.GetLastWaitFailure:string;
+begin Result:=WaitFailureText[FWaitOutcome];end;
 procedure TProcessEngineWorker.SendLine(const Line: string);
 begin Log('send; message='+Line); FProcess.WriteLine(Line); end;
 procedure TProcessEngineWorker.PrepareLaunch(Definition: TExternalEngineDefinition; const Params: TEngineParamArray; Args: TStrings);
@@ -291,12 +299,12 @@ var
 begin
   Result := False;
   ALine := '';
-  FLastWaitFailure := '';
+  FWaitOutcome:=woNone;
   StartTick := GetTickCount64;
   repeat
     if Assigned(FIsStopping) and FIsStopping() then
     begin
-      FLastWaitFailure := 'stopping';
+      FWaitOutcome:=woStopping;
       Exit(False);
     end;
     if FProcess.NeedsPolling then
@@ -305,19 +313,19 @@ begin
       Exit(True);
     if not FProcess.HasProcess then
     begin
-      FLastWaitFailure := 'process missing';
+      FWaitOutcome:=woMissing;
       Log('wait aborted; process missing; expected=' + APrefix);
       Exit(False);
     end;
     if not FProcess.IsRunning then
     begin
-      FLastWaitFailure := 'process exited';
+      FWaitOutcome:=woExited;
       Log('wait aborted; process exited; expected=' + APrefix);
       Exit(False);
     end;
     Sleep(25);
   until (ATimeoutMs>=0) and (GetTickCount64 - StartTick >= QWord(ATimeoutMs));
-  FLastWaitFailure := 'timeout';
+  FWaitOutcome:=woTimeout;
   Log('wait timeout; expected=' + APrefix + '; timeout_ms=' +
     IntToStr(ATimeoutMs));
 end;

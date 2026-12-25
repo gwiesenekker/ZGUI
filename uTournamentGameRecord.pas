@@ -1,11 +1,14 @@
 unit uTournamentGameRecord;
 {$mode objfpc}{$H+}
 interface
-uses FPJSON,uGameTreePdn;
+uses FPJSON,uGameTreePdn,uGameInterruption;
 type
+  TPlayEvent=(peNone,peLaunchFailed,peRetryPending,peRecovered,peRetryFailed,
+    peRefereeStop,pePlayError);
   TLaunchRetry = (lrNone,lrScheduled,lrSucceeded,lrFailed);
   TTournamentGameRecord = class
   private
+    FInterruption:TGameInterruption;
     FAttempt: Integer;
     FCrashed,FStoppedByReferee:Boolean;
     FLaunchRetry:TLaunchRetry;
@@ -19,6 +22,7 @@ type
     FHistory: TJSONArray;
     function CurrentJson: TJSONObject;
   public
+    PlayEvent:TPlayEvent; // Current play session only.
     constructor Create;
     destructor Destroy; override;
     procedure LoadFromJson(AGame: TJSONObject);
@@ -39,8 +43,11 @@ type
     property BlackEngineKey: string read FBlackEngineKey write FBlackEngineKey;
     property LaunchDiagnostics:string read FLaunchDiagnostics write FLaunchDiagnostics;
     property CaptureError: string read FCaptureError;
-    property Crashed:Boolean read FCrashed write FCrashed;
-    property StoppedByReferee:Boolean read FStoppedByReferee write FStoppedByReferee;
+    procedure RecordInterruption(const Value:TGameInterruption);
+    function Diagnostics:string;
+    property Interruption:TGameInterruption read FInterruption;
+    property Crashed:Boolean read FCrashed;
+    property StoppedByReferee:Boolean read FStoppedByReferee;
     property LaunchRetry:TLaunchRetry read FLaunchRetry write FLaunchRetry;
     property Attempt: Integer read FAttempt;
     property ManualResult: string read FManualResult;
@@ -62,10 +69,34 @@ begin
   inherited Destroy;
 end;
 
+procedure TTournamentGameRecord.RecordInterruption(const Value:TGameInterruption);
+begin
+  FInterruption:=Value;
+  if Value.Kind=ikCrash then FCrashed:=True;
+  if Value.Kind=ikRefereeStop then FStoppedByReferee:=True;
+end;
+
+function TTournamentGameRecord.Diagnostics:string;
+begin
+  if FInterruption.Kind=ikCrash then Result:=FInterruption.Diagnostics
+  else Result:=FLaunchDiagnostics;
+end;
+
 function TTournamentGameRecord.CurrentJson: TJSONObject;
+var Info:TJSONObject;
 begin
   Result := TJSONObject.Create;
   Result.Add('attempt', FAttempt);
+  if FInterruption.Kind<>ikNone then begin
+    Info:=TJSONObject.Create;
+    Result.Add('interruption',Info);
+    Info.Add('kind',InterruptionNames[FInterruption.Kind]);
+    if FInterruption.Side<>'' then Info.Add('side',FInterruption.Side);
+    if FInterruption.EngineKey<>'' then Info.Add('engine_key',FInterruption.EngineKey);
+    if FInterruption.Registration<>'' then Info.Add('registration',FInterruption.Registration);
+    if FInterruption.ExitStatus<>'' then Info.Add('exit_status',FInterruption.ExitStatus);
+    if FInterruption.Diagnostics<>'' then Info.Add('diagnostics',FInterruption.Diagnostics);
+  end;
   case FLaunchRetry of
     lrScheduled: Result.Add('launch_retry','scheduled');
     lrSucceeded: Result.Add('launch_retry','succeeded');
@@ -93,7 +124,8 @@ end;
 
 procedure TTournamentGameRecord.LoadFromJson(AGame: TJSONObject);
 var
-  Data: TJSONObject;
+  Data,Info: TJSONObject;
+  Kind:TInterruptionKind;
   History: TJSONData;
 begin
   FWhiteEngineKey := AGame.Get('white_engine_key', '');
@@ -116,6 +148,16 @@ begin
   FBlackEngineKey := Data.Get('black_engine_key', FBlackEngineKey);
   FCrashed:=Data.Get('crashed',False);
   FStoppedByReferee:=Data.Get('stopped_by_referee',False);
+  FInterruption:=Default(TGameInterruption);
+  if Data.Find('interruption',Info) then begin
+    for Kind in TInterruptionKind do
+      if InterruptionNames[Kind]=Info.Get('kind','') then FInterruption.Kind:=Kind;
+    FInterruption.Side:=Info.Get('side','');
+    FInterruption.EngineKey:=Info.Get('engine_key','');
+    FInterruption.Registration:=Info.Get('registration','');
+    FInterruption.ExitStatus:=Info.Get('exit_status','');
+    FInterruption.Diagnostics:=Info.Get('diagnostics','');
+  end;
   FAttempt := Data.Get('attempt', 1);
   case Data.Get('launch_retry','') of
     'scheduled': FLaunchRetry:=lrScheduled;
@@ -164,6 +206,8 @@ begin
   Inc(FAttempt);
   { A manual replay must neither count as a retry nor erase a past outcome. }
   if FLaunchRetry=lrScheduled then FLaunchRetry:=lrNone;
+  PlayEvent:=peNone;
+  FInterruption:=Default(TGameInterruption);
   FLaunchDiagnostics:='';
   FCaptureError := '';FStartDate:='';
   FPdn := '';

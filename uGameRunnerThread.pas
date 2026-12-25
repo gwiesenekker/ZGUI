@@ -6,7 +6,7 @@ interface
 
 uses
   Classes, SyncObjs, SysUtils, Math,
-  uTimeForfeit,uCancellationToken,
+  uGameInterruption,uTimeForfeit,uCancellationToken,
   uEngineBase, uEngineRegistry, uEngineLaunchLease,
   uGameOrchestrator, uGameMoveHistory, uGamePosition, uGameSetupTypes, uPvSnapshot,
   uThreadMessageQueue;
@@ -24,7 +24,8 @@ type
     FEngineEndReason: string;
     FGameEndReason, FEngineEndActor, FEngineEndCode: string;
     FLastError, FLaunchDiagnostics: string;
-    FEnginesReady,FEngineCrashed:Boolean;
+    FEnginesReady:Boolean;
+    FInterruption:TGameInterruption;
     FLogLines: TStringList;
     FLogRevision: QWord;
     FMoveAnnotationsText: string;
@@ -66,7 +67,7 @@ type
     property EngineEndActor: string read FEngineEndActor;
     property EngineEndCode: string read FEngineEndCode;
     property LaunchDiagnostics:string read FLaunchDiagnostics;
-    property EngineCrashed:Boolean read FEngineCrashed;
+    property Interruption:TGameInterruption read FInterruption;
     property EnginesReady:Boolean read FEnginesReady;
     property LastError: string read FLastError;
     property LogLines: TStringList read FLogLines;
@@ -106,7 +107,8 @@ type
     FVariant: TGameVariant;
     FPvBasePly: Integer;
     FRunnerError, FLaunchDiagnostics: string;
-    FEnginesReady,FEngineCrashed:Boolean;
+    FEnginesReady:Boolean;
+    FInterruption:TGameInterruption;
     FRunnerFailed: Boolean;
     FRuntimePlan:IEngineLaunchPlan;
     FSetup: TGameSetup;
@@ -271,7 +273,7 @@ begin
   FEngineEndCode := ASource.FEngineEndCode;
   FLastError := ASource.FLastError;
   FLaunchDiagnostics:=ASource.FLaunchDiagnostics;
-  FEngineCrashed:=ASource.FEngineCrashed;
+  FInterruption:=ASource.FInterruption;
   FEnginesReady:=ASource.FEnginesReady;
   if (FLogRevision <> ASource.FLogRevision) or
     (FLogLines.Count <> ASource.FLogLines.Count) then
@@ -621,6 +623,10 @@ var
     LaunchDefinition:=ADefinition;
     if FRuntimePlan<>nil then LaunchDefinition:=FRuntimePlan.DefinitionFor(Ord(ASide),ADefinition);
     Player:=PlayerDisplayName(pkRegistered,ADefinition);
+    FInterruption.Kind:=ikLaunchFailure;
+    FInterruption.Side:=SideToString(ASide);
+    FInterruption.Registration:=Player;
+    FInterruption.EngineKey:=EngineIdentityKey(ADefinition);
     Header:='Side: '+SideToString(ASide)+LineEnding+'Registration: '+Player+LineEnding;
     try
       LEngine:=CreateGameEngine(LaunchDefinition);
@@ -632,6 +638,8 @@ var
       raise EInvalidOperation.Create(SideToString(ASide)+' '+Player+' preparation failed: '+E.Message);
     end;end;
     try
+      if FSetup.TournamentLabel[ASide]<>'' then
+        LEngine.EngineName:=FSetup.TournamentLabel[ASide];
       LEngine.SetGamePonderAllowed(not FSetup.ForcePonderOff);
       LEngine.StopToken := FStopToken;
       AddGameLogLines(LEngine.StateLog);
@@ -642,6 +650,7 @@ var
         raise EInvalidOperation.Create(SideToString(ASide)+' '+Player+
           ' ('+LEngine.ProtocolName+') '+LEngine.LastError);
       end;
+      FInterruption:=Default(TGameInterruption);
       FOrchestrator.Engine[ASide] := LEngine;
       LEngine := nil;
     finally
@@ -668,7 +677,8 @@ var
 begin
   Result := TGameRunnerSnapshot.Create;
   Result.FLaunchDiagnostics:=FLaunchDiagnostics;
-  Result.FEngineCrashed:=FEngineCrashed;
+  if (FInterruption.Kind<>ikLaunchFailure) or (FLaunchDiagnostics<>'') then
+    Result.FInterruption:=FInterruption;
   Result.FEnginesReady:=FEnginesReady;
   if FOrchestrator = nil then
   begin
@@ -875,6 +885,25 @@ begin
 end;
 
 procedure TGameRunnerThread.Execute;
+var SearchSide:TGameSide;
+  procedure CaptureInterruption;
+  var Definition:TExternalEngineDefinition;
+  begin
+    if not FEnginesReady or (FActiveSearchEngine=nil) or FStopToken.IsCancelled then Exit;
+    if FActiveSearchEngine.MoveTimedOut then FInterruption.Kind:=ikTimeout
+    else if FActiveSearchEngine.UnexpectedExit then FInterruption.Kind:=ikCrash
+    else Exit;
+    if SearchSide=gsWhite then Definition:=FWhiteEngine else Definition:=FBlackEngine;
+    FInterruption.Side:=SideToString(SearchSide);
+    FInterruption.EngineKey:=EngineIdentityKey(Definition);
+    FInterruption.Registration:=PlayerDisplayName(pkRegistered,Definition);
+    if FInterruption.Kind=ikCrash then begin
+      FInterruption.ExitStatus:=FActiveSearchEngine.CrashStatus;
+      FInterruption.Diagnostics:='Side: '+FInterruption.Side+LineEnding+
+        'Registration: '+FInterruption.Registration+LineEnding+
+        'Protocol: '+FActiveSearchEngine.ProtocolName+LineEnding+FActiveSearchEngine.CrashReport;
+    end;
+  end;
 begin
     try
       try
@@ -912,17 +941,15 @@ begin
             ' [runner] engine to move; side=' + SideToString(FOrchestrator.CurrentSide));
           PublishSnapshot;
           FSnapshotLock.Acquire;
-          try FActiveSearchEngine := FOrchestrator.Engine[FOrchestrator.CurrentSide];
+          try
+            SearchSide:=FOrchestrator.CurrentSide;
+            FActiveSearchEngine:=FOrchestrator.Engine[SearchSide];
           finally FSnapshotLock.Release; end;
           try FOrchestrator.PlayNextMove;
           finally
+            CaptureInterruption;
             FSnapshotLock.Acquire;
-            try
-              { Only a confirmed process exit during play counts, before cleanup. }
-              if FEnginesReady and Assigned(FActiveSearchEngine) and
-                 FActiveSearchEngine.UnexpectedExit and not FActiveSearchEngine.MoveTimedOut
-                 and not FStopToken.IsCancelled then FEngineCrashed:=True;
-              FActiveSearchEngine := nil; FEngineTurnStartTick:=0;
+            try FActiveSearchEngine := nil; FEngineTurnStartTick:=0;
             finally FSnapshotLock.Release; end;
           end;
           DrainCommands;

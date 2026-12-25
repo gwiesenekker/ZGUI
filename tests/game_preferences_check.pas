@@ -1,7 +1,7 @@
 program game_preferences_check;
 {$mode objfpc}{$H+}
 uses {$IFDEF UNIX}cthreads,cwstring,{$ENDIF} Interfaces,Forms,Classes,SysUtils,
-  Controls,StdCtrls,Graphics,Dialogs,Menus,FPJSON,JSONParser,
+  Spin,uPlatformProcess,Controls,StdCtrls,Graphics,Dialogs,Menus,FPJSON,JSONParser,
   uPreferences,uPreferencesForm,uNotationStyles,uGuiDialogs,uMainForm,uGameBoardControl,
   uGameGuiProfile,uChessPosition,uDraughtsPosition,uGamePosition;
 type
@@ -76,6 +76,14 @@ begin
     for I:=0 to Main.ComponentCount-1 do
       if Main.Components[I] is TPreferencesForm then D:=TPreferencesForm(Main.Components[I]);
     Check(D<>nil,'Main window owns preferences editor');
+    Check(D.BufferKiB=16,'Default diagnostics capacity');
+    TSpinEdit(D.FindComponent('EngineDiagnosticKiB')).Value:=32;
+    TButton(D.FindComponent('PreferencesApply')).Click;
+    Check((DiagnosticKiB=32) and (LoadDiagnosticKiB=32),'Buffer alone can be saved');
+    TSpinEdit(D.FindComponent('EngineDiagnosticKiB')).Value:=1;
+    GuiTestConfirmationResult:=mrYes;D.Close;
+    Menu(Main,'&Preferences...').Click;
+    Check(D.BufferKiB=32,'Discard restores shared diagnostic limit');
     Bold:=TCheckBox(D.FindComponent('NotationBold0'));Bold.Checked:=not Bold.Checked;
     Main.SelectGameVariant(Draughts);
     TButton(D.FindComponent('PreferencesApply')).Click;

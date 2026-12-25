@@ -23,7 +23,7 @@ type
   private
     FEngine: TExternalEngineDefinition;
     FLevelCommand: string;
-    FLastWaitFailure: string;
+    FWaitOutcome:TWaitOutcome;
     FParams: TEngineParamArray;
     FProcess: TPlatformProcess;
     FStopping: Boolean;
@@ -368,7 +368,7 @@ begin
 end;
 
 function THubEngine.WaitForLine(const APrefix: string; ATimeoutMs: Integer; out ALine: string): Boolean;
-begin Result:=FWorker.WaitForLine(APrefix,ATimeoutMs,ALine); FLastWaitFailure:=FWorker.LastWaitFailure; end;
+begin Result:=FWorker.WaitForLine(APrefix,ATimeoutMs,ALine); FWaitOutcome:=FWorker.WaitOutcome; end;
 function THubEngine.TakeReceivedLine(const APrefix: string; out ALine: string): Boolean;
 begin Result:=FWorker.TakeReceivedLine(APrefix,ALine); end;
 
@@ -423,7 +423,7 @@ begin
       Line);
   until False;
 
-  FLastWaitFailure := 'timeout';
+  FWaitOutcome:=woTimeout;
   Log('wait timeout; expected=done move; timeout_ms=' + IntToStr(ATimeoutMs));
 end;
 
@@ -467,7 +467,7 @@ begin
   end
   else
     raise EInvalidOperation.Create(
-      'search stop acknowledgement not received; reason=' + FLastWaitFailure);
+      'search stop acknowledgement not received; reason=' + WaitFailureText[FWaitOutcome]);
 end;
 
 procedure THubEngine.RequireSearchSynchronization;
@@ -500,9 +500,9 @@ begin
       ChangeState(esInitializing, 'process launched; sending hub handshake');
       SendLine('hub');
       if not WaitForLine('wait', FProcess.LaunchTimeoutMs, Line) then begin
-        Log('hub wait not received before init; reason=' + FLastWaitFailure);
+        Log('hub wait not received before init; reason=' + WaitFailureText[FWaitOutcome]);
         // Keep compatibility with engines omitting wait, but never send init to a dead process.
-        if FLastWaitFailure<>'timeout' then raise EInvalidOperation.Create(FLastWaitFailure);
+        if FWaitOutcome<>woTimeout then raise EInvalidOperation.Create(WaitFailureText[FWaitOutcome]);
       end;
       FProcess.LaunchStage:='Hub initialization';
       SendHubParams;
@@ -510,7 +510,7 @@ begin
       FProcess.LaunchStage:='Hub initialization (waiting for ready)';
       ChangeState(esWaitingForReady, 'init sent; waiting for ready');
       if not WaitForLine('ready', FProcess.LaunchTimeoutMs, Line) then
-        raise EInvalidOperation.Create(FLastWaitFailure);
+        raise EInvalidOperation.Create(WaitFailureText[FWaitOutcome]);
       FProcess.EndLaunch;
       FStopFailed := False;
       Log('launch check passed; ready received');
@@ -698,9 +698,9 @@ begin
   ChangeState(esWaitingForDone,'search started; waiting for done');
   if FGameMode and (FClock.FixedDepth>0) then Budget:=FClock.DepthWaitMs;
   if not WaitForDoneMove(Budget,Result) then begin
-    Failure:=FLastWaitFailure;
-    if Failure='process exited' then MarkUnexpectedExit;
-    if Failure='timeout' then begin
+    Failure:=WaitFailureText[FWaitOutcome];
+    if FWaitOutcome=woExited then MarkUnexpectedExit(FWorker.Process);
+    if FWaitOutcome=woTimeout then begin
       MarkMoveTimedOut;
       if FGameMode and (FClock.FixedDepth>0) then FWorker.StopProcess
       else try DoStopSearch;except on E:Exception do Log('timed-out search could not be stopped; message='+E.Message);end;

@@ -5,18 +5,22 @@ unit uTournamentDialog;
 interface
 
 uses
-  SynEdit, SynEditMiscClasses, FPJSON,uEngineInstances,uTimeForfeit, uTournamentFileLocks,uSprt,uSprtPanel,uTournamentPairResults,
+  uGameInterruption, SynEdit, SynEditMiscClasses, FPJSON,uEngineInstances,uTimeForfeit, uTournamentFileLocks,uSprt,uSprtPanel,uTournamentPairResults,
   CheckLst, uGuiLayout, Classes, Contnrs, Controls, ExtCtrls, Forms, Grids, StdCtrls, SysUtils,
   Menus, SyncObjs, Types, uEngineRegistry, uGameSetupTypes, uTournamentGameRecord,
   uGameGuiProfile,uGamePosition,uGameOrchestrator;
 
+const RefereeStopText='Referee stopped tournament';
 type
-  TPlayEvent = (peNone, peLaunchFailed, peRetryPending, peRecovered, peRetryFailed,
-    peRefereeStop, pePlayError);
+  TLogSeverity=(lsNormal,lsWarning,lsError);
+  TLogEvent=record
+    Text:string;
+    Severity:TLogSeverity;
+  end;
 
   TTournamentRunningGame = class
   public
-    Active: Boolean;
+    Active,RefereeStop:Boolean;
     PendingCapture: Boolean;
     CaptureError: string;
     GameId: Integer;
@@ -106,7 +110,7 @@ type
     FIncrementEdit: TEdit;
     FIncrementModeCombo: TComboBox;
     FEventLog:TSynEdit;
-    FPlayEvents:array of TPlayEvent;
+    FLogEntries:array of TLogEvent;
     FRetryPass:Boolean;
     FLogSplitter:TSplitter;
     FLogPanel:TGuiCompositePanel;
@@ -207,7 +211,7 @@ type
     procedure RefereeStopClick(Sender: TObject);
     procedure StartPendingGames;
     procedure LeaveEngineQueue;
-    procedure LogEvent(const AText:string);
+    procedure LogEvent(const AText:string;Severity:TLogSeverity=lsNormal);
     procedure LogResult(Row:Integer);
     procedure MarkLogLine(Sender:TObject;Line:Integer;var Special:Boolean;Markup:TSynSelectedColor);
     procedure RescheduleRow(Row:Integer);
@@ -216,7 +220,7 @@ type
     procedure SummarizePlay;
     procedure SizeLog;
     procedure StartFailure(ARow: Integer; const AReason: string);
-    procedure StopRunningGames(const AReason:string='Tournament stopped');
+    procedure StopRunningGames(ByReferee:Boolean=False);
     procedure TimerTick(Sender: TObject);
     function TournamentSignature: string;
     function SettingsSignature: string;
@@ -376,7 +380,10 @@ begin
 
   ResultText := AGame.ResultText;
   AGrid.Cells[TournamentColResult, ARow] := ResultText;
-  if AGame.State = gosError then
+  if AGame.Interruption.Kind=ikCrash then
+    AGrid.Cells[TournamentColReason,ARow]:=AGame.Interruption.Registration+' ('+
+      AGame.Interruption.Side+') process exited: '+AGame.Interruption.ExitStatus
+  else if AGame.State = gosError then
     AGrid.Cells[TournamentColReason, ARow] := AGame.LastErrorText
   else if (AGame.EngineEndReasonText <> '') or (AGame.EngineEndActorText<>'') or
     (AGame.EngineEndCodeText<>'') then
@@ -1153,6 +1160,7 @@ procedure TTournamentDialog.ClearTournamentGameRefs;
 begin
   FreeAndNil(FInstances);FInstanceGenerations:='';FInstanceError:='';FInstanceEvidenceAmended:=False;
   FGameRecords.Clear;
+  FLogEntries:=nil;
   FEventLog.Clear;
   if FRunningGames = nil then
     Exit;
@@ -1478,7 +1486,7 @@ begin
     on E: Exception do
     begin
       FStorageError := E.Message;
-      LogEvent('Error: Save failed: '+FStorageError);
+      LogEvent('Save failed: '+FStorageError,lsError);
       FRunning := False;
       LeaveEngineQueue;
       if FTimer <> nil then
@@ -1509,29 +1517,31 @@ end;
 procedure TTournamentDialog.PairingPopupOpen(Sender:TObject);
 begin
   FDiagnosticsItem.Enabled:=(FGrid.Row>0) and (FGrid.Row<=FGameRecords.Count) and
-    (GameRecord(FGrid.Row).LaunchDiagnostics<>'');
+    (GameRecord(FGrid.Row).Diagnostics<>'');
 end;
 
 procedure TTournamentDialog.ShowLaunchDiagnostics(Sender:TObject);
 begin
   PairingPopupOpen(Sender);
   if FDiagnosticsItem.Enabled then
-    ShowGuiTextDialog(Self,'Engine launch diagnostics - game '+IntToStr(FGrid.Row),
-      GameRecord(FGrid.Row).LaunchDiagnostics);
+    ShowGuiTextDialog(Self,'Engine diagnostics - game '+IntToStr(FGrid.Row),
+      GameRecord(FGrid.Row).Diagnostics);
 end;
 
 procedure TTournamentDialog.CaptureTournamentGame(
   ARunningGame: TTournamentRunningGame; AGame: TObject);
-var R:TTournamentGameRecord;
+var R:TTournamentGameRecord;Info:TGameInterruption;
 begin
   if (ARunningGame = nil) or not (AGame is TRunningGame) then Exit;
   try
     R:=GameRecord(ARunningGame.Row);
     R.LaunchDiagnostics:=TRunningGame(AGame).LaunchDiagnostics;
-    if TRunningGame(AGame).EngineCrashed then R.Crashed:=True;
-    if (TRunningGame(AGame).StopReason='Referee stopped tournament') and
-       not (TRunningGame(AGame).State in [gosGameOver,gosError]) then
-      R.StoppedByReferee:=True;
+    Info:=TRunningGame(AGame).Interruption;
+    if ARunningGame.RefereeStop and not (TRunningGame(AGame).State in [gosGameOver,gosError]) then begin
+      Info:=Default(TGameInterruption);
+      Info.Kind:=ikRefereeStop;
+    end;
+    R.RecordInterruption(Info);
     if R.LaunchRetry=lrScheduled then begin
       if TRunningGame(AGame).EnginesReady then R.LaunchRetry:=lrSucceeded
       else if R.LaunchDiagnostics<>'' then R.LaunchRetry:=lrFailed
@@ -2366,7 +2376,6 @@ begin
   if not TournamentGridHasPairingAtRow(FGrid, Row) then
     Exit;
 
-  if Row<Length(FPlayEvents) then FPlayEvents[Row]:=peNone;
   RescheduleRow(Row);
   LogEvent('Referee rescheduled game '+IntToStr(Row));
   FGrid.Invalidate;
@@ -2921,6 +2930,8 @@ begin
   ASetup.WhiteEngine:=EngineForRow(ARow,True);ASetup.BlackEngine:=EngineForRow(ARow,False);
   if (ASetup.WhiteEngine=nil) or (ASetup.BlackEngine=nil) then
   begin FGrid.Cells[TournamentColReason,ARow]:='Missing engine';Exit;end;
+  ASetup.TournamentLabel[gsWhite]:=FGrid.Cells[TournamentColWhite,ARow];
+  ASetup.TournamentLabel[gsBlack]:=FGrid.Cells[TournamentColBlack,ARow];
   ASetup.StartingFEN:=StartingFENForRow(ARow);
   if ASetup.StartingFEN='' then ASetup.StartingFEN:=FVariant.DefaultStartingFEN;
   try
@@ -2988,7 +2999,7 @@ begin
     AutoSaveTournament;
     if FStorageError<>'' then begin AMessage:=FStorageError;Exit(tsrFailed);end;
     FInstanceError:='';FreeAndNil(FInstances);
-    FPlayEvents:=nil;SetLength(FPlayEvents,FGrid.RowCount);
+    for Row:=1 to FGameRecords.Count do GameRecord(Row).PlayEvent:=peNone;
     FRetryPass:=False;
     FCloseStopped:=False;FRunning:=True;FLastGameStartTick:=0;
     LogEvent('Play started - '+TournamentName);
@@ -3023,19 +3034,21 @@ begin
   if FInstances<>nil then FInstances.Cancel;
   for Row:=1 to FGrid.RowCount-1 do if Copy(FGrid.Cells[TournamentColReason,Row],1,26)='Preparing engine instances' then FGrid.Cells[TournamentColReason,Row]:='';
   FRunning:=False;FCloseStopped:=False;FRefereeStopPending:=True;
-  LogEvent('Warning: Referee stopped tournament');
-  StopRunningGames('Referee stopped tournament');
+  LogEvent(RefereeStopText,lsWarning);
+  StopRunningGames(True);
   FTimer.Enabled:=ActiveRunningGameCount>0;
   ReleaseIdleInstances;
   UpdateButtons;
 end;
 
-procedure TTournamentDialog.StopRunningGames(const AReason:string);
+procedure TTournamentDialog.StopRunningGames(ByReferee:Boolean);
 var
+  AReason:string;
   Game: TRunningGame;
   I: Integer;
   RunningGame: TTournamentRunningGame;
 begin
+  if ByReferee then AReason:=RefereeStopText else AReason:='Tournament stopped';
   LeaveEngineQueue;
   for I := FRunningGames.Count - 1 downto 0 do
   begin
@@ -3054,15 +3067,16 @@ begin
       end
       else
       begin
+        if ByReferee then RunningGame.RefereeStop:=True;
         if Owner is TMainForm then
           if FCloseStopped then TMainForm(Owner).MarkGameStopped(Game,'Stopped: tournament closed')
           else TMainForm(Owner).MarkGameStopped(Game, AReason)
-        else if AReason='Referee stopped tournament' then Game.RequestStop(AReason)
+        else if ByReferee then Game.RequestStop(AReason)
         else Game.Runner.PostStop;
         if (RunningGame.Row > 0) and (RunningGame.Row < FGrid.RowCount) then
         begin
           FGrid.Cells[TournamentColResult, RunningGame.Row] := '*';
-          if AReason='Referee stopped tournament' then
+          if ByReferee then
             FGrid.Cells[TournamentColReason,RunningGame.Row]:=AReason
           else FGrid.Cells[TournamentColReason, RunningGame.Row] := 'Stopping';
         end;
@@ -3139,8 +3153,8 @@ begin
           FGrid.Cells[TournamentColReason, RunningGame.Row] := 'Stopping'
         else
           if FCloseStopped then FGrid.Cells[TournamentColReason, RunningGame.Row]:='Stopped: tournament closed'
-          else if TRunningGame(AGame).StopReason='Referee stopped tournament' then
-            FGrid.Cells[TournamentColReason,RunningGame.Row]:='Referee stopped tournament'
+          else if RunningGame.RefereeStop then
+            FGrid.Cells[TournamentColReason,RunningGame.Row]:=RefereeStopText
           else FGrid.Cells[TournamentColReason, RunningGame.Row] := 'Stopped';
       end;
     end;
@@ -3185,8 +3199,8 @@ begin
   TRunningGame(AGame).TournamentRecordKey:=HistoryKey(ARow);
   if FProfile.FileFormat=gffPgn then GameRecord(ARow).StartDate:=FormatDateTime('yyyy.mm.dd',TRunningGame(AGame).StartedAt);
   FRunningGames.Add(RunningGame);
-  if (GameRecord(ARow).LaunchRetry=lrScheduled) and (ARow<Length(FPlayEvents)) then
-    FPlayEvents[ARow]:=peRetryPending;
+  if (GameRecord(ARow).LaunchRetry=lrScheduled) then
+    GameRecord(ARow).PlayEvent:=peRetryPending;
   FGrid.Cells[TournamentColReason, ARow] := 'Running';
   LogEvent('Game '+IntToStr(ARow)+' started: '+FGrid.Cells[TournamentColWhite,ARow]+
     ' vs '+FGrid.Cells[TournamentColBlack,ARow]);
@@ -3203,29 +3217,31 @@ begin
 end;
 
 procedure TTournamentDialog.MarkLogLine(Sender:TObject;Line:Integer;var Special:Boolean;Markup:TSynSelectedColor);
-var S:string;
+const Colours:array[TLogSeverity] of TColor=(clGreen,clBlue,clRed);
 begin
-  if (Line<1) or (Line>FEventLog.Lines.Count) then Exit;
-  S:=FEventLog.Lines[Line-1];
-  { The date, time with milliseconds and separating space occupy 24 bytes. }
+  if (Line<1) or (Line>Length(FLogEntries)) then Exit;
   Special:=True;
-  if Copy(S,25,6)='Error:' then Markup.Foreground:=clRed
-  else if Copy(S,25,8)='Warning:' then Markup.Foreground:=clBlue
-  else Markup.Foreground:=clGreen;
+  Markup.Foreground:=Colours[FLogEntries[Line-1].Severity];
 end;
 
-procedure TTournamentDialog.LogEvent(const AText:string);
-var Line:string;I:Integer;
+procedure TTournamentDialog.LogEvent(const AText:string;Severity:TLogSeverity);
+const Prefix:array[TLogSeverity] of string=('','Warning: ','Error: ');
+var Line:string;I,N:Integer;
 begin
   if (FEventLog=nil) or (csDestroying in ComponentState) then Exit;
   Line:=StringReplace(StringReplace(AText,#13,' ',[rfReplaceAll]),#10,' ',[rfReplaceAll]);
+  Line:=FormatDateTime('yyyy-mm-dd hh:nn:ss.zzz',Now)+' '+Prefix[Severity]+Line;
   FEventLog.Lines.BeginUpdate;
   try
-    if FEventLog.Lines.Count>=2000 then
+    if Length(FLogEntries)>=2000 then begin
+      Delete(FLogEntries,0,200);
       for I:=1 to 200 do FEventLog.Lines.Delete(0);
-    Line:=FormatDateTime('yyyy-mm-dd hh:nn:ss.zzz',Now)+' '+Line;
-    if (FEventLog.Lines.Count=1) and (FEventLog.Lines[0]='') then FEventLog.Lines[0]:=Line
-    else FEventLog.Lines.Add(Line);
+    end;
+    N:=Length(FLogEntries);
+    SetLength(FLogEntries,N+1);
+    FLogEntries[N].Text:=Line;
+    FLogEntries[N].Severity:=Severity;
+    if N=0 then FEventLog.Lines[0]:=Line else FEventLog.Lines.Add(Line);
   finally FEventLog.Lines.EndUpdate;end;
   FEventLog.ClearUndo;
   if not FEventLog.SelAvail then
@@ -3237,8 +3253,7 @@ var I:Integer;
 begin
   Result:=TJSONArray.Create;
   try
-    for I:=0 to FEventLog.Lines.Count-1 do
-      if FEventLog.Lines[I]<>'' then Result.Add(FEventLog.Lines[I]);
+    for I:=0 to High(FLogEntries) do Result.Add(FLogEntries[I].Text);
   except Result.Free;raise;end;
 end;
 
@@ -3246,26 +3261,26 @@ procedure TTournamentDialog.LogResult(Row:Integer);
 var Detail,Reason:string;Event:TPlayEvent;R:TTournamentGameRecord;
 begin
   R:=GameRecord(Row);
-  Detail:='Game '+IntToStr(Row)+' result '+FGrid.Cells[TournamentColResult,Row];
+  Detail:='Game '+IntToStr(Row)+' result '+R.EffectiveResult;
   Reason:=FGrid.Cells[TournamentColReason,Row];
   if Reason<>'' then Detail+=' - '+Reason;
   Event:=peNone;
   if R.CaptureError<>'' then Event:=pePlayError
-  else if FGrid.Cells[TournamentColResult,Row]='*' then begin
+  else if R.EffectiveResult='*' then begin
     { Only a runner launch diagnostic qualifies for automatic replay. }
-    if Reason='Referee stopped tournament' then Event:=peRefereeStop
+    if R.Interruption.Kind=ikRefereeStop then Event:=peRefereeStop
     else if R.LaunchDiagnostics<>'' then begin
-      if (Row<Length(FPlayEvents)) and (FPlayEvents[Row]=peRetryPending) then Event:=peRetryFailed
+      if R.PlayEvent=peRetryPending then Event:=peRetryFailed
       else Event:=peLaunchFailed;
     end else Event:=pePlayError;
-  end else if (Row<Length(FPlayEvents)) and (FPlayEvents[Row]=peRetryPending) then
+  end else if R.PlayEvent=peRetryPending then
     Event:=peRecovered;
-  if Row<Length(FPlayEvents) then FPlayEvents[Row]:=Event;
+  R.PlayEvent:=Event;
   case Event of
-    peRefereeStop: Detail:='Warning: '+Detail;
-    pePlayError,peLaunchFailed,peRetryFailed: Detail:='Error: '+Detail;
+    peRefereeStop: LogEvent(Detail,lsWarning);
+    pePlayError,peLaunchFailed,peRetryFailed: LogEvent(Detail,lsError);
+    else LogEvent(Detail);
   end;
-  LogEvent(Detail);
 end;
 
 procedure TTournamentDialog.StartFailure(ARow: Integer; const AReason: string);
@@ -3339,7 +3354,7 @@ begin
  Result:=True;
  except on E:Exception do begin
   FInstanceError:=E.Message;FRunning:=False;LeaveEngineQueue;
-  LogEvent('Error: Engine instance preparation failed: '+FInstanceError);
+  LogEvent('Engine instance preparation failed: '+FInstanceError,lsError);
   for I:=1 to FGrid.RowCount-1 do
    if TournamentGridHasPairingAtRow(FGrid,I) and not IsRowRunning(I) and
       not TournamentResultIsKnown(ParseTournamentResult(FGrid.Cells[TournamentColResult,I],FProfile.FileFormat)) and
@@ -3354,11 +3369,11 @@ var R:TTournamentGameRecord;
 begin
   Result:=False;
   if FRetryPass or not FRunning or FClosing or FReadOnly or FRefereeStopPending or
-     (FStorageError<>'') or (FInstanceError<>'') or (Row>=Length(FPlayEvents)) or
-     (FPlayEvents[Row]<>peLaunchFailed) then Exit;
+     (FStorageError<>'') or (FInstanceError<>'') or (Row>FGameRecords.Count) or
+     (GameRecord(Row).PlayEvent<>peLaunchFailed) then Exit;
   R:=GameRecord(Row);
   Result:=(R.Attempt=1) and (R.LaunchDiagnostics<>'') and (R.CaptureError='') and
-    (R.ManualResult='') and (FGrid.Cells[TournamentColResult,Row]='*');
+    (R.ManualResult='') and (R.EffectiveResult='*');
 end;
 
 function TTournamentDialog.ScheduleLaunchRetries(LatestRound:Integer):Boolean;
@@ -3366,16 +3381,16 @@ var Row:Integer;
 begin
   Result:=False;
   if FRetryPass then Exit;
-  for Row:=1 to High(FPlayEvents) do if FPlayEvents[Row]=peLaunchFailed then begin
+  for Row:=1 to FGameRecords.Count do if GameRecord(Row).PlayEvent=peLaunchFailed then begin
     if not LaunchRetryPending(Row) or
        ((LatestRound>0) and (StrToIntDef(FGrid.Cells[TournamentColRound,Row],0)<>LatestRound)) then begin
-      FPlayEvents[Row]:=peNone;
+      GameRecord(Row).PlayEvent:=peNone;
       Continue;
     end;
     RescheduleRow(Row);
     GameRecord(Row).LaunchRetry:=lrScheduled;
-    FPlayEvents[Row]:=peRetryPending;
-    LogEvent('Warning: Rescheduled game '+IntToStr(Row)+' after engine launch failure');
+    GameRecord(Row).PlayEvent:=peRetryPending;
+    LogEvent('Rescheduled game '+IntToStr(Row)+' after engine launch failure',lsWarning);
     Result:=True;
   end;
   FRetryPass:=True;
@@ -3393,32 +3408,32 @@ var Row:Integer;Recovered,Failed,Stopped,Unretried:string;
     if List<>'' then List:=List+', ';
     List:=List+IntToStr(Row);
   end;
-  procedure Report(const Severity,List,MessageText:string);
+  procedure Report(Severity:TLogSeverity;const List,MessageText:string);
   begin
     if List='' then Exit;
-    if Pos(',',List)>0 then LogEvent(Severity+': Games '+List+MessageText)
-    else LogEvent(Severity+': Game '+List+MessageText);
+    if Pos(',',List)>0 then LogEvent('Games '+List+MessageText,Severity)
+    else LogEvent('Game '+List+MessageText,Severity);
   end;
 begin
   Recovered:='';Failed:='';Stopped:='';Unretried:='';
-  for Row:=1 to High(FPlayEvents) do begin
-    if (FPlayEvents[Row] in [peRefereeStop,pePlayError]) and
+  for Row:=1 to FGameRecords.Count do begin
+    if (GameRecord(Row).PlayEvent in [peRefereeStop,pePlayError]) and
        (GameRecord(Row).Attempt=2) and (GameRecord(Row).LaunchRetry=lrSucceeded) then
       AppendNumber(Recovered);
-    case FPlayEvents[Row] of
+    case GameRecord(Row).PlayEvent of
       peLaunchFailed: AppendNumber(Unretried);
       peRecovered: AppendNumber(Recovered);
       peRetryFailed: AppendNumber(Failed);
       peRefereeStop: AppendNumber(Stopped);
-      pePlayError: LogEvent('Error: Game '+IntToStr(Row)+' ended without a result - '+
-        FGrid.Cells[TournamentColReason,Row]);
+      pePlayError: LogEvent('Game '+IntToStr(Row)+' ended without a result - '+
+        FGrid.Cells[TournamentColReason,Row],lsError);
     end;
   end;
-  Report('Warning',Recovered,' launched after rescheduling');
-  Report('Warning',Stopped,' stopped by the referee');
-  Report('Error',Unretried,' failed to launch');
-  Report('Error',Failed,' failed to launch after rescheduling');
-  FPlayEvents:=nil;
+  Report(lsWarning,Recovered,' launched after rescheduling');
+  Report(lsWarning,Stopped,' stopped by the referee');
+  Report(lsError,Unretried,' failed to launch');
+  Report(lsError,Failed,' failed to launch after rescheduling');
+  for Row:=1 to FGameRecords.Count do GameRecord(Row).PlayEvent:=peNone;
 end;
 
 procedure TTournamentDialog.StartPendingGames;
@@ -3449,7 +3464,7 @@ begin
     if not PrepareInstances then Exit;
   except on E: Exception do begin
     FStorageError := E.Message; FRunning := False;
-    LogEvent('Error: Scheduling failed: '+FStorageError);
+    LogEvent('Scheduling failed: '+FStorageError,lsError);
     LeaveEngineQueue; UpdateButtons; Exit;
   end; end;
   if ActiveRunningGameCount >= MaxGames then begin LeaveEngineQueue; Exit; end;
@@ -3579,8 +3594,8 @@ begin
     begin
       FGrid.Cells[TournamentColResult, RunningGame.Row] := '*';
       if FCloseStopped then FGrid.Cells[TournamentColReason, RunningGame.Row]:='Stopped: tournament closed'
-      else if Game.StopReason='Referee stopped tournament' then
-        FGrid.Cells[TournamentColReason,RunningGame.Row]:='Referee stopped tournament'
+      else if RunningGame.RefereeStop then
+        FGrid.Cells[TournamentColReason,RunningGame.Row]:=RefereeStopText
       else if SameText(FGrid.Cells[TournamentColReason, RunningGame.Row], 'Stopping') then
         FGrid.Cells[TournamentColReason, RunningGame.Row] := 'Stopped'
       else

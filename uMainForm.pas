@@ -612,7 +612,7 @@ var
 
 implementation
 
-uses uEngineInstances,uEngineLaunchLease, uChessPgn,uGameTreeNodeData, LCLIntf, uGameDocumentContext, Math;
+uses uPlatformProcess,uEngineInstances,uEngineLaunchLease, uChessPgn,uGameTreeNodeData, LCLIntf, uGameDocumentContext, Math;
 
 constructor TMainForm.Create(AOwner: TComponent);
 var
@@ -738,6 +738,7 @@ begin
   FStandaloneBlackPlayerName := 'Black';
   FStandaloneEventName := '?';
   SetInstanceBudgetMiB(LoadInstanceBudgetMiB);
+  SetDiagnosticKiB(LoadDiagnosticKiB);
   LoadGuiPreferences(FPreferences,GameVariantId(FGameTree.Variant));
   Randomize;
 
@@ -3559,7 +3560,7 @@ end;
 procedure TMainForm.GamePreferencesAccepted(Sender:TObject;const Edits:TGamePreferencesEdits);
 var I,J:Integer;C:TGameUiContext;
 begin
-  SaveGamePreferences(Edits);
+  SaveGamePreferences(Edits,TPreferencesForm(Sender).BufferKiB);
   for I:=0 to High(Edits) do
     for J:=0 to FGameContexts.Count-1 do begin
       C:=TGameUiContext(FGameContexts[J]);

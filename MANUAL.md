@@ -1037,7 +1037,7 @@ and referee actions such as changing a result or rescheduling a game.
 
 The log holds up to 2,000 recent entries for the current session. Loading a
 tournament or replacing its pairings starts a fresh log. Saved tournament
-files retain game results, reasons and launch diagnostics separately.
+files retain game results, reasons and engine diagnostics separately.
 
 #### Automatic engine instances
 
@@ -1214,25 +1214,32 @@ by the engine connection. A timeout or disconnection retains its own reason.
 After **Stop**, the summary appears once the active games have stopped.
 To try again manually, use **Reschedule selected game** and **Play**.
 
-#### Diagnosing an engine launch failure
+#### Diagnosing an engine launch failure or crash
 
-For a failed Hub, UCI or local DXP launch, right-click the game in the
+For a failed launch or confirmed crash during play, right-click the game in the
 tournament list and choose **Show diagnostics...**. The command is available
-when the current attempt has a launch report. Older tournament files may
+when the current attempt has a report. Older tournament files may
 contain only a reason.
 
-The report identifies the side, registration, runtime directory, executable,
+The launch report identifies the side, registration, runtime directory, executable,
 PID (if available), startup stage, elapsed time and timeout. It records the
 process status **before** ZGUI cleans up the game. An exit code or signal
 describes how the process ended. A timeout with the process still running
 means ZGUI was waiting for a response. An exit code alone may not explain
 why the engine stopped.
 
-The report includes the last 16 KiB each of standard error and standard
-output during startup. Only stdout is interpreted as engine protocol traffic.
+If an engine exits unexpectedly during play, the Reason column names the engine
+and its colour. **Show diagnostics...** gives the process ID, exit code or signal
+when available, and the last part of each output stream. For a remote DXP
+engine ZGUI cannot confirm a process exit from a disconnect alone.
+
+Both reports retain up to 16 KiB per stream by default. Change the limit under
+**Preferences > Engines**. Only stdout is interpreted as engine protocol traffic.
 Use **Launch engine** in the engine editor to investigate a repeatable failure.
 
-Tournament JSON stores the report under `record.launch_diagnostics`.
+Tournament JSON stores launch reports under `record.launch_diagnostics` and
+crash reports under `record.interruption.diagnostics`. The interruption also
+identifies the side, registration, engine key and exit status for a crash.
 Rescheduling moves the report into that record's attempt history. Review
 the file before sharing it because engine output can include local paths
 and sensitive settings.
@@ -1892,6 +1899,18 @@ Preferences are stored in `prefs.json` beside the ZGUI executable, under
 remain as fallbacks for older files and are preserved when saving a game section.
 Board orientation remains shared.
 
+### Engine diagnostics
+
+On **Engines**, set **Buffer per output stream (KiB)** from 1 to 256 and
+choose **Save**. The default is 16. The setting is shared by chess and
+draughts and stored as `engine_diagnostic_kib` in `prefs.json`. Changes
+apply to newly launched engines. Running engines keep their original limit.
+
+Each process keeps the most recent output separately for stdout and stderr.
+For example, 32 KiB keeps up to 64 KiB across both streams per engine.
+Use a higher value if verbose output pushes earlier errors out of the report.
+Check reports for sensitive engine output before sharing a tournament file.
+
 ## 11. Command-line interface
 
 For machine-readable replies, start ZGUI with `--cli`. All five interactive
@@ -1913,6 +1932,8 @@ zgui --version
 
 `help` and `--help` show the same overview. `help run_tournament` explains
 how to resume a saved tournament and how to create a match in `--cli` mode.
+An invalid help request such as `zgui help foo` writes usage to stderr and
+exits with code 2 without opening a window.
 To save the instructions, use `zgui help run_tournament > tournament-help.txt`.
 
 Running `zgui` alone opens the normal GUI. Playing a tournament and using
@@ -2361,8 +2382,8 @@ See **Time forfeit adjudication** in section 7 for the outcome and reason rules.
 
 Parse the entire line as JSON and check `status`. If you used an older
 version of ZGUI, remove any code that splits off a leading status word.
-Read fields by name. The examples put `status` first for clarity, but it
-can appear anywhere in the object.
+Read fields by name. The order of JSON fields and the spaces between them
+can change.
 
 In Python, if you started ZGUI with `subprocess.Popen` and captured stdout,
 read one reply after sending a command:
@@ -2378,8 +2399,8 @@ if reply["status"] == "ERROR":
 A successful query can report a failed tournament. In that case `status`
 is `"OK"` because the query succeeded, and `state` is `"error"`.
 
-These examples show one session with two Hub engines. Whitespace is compacted
-and engine keys are shortened for readability. Use the actual IDs or full keys
+These examples show one session with two Hub engines. Engine keys
+are shortened for readability. Use the actual IDs or full keys
 from your session. Each block shows what you type followed by ZGUI's reply.
 
 **List engines.** Both registrations are available. Use their IDs 1 and 2
@@ -2387,7 +2408,7 @@ to avoid typing names with spaces.
 
 ```text
 list_engines
-{"status":"OK","command":"list_engines","engines":[{"id":1,"key":"hub|...A","name":"GWD candidate","protocol":"hub","game":"draughts","available":true,"error":""},{"id":2,"key":"hub|...B","name":"GWD baseline","protocol":"hub","game":"draughts","available":true,"error":""}]}
+{ "command" : "list_engines", "engines" : [{ "id" : 1, "key" : "hub|...A", "name" : "GWD candidate", "protocol" : "hub", "game" : "draughts", "available" : true, "error" : "" }, { "id" : 2, "key" : "hub|...B", "name" : "GWD baseline", "protocol" : "hub", "game" : "draughts", "available" : true, "error" : "" }], "status" : "OK" }
 ```
 
 **Preview a configuration change.** The reply shows the proposed environment.
@@ -2396,7 +2417,7 @@ advertised options. Other engines can return long option lists.
 
 ```text
 configure_engine engine_id=1 environment='{"GWD_EXPERIMENT":"1"}' dry_run=true
-{"status":"OK","changed":false,"dry_run":true,"environment":{"GWD_EXPERIMENT":"1"},"feature_flags":[],"options":{},"option_definitions":[],"command":"configure_engine","id":1,"key":"hub|...A","name":"GWD candidate","protocol":"hub"}
+{ "changed" : false, "dry_run" : true, "environment" : { "GWD_EXPERIMENT" : "1" }, "feature_flags" : [], "options" : {}, "option_definitions" : [], "command" : "configure_engine", "id" : 1, "key" : "hub|...A", "name" : "GWD candidate", "protocol" : "hub", "status" : "OK" }
 ```
 
 **Start a match.** Without a ballot, the engines play one pair. Use the
@@ -2405,7 +2426,7 @@ while play is still in progress.
 
 ```text
 run_tournament engine1_id=1 engine2_id=2 name="Trial" time=300 moves=0
-{"status":"OK","command":"run_tournament","tournament":1,"uuid":"{7BBDAB50-1F91-40F2-B706-7030225D59EB}","file":"/home/alex/Trial.json","engine1":1,"engine2":2,"state":"running","games_total":2,"pairs_total":1}
+{ "command" : "run_tournament", "tournament" : 1, "uuid" : "{7BBDAB50-1F91-40F2-B706-7030225D59EB}", "file" : "/home/alex/Trial.json", "engine1" : 1, "engine2" : 2, "state" : "running", "games_total" : 2, "pairs_total" : 1, "status" : "OK" }
 ```
 
 **Check progress.** Here game 1 is active and game 2 is waiting. Neither
@@ -2414,7 +2435,7 @@ Add `sprt=true` to include the `sprt` object described above.
 
 ```text
 query_tournament id=1 pairs=true log=true
-{"status":"OK","state":"running","reason":"","games_total":2,"games_completed":0,"games_active":1,"games_pending":1,"launch_retries_pending":0,"launch_retries_succeeded":0,"launch_retries_failed":0,"games_crashed":0,"games_stopped_by_referee":0,"unresolved_games":0,"wins":0,"draws":0,"losses":0,"referee_results":0,"pairs_total":1,"pairs_completed":0,"pairs":[{"pair":1,"fen":"W:W31-50:B1-20","games":[1,2],"results":[null,null]}],"log":["2026-12-25 10:00:00.010 Pairing created. Games scheduled: 2","2026-12-25 10:00:00.020 Play started - Trial","2026-12-25 10:00:00.050 Game 1 started: GWD candidate vs GWD baseline"],"command":"query_tournament","tournament":1}
+{ "state" : "running", "reason" : "", "games_total" : 2, "games_completed" : 0, "games_active" : 1, "games_pending" : 1, "launch_retries_pending" : 0, "launch_retries_succeeded" : 0, "launch_retries_failed" : 0, "games_crashed" : 0, "games_stopped_by_referee" : 0, "unresolved_games" : 0, "wins" : 0, "draws" : 0, "losses" : 0, "referee_results" : 0, "pairs_total" : 1, "pairs_completed" : 0, "pairs" : [{ "pair" : 1, "fen" : "W:W31-50:B1-20", "games" : [1, 2], "results" : [null, null] }], "log" : ["2026-12-25 10:00:00.010 Pairing created. Games scheduled: 2", "2026-12-25 10:00:00.020 Play started - Trial", "2026-12-25 10:00:00.050 Game 1 started: GWD candidate vs GWD baseline"], "command" : "query_tournament", "tournament" : 1, "status" : "OK" }
 ```
 
 **Request a stop.** The reply acknowledges the request. Query again until
@@ -2422,7 +2443,7 @@ query_tournament id=1 pairs=true log=true
 
 ```text
 stop_tournament id=1
-{"status":"OK","command":"stop_tournament","tournament":1}
+{ "command" : "stop_tournament", "tournament" : 1, "status" : "OK" }
 ```
 
 **Handle an error.** If the session has no tournament 99, the reply includes
@@ -2431,7 +2452,7 @@ before ZGUI can identify a command, so `command` can be absent.
 
 ```text
 query_tournament id=99
-{"status":"ERROR","code":"UNKNOWN_TOURNAMENT","message":"Unknown tournament ID","command":"query_tournament"}
+{ "code" : "UNKNOWN_TOURNAMENT", "message" : "Unknown tournament ID", "command" : "query_tournament", "status" : "ERROR" }
 ```
 
 #### Testing the interactive CLI on Windows

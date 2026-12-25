@@ -148,7 +148,10 @@ begin
        Check(C.Width>=W+Max(4,MeasureGuiText('M',C.Font).cx div 2),'Italic label has native width plus padding');
       end;
      end;
-     if Pages.ActivePage.Caption<>'Evaluation' then Check(N>0,'Colour previews present on colour/notation pages');
+     if Pages.ActivePage.Caption='Engines' then
+       Check(TControl(Pref.FindComponent('EngineDiagnosticKiB')).IsVisible,'Shared diagnostics limit visible for both games')
+     else if Pages.ActivePage.Caption<>'Evaluation' then
+       Check(N>0,'Colour previews present on colour/notation pages');
     end;
    end;
    Panel:=TPanel(Pref.FindComponent('ScoreColorSwatch0'));

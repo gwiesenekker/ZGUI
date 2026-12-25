@@ -156,6 +156,8 @@ begin
    Tick:=GetTickCount64;
    while D.IsRunning and (GetTickCount64-Tick<10000) do Pump;
    Check(not D.IsRunning,'Crashed Hub match drains');
+   Check((Pos('CLI Draughts 2',Grid.Cells[TournamentColReason,2])>0) and
+     (Pos('exit code 43',Grid.Cells[TournamentColReason,2])>0),'Hub crash attribution');
    D.LoadTournamentFromFile(D.SaveFileName);
    J:=Response(Query,'OK');
    try
@@ -182,7 +184,7 @@ begin
  for I:=1 to 2 do begin
    Reason:=Grid.Cells[TournamentColReason,I];
    Check((Grid.Cells[TournamentColResult,I]='*') and (Pos('Fixed-depth search timeout',Reason)>0) and
-     (Pos('CLI ',Reason)>0) and (Pos('after 1 s',Reason)>0),'Unresolved timeout with player and limit: '+Reason);
+     (Pos(Grid.Cells[TournamentColWhite,I],Reason)>0) and (Pos('after 1 s',Reason)>0),'Unresolved timeout with player and limit: '+Reason);
  end;
  J:=Response('query_tournament id='+IntToStr(Id)+' pairs=true','OK');
  try

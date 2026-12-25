@@ -4,6 +4,20 @@ ZGUI changes, newest first, starting from the GWDGUI 3.4 baseline.
 
 ## Unreleased
 
+### Tournament diagnostics and terminal help — 2026-12-25
+
+- For chess and draughts, a confirmed engine crash during play now identifies
+  the engine and side in Reason. **Show diagnostics...** includes process
+  details and recent stdout and stderr. Saved tournaments keep interruption
+  details for each attempt, including attempts later rescheduled.
+- **Preferences > Engines** sets the diagnostic buffer for newly launched
+  engines in both games, from 1 to 256 KiB per stream. The default is 16 KiB.
+- Tournament retries and summaries use game records. The event log and CLI
+  read the same in-memory events. Fixed-depth timeouts use the engine label
+  shown at game start.
+- Invalid help requests print usage to stderr and exit with code 2 without
+  opening a window. The manual shows the CLI's JSON formatting.
+
 ### Tournament interruption counts — 2026-12-25
 
 - For chess and draughts, `query_tournament` reports `games_crashed` and
@@ -55,7 +69,7 @@ ZGUI changes, newest first, starting from the GWDGUI 3.4 baseline.
 
 - The command-line section now follows Preferences. It shows sample replies
   for all five interactive commands and an error, and explains how to parse
-  the status prefix and JSON separately.
+  the JSON status field.
 
 ### Tournament event log and stable game clocks — 2026-12-25
 

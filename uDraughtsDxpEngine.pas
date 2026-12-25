@@ -1155,7 +1155,7 @@ begin
       FSocketLock.Release;
     end;
     if (BytesRead<=0) and FProcess.HasProcess and not FProcess.IsRunning then
-      MarkUnexpectedExit;
+      MarkUnexpectedExit(FProcess);
     if BytesRead = 0 then
       raise EInvalidOperation.Create('DXP peer disconnected while waiting for a packet');
     if BytesRead < 0 then

@@ -5,7 +5,7 @@ unit uRunningGame;
 interface
 
 uses
-  Classes, SysUtils, uEngineRegistry, uGamePosition, uGameSetupTypes,
+  Classes, SysUtils, uGameInterruption, uEngineRegistry, uGamePosition, uGameSetupTypes,
   uGameOrchestrator, uGameRunnerThread, uGameMoveHistory, uGameTree, uGameTreeActor;
 
 type
@@ -99,7 +99,7 @@ type
     function ListCaptionMatches(const ACaption: string): Boolean;
     function BlackNameText: string;
     function LaunchDiagnostics:string;
-    function EngineCrashed:Boolean;
+    function Interruption:TGameInterruption;
     function EnginesReady:Boolean;
     function LastErrorText: string;
     function EngineEndReasonText: string;
@@ -432,8 +432,8 @@ begin Result:=Trim(FSnapshot.EngineEndActor);end;
 function TRunningGame.EngineEndCodeText: string;
 begin Result:=Trim(FSnapshot.EngineEndCode);end;
 
-function TRunningGame.EngineCrashed:Boolean;
-begin Result:=FSnapshot.EngineCrashed;end;
+function TRunningGame.Interruption:TGameInterruption;
+begin Result:=FSnapshot.Interruption;end;
 
 function TRunningGame.EnginesReady:Boolean;
 begin Result:=FSnapshot.EnginesReady;end;
