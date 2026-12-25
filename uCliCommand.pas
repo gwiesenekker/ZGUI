@@ -34,10 +34,16 @@ type
     property Provided[const Key: string]: Boolean read GetArgumentProvided;
   end;
 
+function MissingArgumentText(const Key,Command:string):string;
 implementation
 
 uses
   SysUtils, uCliErrors;
+
+function MissingArgumentText(const Key,Command:string):string;
+begin
+  Result:=Format('Missing required argument %s for %s.',[Key,Command]);
+end;
 
 constructor TCliCommand.Create(const AName: string; const Arguments: TCliArguments);
 begin
@@ -67,7 +73,7 @@ var
 begin
   Index := FindArgument(Key);
   if Index < 0 then
-    raise ECliError.CreateFmt('Missing argument %s for %s.', [Key, FName]);
+    raise ECliError.Create(MissingArgumentText(Key,FName));
   Result := FArguments[Index];
 end;
 
@@ -87,7 +93,7 @@ end;
 function TCliCommand.GetArgument(Index: Integer): TCliArgument;
 begin
   if (Index < 0) or (Index >= Length(FArguments)) then
-    raise ECliError.CreateFmt('Missing argument %d for %s.', [Index + 1, FName]);
+    raise ECliError.Create(MissingArgumentText(IntToStr(Index+1),FName));
   Result := FArguments[Index];
 end;
 

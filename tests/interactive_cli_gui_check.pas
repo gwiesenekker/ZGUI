@@ -83,9 +83,14 @@ begin
  Check(Result.Get('status','')=ExpectedStatus,Command+' returned '+Text);
  if Code<>'' then Check(Result.Get('code','')=Code,'Error code '+Code+' for '+Text);
 end;
-procedure Error(const Command,Code:string);
+procedure Error(const Command,Code:string;const ExpectedMessage:string='');
 var J:TJSONObject;
-begin J:=Response(Command,'ERROR',Code);J.Free;end;
+begin
+ J:=Response(Command,'ERROR',Code);
+ try
+  if ExpectedMessage<>'' then Check(J.Get('message','')=ExpectedMessage,'Unexpected diagnostic: '+J.AsJSON);
+ finally J.Free;end;
+end;
 procedure CheckListedReason(Engine:TExternalEngineDefinition;const Reason:string);
 var J,Item:TJSONObject;I:Integer;
 begin
@@ -615,7 +620,7 @@ begin
   D:=Main.TournamentHost.Dialogs[Main.TournamentHost.Count-1];StopByCli(Id,D);
   Check(Main.TestGameCount=BeforeGames,'Immediate Stop cancels preparation before any game starts');
   Grid:=TStringGrid(D.FindComponent('TournamentPairings'));
-  for I:=1 to Grid.RowCount-1 do Check(Copy(Grid.Cells[TournamentColReason,I],1,26)<>'Preparing engine instances','Stopped preparation does not leave a preparing label');
+  for I:=1 to Grid.RowCount-1 do Check(Pos('Preparing engine instances',Grid.Cells[TournamentColReason,I])<>1,'Stopped preparation does not leave a preparing label');
   Check(D.GameSetupForRow(1,Setup),'Stopped match retains its engine definitions');
   Check((Grid.Cells[TournamentColWhite,1]=Setup.WhiteEngine.IdText) and
     (Grid.Cells[TournamentColBlack,1]=Setup.BlackEngine.IdText),'Tournament shows just the registered names');
@@ -942,12 +947,12 @@ begin
    try Check(J.Get('message','')='No engine named "missing" (see list_engines)','Unknown name gives actionable message');finally J.Free;end;
    Error('run_tournament engine1_id=1 engine2_id=3','GAME_MISMATCH');
    Error('run_tournament engine1_id=1 engine2_id=1','BAD_ARGUMENT');
-   Error('run_tournament engine1_id=1 engine2_id=2 fixed_depth=7 increment=0','BAD_ARGUMENT');
-   Error('run_tournament engine1_id=1 engine2_id=2 fixed_depth_timeout=1','BAD_ARGUMENT');
+   Error('run_tournament engine1_id=1 engine2_id=2 fixed_depth=7 increment=0','BAD_ARGUMENT','Fixed depth cannot be combined with time controls or time-forfeit settings');
+   Error('run_tournament engine1_id=1 engine2_id=2 fixed_depth_timeout=1','BAD_ARGUMENT','Fixed-depth timeout requires fixed depth');
    Error('run_tournament engine1_id=1 engine2_id=2 fixed_depth=7 fixed_depth_timeout=-1','BAD_ARGUMENT');
    Error('run_tournament engine1_id=3 engine2_id=4 fixed_depth=7 fixed_depth_timeout=1.5','BAD_ARGUMENT');
    Error('run_tournament engine1_id=3 engine2_id=4 fixed_depth=7 fixed_depth_timeout=2147484','BAD_ARGUMENT');
-   Error('run_tournament engine1_id=3 engine2_id=4 fixed_depth=0','BAD_ARGUMENT');
+   Error('run_tournament engine1_id=3 engine2_id=4 fixed_depth=0','BAD_ARGUMENT','Fixed depth must be a whole number of 1 or more');
    Error('run_tournament engine1_id=3 engine2_id=4 fixed_depth=1.5','BAD_ARGUMENT');
    Error('run_tournament engine1_id=3 engine2_id=4 fixed_depth=7 time=60','BAD_ARGUMENT');
    Error('run_tournament engine1_id=3 engine2_id=4 fixed_depth=7 time_forfeit=loss','BAD_ARGUMENT');
@@ -955,7 +960,7 @@ begin
    Error('run_tournament engine1_id=1 engine2_id=2 ballot=','BAD_ARGUMENT');
    Error('run_tournament engine1_id=1 engine2_id=2 shuffle_opening_pairs=maybe','BAD_ARGUMENT');
    Error('run_tournament engine1_id=1 engine2_id=2 shuffle_opening_pairs=','BAD_ARGUMENT');
-   Error('run_tournament engine1_id=1 engine2_id=2 shuffle_opening_pairs=true','BAD_ARGUMENT');
+   Error('run_tournament engine1_id=1 engine2_id=2 shuffle_opening_pairs=true','BAD_ARGUMENT','Shuffle opening pairs requires an opening ballot');
    Error('run_tournament engine1_id=1 engine2_id=2 time=0','CONFIGURE');
    Error('run_tournament engine1_id=1 engine2_id=2 concurrent=0','CONFIGURE');
    Error('query_tournament id=999','UNKNOWN_TOURNAMENT');

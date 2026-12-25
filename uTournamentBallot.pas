@@ -2,6 +2,7 @@ unit uTournamentBallot;
 {$mode objfpc}{$H+}
 interface
 uses Classes,uGamePosition;
+const EmptyBallotText='Opening ballot contains no positions';
 function NormalizeBallotFEN(Variant:TGameVariant;const Text:string;RequirePlayable:Boolean=True):string;
 procedure ShuffleOpeningPairs(Positions:TStrings);
 procedure LoadOpeningBallot(const FileName:string;Variant:TGameVariant;Positions:TStrings);
@@ -49,7 +50,7 @@ begin
       try Validated.Add(NormalizeBallotFEN(Variant,Line));
       except on E:Exception do raise EConvertError.CreateFmt('%s, line %d: %s',[FileName,I+1,E.Message]);end;
     end;
-    if Validated.Count=0 then raise EConvertError.Create('Opening ballot contains no positions');
+    if Validated.Count=0 then raise EConvertError.Create(EmptyBallotText);
     Positions.Assign(Validated);
   finally Validated.Free;Lines.Free;end;
 end;

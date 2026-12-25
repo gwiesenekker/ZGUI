@@ -109,7 +109,7 @@ begin
           if Binder.ParameterAt(Slot).HasDefault then
             Binder.Bind(Slot,Binder.ParameterAt(Slot).DefaultValue,False)
           else if Binder.ParameterAt(Slot).Required then
-            raise ECliError.Create('Missing required argument '+Binder.ParameterAt(Slot).Name);
+            raise ECliError.Create(MissingArgumentText(Binder.ParameterAt(Slot).Name,Spec.Name));
         Command:=Binder.CreateCommand;
         try
           if Trim(Command['file'])='' then raise ECliError.Create('Tournament file must not be empty');

@@ -17,6 +17,7 @@ uses
 
 const
   DefaultDiagnosticKiB=16;
+  InvalidBufferSizeText='Invalid diagnostic buffer size';
   MaxDiagnosticKiB=256;
 function DiagnosticKiB:Integer;
 procedure SetDiagnosticKiB(Value:Integer);
@@ -113,7 +114,7 @@ begin Result:=InterlockedCompareExchange(BufferKiB,0,0);end;
 
 procedure SetDiagnosticKiB(Value:Integer);
 begin
-  if (Value<1) or (Value>MaxDiagnosticKiB) then raise ERangeError.Create('Invalid diagnostic buffer size');
+  if (Value<1) or (Value>MaxDiagnosticKiB) then raise ERangeError.Create(InvalidBufferSizeText);
   InterlockedExchange(BufferKiB,Value);
 end;
 

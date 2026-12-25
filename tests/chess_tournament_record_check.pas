@@ -1,7 +1,7 @@
 program chess_tournament_record_check;
 {$mode objfpc}{$H+}
 uses {$IFDEF UNIX}cthreads,{$ENDIF} Classes,SysUtils,FPJSON,JSONParser,uTournamentResults,
- uTournamentModel,uTournamentPairing,uTournamentStorage,uTournamentGameRecord,
+ uTournamentModel,uTournamentPairing,uTournamentStorage,uTournamentGameRecord,uGameSetupTypes,
  uGameTreePdn,uChessPosition,uChessPgn,uGameTree,uGameTreeActor;
 var Checks:Integer=0;FileName,Projection:string;V:TChessVariant;
 procedure Check(B:Boolean;const S:string);
@@ -81,6 +81,19 @@ begin
    (Pos('[SetUp "1"]',S)>0) and (Pos('0 37',S)>0),'Standings-only PGN uses existing exporter and custom root');
  finally W.Free;Actor.Free;Rec.Free;end;
 end;
+procedure DepthDiagnostics;
+var Expected,Actual:string;Doc:TJSONObject;
+begin
+ Expected:='';Actual:='';
+ try ParseDepthSetting('2147484',True);
+ except on E:EConvertError do Expected:=E.Message;end;
+ Check(Expected<>'','Depth editor rejects timeout overflow');
+ WriteFile('{"storage_version":8,"game_variant":"chess","notation_format":"pgn",'+
+   '"force_ponder_off":true,"fixed_depth":5,"fixed_depth_timeout":2147484,"games":[]}');
+ try Doc:=ReadTournamentDocument(FileName,gffPgn);Doc.Free;
+ except on E:EConvertError do Actual:=E.Message;end;
+ Check(Actual=Expected,'Tournament file and depth editor use the same timeout diagnostic: '+Actual);
+end;
 procedure Storage;
 var J,Loaded:TJSONObject;Raised:Boolean;X:TJSONData;
  procedure Reject(Format:TGameFileFormat;const Msg:string);
@@ -106,7 +119,7 @@ begin
 end;
 begin
  FileName:=GetTempFileName(GetTempDir(False),'chess-tour');V:=TChessVariant.Create;
- try ResultsAndPairings;Records;Storage;
+ try ResultsAndPairings;Records;Storage;DepthDiagnostics;
   if ParamStr(1)<>'' then begin
    with TStringList.Create do try Text:=Projection;SaveToFile(ParamStr(1));finally Free;end;
   end;

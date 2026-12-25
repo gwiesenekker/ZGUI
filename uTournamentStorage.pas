@@ -8,7 +8,7 @@ function TournamentPdnTag(const AName, AValue: string): string;
 function UnusedTournamentPdnPath(const ACandidate: string; AFormat:TGameFileFormat=gffPdn): string;
 function TournamentPdnMatchesId(const AFileName, AId: string; AFormat:TGameFileFormat=gffPdn): Boolean;
 implementation
-uses uGameOrchestrator,uTimeForfeit,uSprt, Classes, SysUtils, JSONParser, uTournamentTypes, uTournamentResults, uDraughtsPdn, uChessPgn, Math;
+uses uGameSetupTypes,uTournamentBallot,uTimeForfeit,uSprt, Classes, SysUtils, JSONParser, uTournamentTypes, uTournamentResults, uDraughtsPdn, uChessPgn, Math;
 
 function TournamentDocumentText(AData: TJSONData): string;
 var
@@ -211,15 +211,15 @@ begin
     raise EConvertError.Create('Unsupported tournament storage version');
   if Data.Get('storage_version',1)=8 then begin
     CheckInteger(Data,'fixed_depth_timeout',1);
-    if (Data.Find('fixed_depth_timeout')=nil) or
-       (Data.Get('fixed_depth_timeout',0)>MaxDepthTimeoutSeconds) then
-      raise EConvertError.Create('Invalid fixed-depth search timeout');
+    if Data.Find('fixed_depth_timeout')=nil then
+      raise EConvertError.Create('Storage version 8 requires a fixed-depth timeout');
   end else if Data.Find('fixed_depth_timeout')<>nil then
     raise EConvertError.Create('Fixed-depth timeout requires tournament storage version 8');
   if Data.Get('storage_version',1)>=7 then begin
     CheckInteger(Data,'fixed_depth',1);
-    if (Data.Find('fixed_depth')=nil) or (Data.Find('time_forfeit')<>nil) then
-      raise EConvertError.Create('Storage versions 7 and 8 require fixed depth without time forfeits');
+    if Data.Find('fixed_depth')=nil then
+      raise EConvertError.Create('Storage versions 7 and 8 require fixed depth');
+    ValidateDepthSettings(Data.Get('fixed_depth',0),Data.Get('fixed_depth_timeout',0),Data.Find('time_forfeit')<>nil);
   end else if Data.Find('fixed_depth')<>nil then
     raise EConvertError.Create('Fixed depth requires tournament storage version 7');
   if Data.Get('storage_version',1)>=4 then begin
@@ -237,12 +237,11 @@ begin
     CheckField(Ballot,'file_name',[jtString]);CheckField(Ballot,'positions',[jtArray]);
     CheckField(Ballot,'shuffle_opening_pairs',[jtBoolean]);
     Positions:=TJSONArray(Ballot.Find('positions'));
-    if (Positions=nil) or (Positions.Count=0) then raise EConvertError.Create('Opening ballot has no positions');
+    if (Positions=nil) or (Positions.Count=0) then raise EConvertError.Create(EmptyBallotText);
     for I:=0 to Positions.Count-1 do
       if (Positions[I].JSONType<>jtString) or (Trim(Positions[I].AsString)='') then
         raise EConvertError.Create('Invalid opening ballot position');
-    if Data.Get('pairing_type','')<>TournamentTypeDoubleRoundRobin then
-      raise EConvertError.Create('Opening ballots require double round-robin');
+    ValidateBallotSettings(True,Ballot.Get('shuffle_opening_pairs',False),Data.Get('pairing_type','')=TournamentTypeDoubleRoundRobin);
     end;
   end else if Data.Get('storage_version',1)=3 then begin
     CheckField(Data,'game_variant',[jtString]);CheckField(Data,'notation_format',[jtString]);

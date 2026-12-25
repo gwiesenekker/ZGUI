@@ -4,6 +4,17 @@ ZGUI changes, newest first, starting from the GWDGUI 3.4 baseline.
 
 ## Unreleased
 
+### Consistent error messages — 2026-12-25
+
+- Chess and draughts tournaments share validation messages for fixed depth,
+  search timeouts, engine selection and opening ballots across the GUI, CLI
+  and saved files. CLI error codes are unchanged.
+- UCI, Hub and DXP share command handling and report worker failures
+  consistently. Annotator, engine configuration, adjudication and missing
+  argument errors now use consistent wording.
+- Tournament scheduling recognises waiting and preparation messages without
+  relying on fixed text lengths. Older referee and operator reasons remain readable.
+
 ### Game and tournament logs — 2026-12-25
 
 - Chess and draughts tournament summaries group interrupted games by cause.

@@ -615,6 +615,17 @@ implementation
 
 uses uPlatformProcess,uEngineInstances,uEngineLaunchLease, uChessPgn,uGameTreeNodeData, LCLIntf, uGameDocumentContext, Math;
 
+const UnavailablePrefix='Not available for ';
+
+function IsUnavailableHint(const HintText:string):Boolean;
+begin Result:=Pos(UnavailablePrefix,HintText)=1;end;
+
+function AnnotatorFailure(const Subject,Detail:string;Started:Boolean):string;
+begin
+  if Started then Result:=Subject+' stopped working: '+Detail
+  else Result:=Subject+' could not be started: '+Detail;
+end;
+
 constructor TMainForm.Create(AOwner: TComponent);
 var
   LGamesPanel: TPanel;
@@ -1909,18 +1920,18 @@ begin
   begin
     TMenuItem(AComponent).Enabled := GameSupports(AFeature);
     if not GameSupports(AFeature) then
-      TMenuItem(AComponent).Hint := 'Not available for '+CurrentVariant.Name
-    else if Pos('Not available for ',TMenuItem(AComponent).Hint)=1 then TMenuItem(AComponent).Hint:='';
+      TMenuItem(AComponent).Hint := UnavailablePrefix+CurrentVariant.Name
+    else if IsUnavailableHint(TMenuItem(AComponent).Hint) then TMenuItem(AComponent).Hint:='';
   end
   else if AComponent is TControl then
   begin
     TControl(AComponent).Enabled := GameSupports(AFeature);
     if not GameSupports(AFeature) then
     begin
-      TControl(AComponent).Hint := 'Not available for '+CurrentVariant.Name;
+      TControl(AComponent).Hint := UnavailablePrefix+CurrentVariant.Name;
       TControl(AComponent).ShowHint := True;
     end
-    else if Pos('Not available for ',TControl(AComponent).Hint)=1 then TControl(AComponent).Hint:='';
+    else if IsUnavailableHint(TControl(AComponent).Hint) then TControl(AComponent).Hint:='';
   end;
 end;
 
@@ -3191,7 +3202,7 @@ begin
       Exit;
     if not CheckEngineCanStart(Engine, 'Open Annotator') then
     begin
-      HandleAnalyzerLog('Annotator not started: ' + EngineExecutableProblem(Engine));
+      HandleAnalyzerLog(AnnotatorFailure('Annotator',EngineExecutableProblem(Engine),False));
       Exit;
     end;
 
@@ -3315,7 +3326,7 @@ begin
       Exit;
     if not CheckEngineCanStart(Engine, 'Open MCTS annotator') then
     begin
-      HandleMctsLog('MCTS annotator not started: ' + EngineExecutableProblem(Engine));
+      HandleMctsLog(AnnotatorFailure('MCTS annotator',EngineExecutableProblem(Engine),False));
       Exit;
     end;
 
@@ -6265,11 +6276,9 @@ begin
           CancelAnalyzerSearch;
           if FAnalyzerRunner.FailureText <> '' then
             if FAnalyzerRunner.Started then
-              ReportEngineProblem('Annotator', 'The annotator stopped working: ' +
-                FAnalyzerRunner.FailureText)
+              ReportEngineProblem('Annotator', AnnotatorFailure('Annotator',FAnalyzerRunner.FailureText,True))
             else
-              ReportEngineProblem('Open Annotator', 'The annotator could not be started: ' +
-                FAnalyzerRunner.FailureText);
+              ReportEngineProblem('Open Annotator', AnnotatorFailure('Annotator',FAnalyzerRunner.FailureText,False));
           if FAnalyzerRunner = TAnalyzerFinishedGuiMessage(EventObject).Runner then
             FreeAndNil(FAnalyzerRunner);
           FAnalyzerEngineKey := '';
@@ -6283,11 +6292,10 @@ begin
         begin
           if FMctsRunner.FailureText <> '' then
             if FMctsRunner.Started then
-              ReportEngineProblem('MCTS annotator', 'The MCTS annotator stopped working: ' +
-                FMctsRunner.FailureText)
+              ReportEngineProblem('MCTS annotator', AnnotatorFailure('MCTS annotator',FMctsRunner.FailureText,True))
             else
               ReportEngineProblem('Open MCTS annotator',
-                'The MCTS annotator could not be started: ' + FMctsRunner.FailureText);
+                AnnotatorFailure('MCTS annotator',FMctsRunner.FailureText,False));
           if FMctsRunner = TMctsFinishedGuiMessage(EventObject).Runner then
             FreeAndNil(FMctsRunner);
           FMctsEngineKey := '';

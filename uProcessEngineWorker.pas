@@ -45,7 +45,7 @@ type
     FWaitOutcome:TWaitOutcome;
     function GetLastWaitFailure:string;
     procedure Log(const Text: string);
-    procedure WaitForWorkerCommand(ACommand: TThreadMessage; ACompleted: TSimpleEvent; const AErrorText: string);
+    procedure DispatchCommand(Command:TProcessEngineCommand);
   public
     constructor Create(AExecute: TWorkerExecute; ALog: TWorkerLog; AStopping: TWorkerStopping; const AProtocol: string;
       AIdle: TWorkerIdle=nil);
@@ -53,9 +53,9 @@ type
     function IsWorkerThread: Boolean;
     function IsClosed: Boolean;
     function Post(Command: TProcessEngineCommand): Boolean;
-    function QueueBoolCommand(ACommand: TObject): Boolean;
-    function QueueStringCommand(ACommand: TObject): string;
-    procedure QueueProcedureCommand(ACommand: TObject);
+    function QueueBoolCommand(ACommand: TProcessEngineCommand): Boolean;
+    function QueueStringCommand(ACommand: TProcessEngineCommand): string;
+    procedure QueueProcedureCommand(ACommand: TProcessEngineCommand);
     procedure FrameData(const AText: string; ALines: TStrings);
     procedure AddReceivedLine(const Line: string);
     function TakeReceivedLine(const APrefix: string; out ALine: string): Boolean;
@@ -69,8 +69,6 @@ type
   end;
 function SearchTimeoutMessage(const Expected:string;TimeoutMs:Integer):string;
 function NextWorkerNoticeMs(ElapsedMs:QWord):QWord;
-procedure WaitForEngineCommand(Command:TThreadMessage; Completed:TSimpleEvent;
-  Queue:TThreadMessageQueue; IsSearch:Boolean; WriteLog:TWorkerLog; const ErrorText:string);
 implementation
 uses uProcessOutputLines;
 const WorkerWaitPollMs=1000;
@@ -182,107 +180,43 @@ begin
   Result:=ElapsedMs*2;
 end;
 
-procedure WaitForEngineCommand(Command:TThreadMessage; Completed:TSimpleEvent;
-  Queue:TThreadMessageQueue; IsSearch:Boolean; WriteLog:TWorkerLog; const ErrorText:string);
+procedure TProcessEngineWorker.DispatchCommand(Command:TProcessEngineCommand);
 var StartTick,ElapsedMs,NextNotice:QWord; WaitResult:TWaitResult; Notice:string;
 begin
+  if IsWorkerThread then begin FExecute(Command);Exit;end;
+  if not Post(Command) then raise EInvalidOperation.Create(FProtocol+' worker queue is closed');
   StartTick:=GetTickCount64;
   NextNotice:=NextWorkerNoticeMs(0);
   repeat
-    WaitResult:=Completed.WaitFor(WorkerWaitPollMs);
-    if WaitResult=wrSignaled then Exit;
-    if WaitResult=wrError then raise ESyncObjectException.Create(ErrorText);
+    WaitResult:=Command.Completed.WaitFor(WorkerWaitPollMs);
+    if WaitResult=wrSignaled then Break;
+    if WaitResult=wrError then raise ESyncObjectException.Create(FProtocol+' worker command wait failed');
     ElapsedMs:=GetTickCount64-StartTick;
     if ElapsedMs<NextNotice then Continue;
-    if IsSearch then Notice:='engine still searching'
+    if Command.IsSearch then Notice:='engine still searching'
     else Notice:='worker command still waiting; command='+Command.Kind;
-    WriteLog(Notice+'; elapsed_ms='+IntToStr(ElapsedMs)+'; queue_count='+IntToStr(Queue.Count));
+    Log(Notice+'; elapsed_ms='+IntToStr(ElapsedMs)+'; queue_count='+IntToStr(FQueue.Count));
     NextNotice:=NextWorkerNoticeMs(ElapsedMs);
   until False;
+  if Command.ErrorMessage<>'' then raise EInvalidOperation.Create(Command.ErrorMessage);
 end;
 
-procedure TProcessEngineWorker.WaitForWorkerCommand(ACommand: TThreadMessage;
-  ACompleted: TSimpleEvent; const AErrorText: string);
+function TProcessEngineWorker.QueueBoolCommand(ACommand:TProcessEngineCommand):Boolean;
 begin
-  WaitForEngineCommand(ACommand,ACompleted,FQueue,TProcessEngineCommand(ACommand).IsSearch,@Log,AErrorText);
+  try DispatchCommand(ACommand);Result:=ACommand.BoolResult;
+  finally ACommand.Free;end;
 end;
 
-function TProcessEngineWorker.QueueBoolCommand(ACommand: TObject): Boolean;
-var
-  Command: TProcessEngineCommand;
+procedure TProcessEngineWorker.QueueProcedureCommand(ACommand:TProcessEngineCommand);
 begin
-  Result := False;
-  if not (ACommand is TProcessEngineCommand) then
-    Exit;
-  Command := TProcessEngineCommand(ACommand);
-  try
-    if IsWorkerThread then
-    begin
-      FExecute(Command);
-      Result := Command.BoolResult;
-      Exit;
-    end;
-    if (FQueue = nil) or (not FQueue.TryPost(Command)) then
-      raise EInvalidOperation.Create(FProtocol+' worker queue is closed');
-    WaitForWorkerCommand(Command, Command.Completed,
-      FProtocol+' worker command wait failed');
-    if Command.ErrorMessage <> '' then
-      raise EInvalidOperation.Create(Command.ErrorMessage);
-    Result := Command.BoolResult;
-  finally
-    Command.Free;
-  end;
+  try DispatchCommand(ACommand);
+  finally ACommand.Free;end;
 end;
 
-procedure TProcessEngineWorker.QueueProcedureCommand(ACommand: TObject);
-var
-  Command: TProcessEngineCommand;
+function TProcessEngineWorker.QueueStringCommand(ACommand:TProcessEngineCommand):string;
 begin
-  if not (ACommand is TProcessEngineCommand) then
-    Exit;
-  Command := TProcessEngineCommand(ACommand);
-  try
-    if IsWorkerThread then
-    begin
-      FExecute(Command);
-      Exit;
-    end;
-    if (FQueue = nil) or (not FQueue.TryPost(Command)) then
-      raise EInvalidOperation.Create(FProtocol+' worker queue is closed');
-    WaitForWorkerCommand(Command, Command.Completed,
-      FProtocol+' worker command wait failed');
-    if Command.ErrorMessage <> '' then
-      raise EInvalidOperation.Create(Command.ErrorMessage);
-  finally
-    Command.Free;
-  end;
-end;
-
-function TProcessEngineWorker.QueueStringCommand(ACommand: TObject): string;
-var
-  Command: TProcessEngineCommand;
-begin
-  Result := '';
-  if not (ACommand is TProcessEngineCommand) then
-    Exit;
-  Command := TProcessEngineCommand(ACommand);
-  try
-    if IsWorkerThread then
-    begin
-      FExecute(Command);
-      Result := Command.StringResult;
-      Exit;
-    end;
-    if (FQueue = nil) or (not FQueue.TryPost(Command)) then
-      raise EInvalidOperation.Create(FProtocol+' worker queue is closed');
-    WaitForWorkerCommand(Command, Command.Completed,
-      FProtocol+' worker command wait failed');
-    if Command.ErrorMessage <> '' then
-      raise EInvalidOperation.Create(Command.ErrorMessage);
-    Result := Command.StringResult;
-  finally
-    Command.Free;
-  end;
+  try DispatchCommand(ACommand);Result:=ACommand.StringResult;
+  finally ACommand.Free;end;
 end;
 
 function TProcessEngineWorker.TakeReceivedLine(const APrefix: string; out ALine: string

@@ -7,6 +7,7 @@ interface
 uses
   Classes, SysUtils;
 
+const InvalidFenSideText='Invalid FEN side-to-move field: %s';
 type
   TPieceColor = (pcNone, pcWhite, pcBlack);
   TDraughtsPieceKind = (pkEmpty, pkWhiteMan, pkBlackMan, pkWhiteKing, pkBlackKing);
@@ -486,7 +487,7 @@ begin
     Delete(LPieceList, Length(LPieceList), 1);
   LPart := NextToken(LPieceList, ':');
   if Length(LPart) <> 1 then
-    raise EConvertError.CreateFmt('Invalid FEN side-to-move field: %s', [LPart]);
+    raise EConvertError.CreateFmt(InvalidFenSideText, [LPart]);
 
   LSideChar := UpCase(LPart[1]);
   case LSideChar of
@@ -495,7 +496,7 @@ begin
     'B':
       LSideToMove := dsBlack;
   else
-    raise EConvertError.CreateFmt('Invalid FEN side to move: %s', [LPart]);
+    raise EConvertError.CreateFmt(InvalidFenSideText, [LPart]);
   end;
 
   while LPieceList <> '' do

@@ -5,9 +5,9 @@ unit uDraughtsHubEngine;
 interface
 
 uses
-  Classes, SyncObjs, SysUtils,
+  Classes, SysUtils,
   uDraughtsBoard, uDraughtsEngine, uDraughtsPosition, uGamePosition, uEngineBase, uEngineParamsJson, uEngineRegistry,
-  uPlatformProcess, uThreadMessageQueue, uProcessEngineWorker;
+  uPlatformProcess, uProcessEngineWorker;
 
 type
   THubEngine = class(TDraughtsEngine)
@@ -48,9 +48,6 @@ type
     procedure ParsePositionMessage(const AMessage: string);
     procedure ProcessData(Sender: TObject; const AText: string);
     procedure QueueProcessData(const AText: string);
-    function QueueBoolCommand(ACommand: TObject): Boolean;
-    procedure QueueProcedureCommand(ACommand: TObject);
-    function QueueStringCommand(ACommand: TObject): string;
     procedure SendHubParams;
     procedure RequireSearchSynchronization;
     procedure SendLine(const ALine: string);
@@ -279,12 +276,6 @@ begin
     Log('time; value=' + LoggedTimeText);
 end;
 
-function THubEngine.QueueBoolCommand(ACommand: TObject): Boolean;
-begin Result:=FWorker.QueueBoolCommand(ACommand); end;
-procedure THubEngine.QueueProcedureCommand(ACommand: TObject);
-begin FWorker.QueueProcedureCommand(ACommand); end;
-function THubEngine.QueueStringCommand(ACommand: TObject): string;
-begin Result:=FWorker.QueueStringCommand(ACommand); end;
 procedure THubEngine.QueueProcessData(const AText: string);
 var C: THubWorkerCommand;
 begin
@@ -656,7 +647,7 @@ var Failure:string;Hit:Boolean;Own:TGameSide;Started,Elapsed:QWord;Budget:Intege
 begin
   Started:=GetTickCount64;Budget:=MoveTimeLimitMs;Hit:=False;
   if FPonderActive then begin
-    if not FHasPending or not FHasClock then raise EInvalidOperation.Create('Fresh actual position and clocks required after Hub pondering');
+    if not FHasPending or not FHasClock then raise EInvalidOperation.Create(PonderPositionText);
     Own:=FPonderClock.SideToMove;
     Hit:=not EngineHasFeatureFlag(FParams,FeatureNoPonderHit) and (FPendingRoot=FSearchRoot) and (FPendingMoves.Text=FSearchMoves) and
       (FClock.FixedDepth=FPonderClock.FixedDepth) and (FClock.SideToMove=Own) and (FClock.Remaining[Own]=FPonderClock.Remaining[Own]) and
@@ -787,7 +778,7 @@ begin
   Command.Side := GameSideToDraughtsSide(ASide);
   Command.GameMinutes := AGameMinutes;
   Command.GameMoves := AGameMoves;
-  QueueProcedureCommand(Command);
+  FWorker.QueueProcedureCommand(Command);
 end;
 
 function THubEngine.GameOptions: string;
@@ -802,7 +793,7 @@ end;
 
 function THubEngine.LaunchAndInit: Boolean;
 begin
-  Result := QueueBoolCommand(THubWorkerCommand.Create(hwcLaunchAndInit));
+  Result := FWorker.QueueBoolCommand(THubWorkerCommand.Create(hwcLaunchAndInit));
 end;
 
 procedure THubEngine.SetClockInfo(AMovesRemaining: Integer; ARemainingSeconds,
@@ -814,7 +805,7 @@ begin
   Command.MovesRemaining := AMovesRemaining;
   Command.RemainingSeconds := ARemainingSeconds;
   Command.TotalUsedSeconds := ATotalUsedSeconds;
-  QueueProcedureCommand(Command);
+  FWorker.QueueProcedureCommand(Command);
 end;
 
 procedure THubEngine.SetClockInfoWithIncrement(AMovesRemaining: Integer;
@@ -827,7 +818,7 @@ end;
 
 procedure THubEngine.SetGameClockState(const Clock:TEngineGameClockState);
 var Command:THubWorkerCommand;
-begin Command:=THubWorkerCommand.Create(hwcGameClock);Command.Clock:=Clock;QueueProcedureCommand(Command);end;
+begin Command:=THubWorkerCommand.Create(hwcGameClock);Command.Clock:=Clock;FWorker.QueueProcedureCommand(Command);end;
 procedure THubEngine.SetGamePonderAllowed(Allowed:Boolean);
 begin FForcePonderOff:=not Allowed;end;
 procedure THubEngine.GameMoveAccepted(const RootFEN:string;ActualMoves:TStrings;
@@ -835,7 +826,7 @@ procedure THubEngine.GameMoveAccepted(const RootFEN:string;ActualMoves:TStrings;
 var Command:THubWorkerCommand;
 begin
   Command:=THubWorkerCommand.Create(hwcAccepted);Command.StartingFEN:=RootFEN;
-  Command.Moves.Assign(ActualMoves);Command.Clock:=NextOwnClock;QueueProcedureCommand(Command);
+  Command.Moves.Assign(ActualMoves);Command.Clock:=NextOwnClock;FWorker.QueueProcedureCommand(Command);
 end;
 
 procedure THubEngine.SetGamePosition(const AStartingFEN: string; AMoves: TStrings);
@@ -846,34 +837,34 @@ begin
   Command.StartingFEN := AStartingFEN;
   if AMoves <> nil then
     Command.Moves.Assign(AMoves);
-  QueueProcedureCommand(Command);
+  FWorker.QueueProcedureCommand(Command);
 end;
 
 function THubEngine.StartThinking: string;
 begin
-  Result := QueueStringCommand(THubWorkerCommand.Create(hwcStartThinking));
+  Result := FWorker.QueueStringCommand(THubWorkerCommand.Create(hwcStartThinking));
 end;
 
 function THubEngine.Capabilities: TEngineCapabilities;
 begin Result:=[ecAnalysis,ecHubMcts]; end;
 procedure THubEngine.StartAnalyzing;
 begin
-  QueueProcedureCommand(THubWorkerCommand.Create(hwcStartAnalyzing));
+  FWorker.QueueProcedureCommand(THubWorkerCommand.Create(hwcStartAnalyzing));
 end;
 
 procedure THubEngine.StartMcts;
 begin
-  QueueProcedureCommand(THubWorkerCommand.Create(hwcStartMcts));
+  FWorker.QueueProcedureCommand(THubWorkerCommand.Create(hwcStartMcts));
 end;
 
 procedure THubEngine.PollOutput;
 begin
-  QueueProcedureCommand(THubWorkerCommand.Create(hwcPollOutput));
+  FWorker.QueueProcedureCommand(THubWorkerCommand.Create(hwcPollOutput));
 end;
 
 procedure THubEngine.StopSearch;
 begin
-  QueueProcedureCommand(THubWorkerCommand.Create(hwcStopSearch));
+  FWorker.QueueProcedureCommand(THubWorkerCommand.Create(hwcStopSearch));
 end;
 
 function THubEngine.ReceiveMessage(const AMessage: string): string;
@@ -927,7 +918,7 @@ begin
   if (FWorker = nil) or FWorker.IsClosed then
     DoStop
   else
-    QueueProcedureCommand(THubWorkerCommand.Create(hwcStop));
+    FWorker.QueueProcedureCommand(THubWorkerCommand.Create(hwcStop));
 end;
 
 function CreateHubEngine(ADefinition: TExternalEngineDefinition): TGameEngine;

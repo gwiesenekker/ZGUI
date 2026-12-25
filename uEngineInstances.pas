@@ -2,6 +2,7 @@ unit uEngineInstances;
 {$mode objfpc}{$H+}
 interface
 uses {$IFDEF MSWINDOWS}Windows,{$ENDIF}Classes,SysUtils,Contnrs,SyncObjs,fpjson,uEngineRegistry,uEngineLaunchLease;
+const InvalidCopyBudgetText='Enter a positive copy budget in MiB.';
 const DefaultInstanceBudgetMiB = 1024;
 procedure SetInstanceBudgetMiB(Value:Integer);
 type
@@ -93,7 +94,7 @@ var BudgetLock,CopyLock:TCriticalSection;ReservedBytes:Int64;
     BudgetMiB:Integer=DefaultInstanceBudgetMiB;
 procedure SetInstanceBudgetMiB(Value:Integer);
 begin
- if Value<1 then raise EConvertError.Create('Enter a positive copy budget in MiB.');
+ if Value<1 then raise EConvertError.Create(InvalidCopyBudgetText);
  BudgetLock.Acquire;
  try BudgetMiB:=Value;
  finally BudgetLock.Release;end;

@@ -8,6 +8,7 @@ uses
   Classes, SyncObjs, SysUtils,
   uPlatformProcess, uCancellationToken, uEngineRegistry, uEngineLaunchLease, uGamePosition;
 
+const PonderPositionText='Fresh actual position and game clocks required after pondering';
 type
   TEngineState = (
     esWaiting,

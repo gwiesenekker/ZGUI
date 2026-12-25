@@ -316,14 +316,32 @@ begin
     AGrid.Cells[ACol, ARow]);
 end;
 
-const InstanceFailurePrefix='Instance preparation failed: ';
+type TTournamentRowState=(rsOther,rsRunning,rsStopping,rsWaiting,rsPreparing,rsClosed);
+const RunningText='Running';
+      StoppingText='Stopping';
+      WaitingPrefix='Waiting for engine ';
+      AllocationText=WaitingPrefix+'allocation';
+      PreparingPrefix='Preparing engine instances';
+      ClosedText='Stopped: tournament closed';
+      InstanceFailurePrefix='Instance preparation failed: ';
+
+function IsPreparingInstances(const Reason:string):Boolean;
+begin Result:=Pos(PreparingPrefix,Reason)=1;end;
+
+// The grid and saved tournaments share the same Reason column.
+function TournamentRowState(const Reason:string):TTournamentRowState;
+begin
+  if SameText(Trim(Reason),RunningText) then Exit(rsRunning);
+  if SameText(Trim(Reason),StoppingText) then Exit(rsStopping);
+  if SameText(Trim(Reason),ClosedText) then Exit(rsClosed);
+  if IsPreparingInstances(Reason) then Exit(rsPreparing);
+  if (Pos(WaitingPrefix,Reason)=1) or SameText(Trim(Reason),'Waiting for a free engine') then Exit(rsWaiting);
+  Result:=rsOther;
+end;
 
 function TournamentReasonIsTransient(const AReason: string): Boolean;
 begin
-  Result := SameText(Trim(AReason), 'Running') or
-    SameText(Trim(AReason), 'Stopping') or SameText(Trim(AReason),'Waiting for a free engine') or
-    (Copy(AReason,1,26)='Preparing engine instances') or
-    (Copy(AReason,1,19)='Waiting for engine ') or SameText(Trim(AReason),'Stopped: tournament closed');
+  Result:=TournamentRowState(AReason)<>rsOther;
 end;
 
 const
@@ -352,8 +370,8 @@ function TournamentRuleEndText(const AReason:string):string;
 var Reason:string;
 begin
   Reason:=Trim(AReason);
-  if (Pos('Adjudicator ',Reason)=1) or (Pos('Annotator ',Reason)=1) or
-    (Pos('Time forfeit adjudication failed',Reason)=1) then
+  if (Pos(AdjudicatorPrefix,Reason)=1) or (Pos('Annotator ',Reason)=1) or
+    (Pos(AdjudicationFailureText,Reason)=1) then
     Result:=Reason
   else if Copy(LowerCase(Reason),1,8)='draw by ' then
     Result:='Orchestrator declared '+LowerCase(Copy(Reason,1,1))+Copy(Reason,2,MaxInt)
@@ -362,15 +380,19 @@ begin
   else Result:='Orchestrator: '+UpperCase(Copy(Reason,1,1))+Copy(Reason,2,MaxInt);
 end;
 
+const RefereePrefix='Referee declared ';
+      // Also recognise older saved descriptions when editing a result.
+      RefereePrefixes:array[0..2] of string=(RefereePrefix,'Referee set result to ','Operator set result to ');
 function TournamentPlayedReason(const AReason:string):string;
-var P:Integer;
+var P:Integer;Prefix:string;
 begin
-  Result:=Trim(AReason);P:=Pos('. Referee declared ',Result);
-  if P=0 then P:=Pos('. Referee set result to ',Result);
-  if P=0 then P:=Pos('. Operator set result to ',Result);
-  if P>0 then Result:=Copy(Result,1,P-1)
-  else if (Pos('Referee declared ',Result)=1) or (Pos('Referee set result to ',Result)=1) or
-    (Pos('Operator set result to ',Result)=1) or SameText(Result,'Manual result') then Result:='';
+  Result:=Trim(AReason);
+  if SameText(Result,'Manual result') then Exit('');
+  for Prefix in RefereePrefixes do begin
+    if Pos(Prefix,Result)=1 then Exit('');
+    P:=Pos('. '+Prefix,Result);
+    if P>0 then Exit(Copy(Result,1,P-1));
+  end;
 end;
 
 function TournamentRefereeReason(const AReason,AResult:string;AFormat:TGameFileFormat):string;
@@ -378,10 +400,10 @@ begin
   Result:=TournamentPlayedReason(AReason);
   if Result<>'' then Result+='. ';
   case ParseTournamentResult(AResult,AFormat) of
-    trWhiteWin:Result+='Referee declared win for White';
-    trBlackWin:Result+='Referee declared win for Black';
-    trDraw:Result+='Referee declared draw';
-  else Result+='Referee declared unfinished game';end;
+    trWhiteWin:Result+=RefereePrefix+'win for White';
+    trBlackWin:Result+=RefereePrefix+'win for Black';
+    trDraw:Result+=RefereePrefix+'draw';
+  else Result+=RefereePrefix+'unfinished game';end;
 end;
 
 procedure ApplyTournamentGameResultToRow(AGrid: TStringGrid; ARow: Integer;
@@ -1072,7 +1094,7 @@ var Row:Integer;
 begin
   if FInstances<>nil then FInstances.Cancel;
   if FGrid<>nil then for Row:=1 to FGrid.RowCount-1 do
-   if Copy(FGrid.Cells[TournamentColReason,Row],1,26)='Preparing engine instances' then FGrid.Cells[TournamentColReason,Row]:='';
+   if IsPreparingInstances(FGrid.Cells[TournamentColReason,Row]) then FGrid.Cells[TournamentColReason,Row]:='';
   LeaveEngineQueue;
   LogTimerTick(nil);
   FClosing := True;
@@ -1188,27 +1210,15 @@ begin
 end;
 
 function TTournamentDialog.ReadDepth:Integer;
-var S:string; C:Char; Value:Int64;
 begin
   if not DepthSelected then Exit(0);
-  S:=Trim(FDepthEdit.Text);
-  for C in S do if not (C in ['0'..'9']) then
-    raise EConvertError.Create('Fixed depth must be an integer of 1 or more');
-  if not TryStrToInt64(S,Value) or (Value<1) or (Value>High(Integer)) then
-    raise EConvertError.Create('Fixed depth must be an integer of 1 or more');
-  Result:=Value;
+  Result:=ParseDepthSetting(Trim(FDepthEdit.Text),False);
 end;
 
 function TTournamentDialog.ReadDepthTimeout:Integer;
-var S:string;C:Char;Value:Int64;
 begin
   if not DepthSelected then Exit(0);
-  S:=Trim(FDepthTimeoutEdit.Text);
-  for C in S do if not (C in ['0'..'9']) then
-    raise EConvertError.Create('Fixed-depth timeout must be a nonnegative whole number of seconds');
-  if not TryStrToInt64(S,Value) or (Value<0) or (Value>MaxDepthTimeoutSeconds) then
-    raise EConvertError.CreateFmt('Fixed-depth timeout must be 0 to %d seconds',[MaxDepthTimeoutSeconds]);
-  Result:=Value;
+  Result:=ParseDepthSetting(Trim(FDepthTimeoutEdit.Text),True);
 end;
 
 procedure TTournamentDialog.DepthChanged(Sender:TObject);
@@ -1255,7 +1265,7 @@ begin
  E:=ForfeitEngine;
  if FTimeForfeitCombo.ItemIndex=0 then Exit;
  if FTimeForfeitCombo.ItemIndex>0 then begin
-  if E=nil then raise EConvertError.Create('Missing time-forfeit adjudicator registration');
+  if E=nil then raise EConvertError.Create(MissingAdjudicatorText);
   Result.EngineKey:=EngineIdentityKey(E);Result.EngineName:=E.IdText;
  end;
  if not TryStrToFloat(FAdjudicationTime.Text,Result.Seconds) or
@@ -1290,10 +1300,8 @@ end;
 function TTournamentDialog.ReadSettings(CheckForfeit:Boolean):TTimeControl;
 var Setup:TGameSetup;
 begin
-  if (FBallotPositions.Count>0) and not TournamentRoundRobinIndexIsDouble(FRoundRobinGroup.ItemIndex) then
-    raise EConvertError.Create('Opening ballots require double round-robin');
-  if FShuffleOpeningPairs.Checked and (FBallotPositions.Count=0) then
-    raise EConvertError.Create('Shuffle opening pairs requires an opening ballot');
+  ValidateBallotSettings(FBallotPositions.Count>0,FShuffleOpeningPairs.Checked,
+    TournamentRoundRobinIndexIsDouble(FRoundRobinGroup.ItemIndex));
   Result:=FProfile.DefaultClock;
   if ReadDepth=0 then begin
     if not TryStrToInt(Trim(FMovesEdit.Text),Result.MovesPerPeriod) then
@@ -2013,12 +2021,11 @@ begin
     raise EInvalidOperation.Create('Configure requires a fresh unpublished tournament');
   A:=FindEngineByIdentityKey(FEngines,Settings.Engine1Key);
   B:=FindEngineByIdentityKey(FEngines,Settings.Engine2Key);
-  if (A=nil) or (B=nil) or (A=B) or not (A.Kind in FProfile.EngineKinds) or
+  if (A=nil) or (B=nil) or not (A.Kind in FProfile.EngineKinds) or
     not (B.Kind in FProfile.EngineKinds) then raise EConvertError.Create('Choose two distinct engines for this game');
-  if (Settings.FixedDepth<>0) and ((Settings.FixedDepth<1) or (A.Kind=eekDxp) or
-    (B.Kind=eekDxp) or Settings.HasTime or Settings.HasMoves or Settings.HasIncrement or
-    Settings.HasTimeForfeit) then
-    raise EConvertError.Create('Fixed depth requires two UCI or two Hub engines and no time settings');
+  ValidateEnginePair(A,B,Settings.FixedDepth);
+  ValidateDepthSettings(Settings.FixedDepth,Settings.DepthTimeoutSeconds,
+    Settings.HasTime or Settings.HasMoves or Settings.HasIncrement or Settings.HasTimeForfeit);
   if (EngineIdentityKey(A)<>Settings.Engine1Key) or (EngineIdentityKey(B)<>Settings.Engine2Key) then
     raise EConvertError.Create('Engine registration changed while configuring');
   if A.RegistrationProblem<>'' then raise EConvertError.Create(A.RegistrationProblem);
@@ -2062,7 +2069,7 @@ begin
  end;
  for I:=1 to FGrid.RowCount-1 do begin
   Reason:=FGrid.Cells[TournamentColReason,I];
-  if SameText(Reason,'Running') or SameText(Reason,'Stopping') or
+  if (TournamentRowState(Reason) in [rsRunning,rsStopping]) or
     ((Reason<>'') and not TournamentReasonIsTransient(Reason)) then Exit(True);
  end;
 end;
@@ -2405,12 +2412,12 @@ begin
       if Candidate.Kind<>eekDxp then Continue;
       CandidateKeys.Clear;AddEngineReservationKeys(Candidate,CandidateKeys);
       for I:=0 to CandidateKeys.Count-1 do if ABusyEngineKeys.IndexOf(CandidateKeys[I])>=0 then begin
-       FGrid.Cells[TournamentColReason,ARow]:='Waiting for engine '+DisplayNameForEngine(Candidate);Exit;
+       FGrid.Cells[TournamentColReason,ARow]:=WaitingPrefix+DisplayNameForEngine(Candidate);Exit;
       end;
      end;finally CandidateKeys.Free;end;
     end;
     if not FInstances.Data.Available(WhiteEngine,BlackEngine,ForfeitEngine) then begin
-      FGrid.Cells[TournamentColReason,ARow]:='Waiting for engine instance';Exit;
+      FGrid.Cells[TournamentColReason,ARow]:=WaitingPrefix+'instance';Exit;
     end;
   end
   else if ABusyEngineKeys <> nil then
@@ -2424,7 +2431,7 @@ begin
           if ABusyEngineKeys.IndexOf(CandidateKeys[I])>=0 then begin
             Description:='';
             if Owner is TMainForm then Description:=TMainForm(Owner).EngineReservationDescription(CandidateKeys[I]);
-            FGrid.Cells[TournamentColReason,ARow]:='Waiting for engine '+DisplayNameForEngine(Candidate);
+            FGrid.Cells[TournamentColReason,ARow]:=WaitingPrefix+DisplayNameForEngine(Candidate);
             if Description<>'' then FGrid.Cells[TournamentColReason,ARow]:=FGrid.Cells[TournamentColReason,ARow]+', in use by '+Description;
             Exit;
           end;
@@ -3209,7 +3216,7 @@ begin
       UpdateButtons;Exit(tsrNothingEligible);
     end;
     if not ConfirmSharedExecutables(CommandMode,AllowShared) then begin
-      if CommandMode then AMessage:='Resolve conflicting engine registrations in Engines before starting'
+      if CommandMode then AMessage:=RegistrationConflictText
       else AMessage:='Tournament start cancelled';Exit(tsrCancelled);end;
     AutoSaveTournament;
     if FStorageError<>'' then begin AMessage:=FStorageError;Exit(tsrFailed);end;
@@ -3248,7 +3255,7 @@ var Row:Integer;
 begin
   if FRefereeStopPending or ((not FRunning) and (ActiveRunningGameCount=0)) then Exit;
   if FInstances<>nil then FInstances.Cancel;
-  for Row:=1 to FGrid.RowCount-1 do if Copy(FGrid.Cells[TournamentColReason,Row],1,26)='Preparing engine instances' then FGrid.Cells[TournamentColReason,Row]:='';
+  for Row:=1 to FGrid.RowCount-1 do if IsPreparingInstances(FGrid.Cells[TournamentColReason,Row]) then FGrid.Cells[TournamentColReason,Row]:='';
   FRunning:=False;FCloseStopped:=False;FRefereeStopPending:=True;
   LogEvent(RefereeStopText,lsWarning);
   StopRunningGames(True);
@@ -3293,7 +3300,7 @@ begin
       begin
         if ByReferee then RunningGame.RefereeStop:=True;
         if Owner is TMainForm then
-          if FCloseStopped then TMainForm(Owner).MarkGameStopped(Game,'Stopped: tournament closed')
+          if FCloseStopped then TMainForm(Owner).MarkGameStopped(Game,ClosedText)
           else TMainForm(Owner).MarkGameStopped(Game, AReason)
         else if ByReferee then Game.RequestStop(AReason)
         else Game.Runner.PostStop;
@@ -3302,7 +3309,7 @@ begin
           FGrid.Cells[TournamentColResult, RunningGame.Row] := '*';
           if ByReferee then
             FGrid.Cells[TournamentColReason,RunningGame.Row]:=AReason
-          else FGrid.Cells[TournamentColReason, RunningGame.Row] := 'Stopping';
+          else FGrid.Cells[TournamentColReason, RunningGame.Row] := StoppingText;
         end;
         Continue;
       end;
@@ -3375,9 +3382,9 @@ begin
         FGrid.Cells[TournamentColResult, RunningGame.Row] := '*';
         if (AGame is TRunningGame) and
           (TRunningGame(AGame).Lifecycle <> rglFinished) then
-          FGrid.Cells[TournamentColReason, RunningGame.Row] := 'Stopping'
+          FGrid.Cells[TournamentColReason, RunningGame.Row] := StoppingText
         else
-          if FCloseStopped then FGrid.Cells[TournamentColReason, RunningGame.Row]:='Stopped: tournament closed'
+          if FCloseStopped then FGrid.Cells[TournamentColReason, RunningGame.Row]:=ClosedText
           else if RunningGame.RefereeStop then
             FGrid.Cells[TournamentColReason,RunningGame.Row]:=RefereeStopText
           else FGrid.Cells[TournamentColReason, RunningGame.Row] := 'Stopped';
@@ -3428,7 +3435,7 @@ begin
   FRunningGames.Add(RunningGame);
   if (GameRecord(ARow).LaunchRetry=lrScheduled) then
     GameRecord(ARow).PlayEvent:=peRetryPending;
-  FGrid.Cells[TournamentColReason, ARow] := 'Running';
+  FGrid.Cells[TournamentColReason, ARow] := RunningText;
   LogEvent('Game '+IntToStr(ARow)+' started: '+FGrid.Cells[TournamentColWhite,ARow]+
     ' vs '+FGrid.Cells[TournamentColBlack,ARow]);
   UpdateButtons;
@@ -3639,7 +3646,7 @@ begin
  FInstances.Grow(Capacity);
  if not FInstances.Ready then begin
   Progress:=FInstances.Data.Progress;
-  Reason:='Preparing engine instances: '+Progress.Detail;
+  Reason:=PreparingPrefix+': '+Progress.Detail;
   if Progress.WaitingForEngine then begin
    if FLastEngineWait<>Reason then begin
     FLastEngineWait:=Reason;
@@ -3664,7 +3671,7 @@ begin
  NewGenerations:=FInstances.Data.Generations;
  if (FInstanceGenerations<>NewGenerations) and HasStartedPlay then FInstanceEvidenceAmended:=True;
  FInstanceGenerations:=NewGenerations;
- for I:=1 to FGrid.RowCount-1 do if Copy(FGrid.Cells[TournamentColReason,I],1,26)='Preparing engine instances' then FGrid.Cells[TournamentColReason,I]:='';
+ for I:=1 to FGrid.RowCount-1 do if IsPreparingInstances(FGrid.Cells[TournamentColReason,I]) then FGrid.Cells[TournamentColReason,I]:='';
  Result:=True;
  except on E:Exception do begin
   FInstanceError:=E.Message;FRunning:=False;LeaveEngineQueue;
@@ -3829,9 +3836,9 @@ begin
       Blocker := nil;
       if Queue <> nil then Blocker := Queue.BlockingOwner(Self, Row, BusyEngineKeys);
       if Blocker <> nil then begin
-        FGrid.Cells[TournamentColReason, Row] := 'Waiting for engine allocation';
+        FGrid.Cells[TournamentColReason, Row] := AllocationText;
         if Blocker is TTournamentDialog then
-          FGrid.Cells[TournamentColReason, Row] := 'Waiting for engine allocation: '+
+          FGrid.Cells[TournamentColReason, Row] := AllocationText+': '+
             TTournamentDialog(Blocker).TournamentName+' has waited longer';
         Continue;
       end;
@@ -3916,10 +3923,10 @@ begin
     else if (RunningGame.Row > 0) and (RunningGame.Row < FGrid.RowCount) then
     begin
       FGrid.Cells[TournamentColResult, RunningGame.Row] := '*';
-      if FCloseStopped then FGrid.Cells[TournamentColReason, RunningGame.Row]:='Stopped: tournament closed'
+      if FCloseStopped then FGrid.Cells[TournamentColReason, RunningGame.Row]:=ClosedText
       else if RunningGame.RefereeStop then
         FGrid.Cells[TournamentColReason,RunningGame.Row]:=RefereeStopText
-      else if SameText(FGrid.Cells[TournamentColReason, RunningGame.Row], 'Stopping') then
+      else if TournamentRowState(FGrid.Cells[TournamentColReason,RunningGame.Row])=rsStopping then
         FGrid.Cells[TournamentColReason, RunningGame.Row] := 'Stopped'
       else
         FGrid.Cells[TournamentColReason, RunningGame.Row] := 'Unknown result';

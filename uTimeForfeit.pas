@@ -2,6 +2,9 @@ unit uTimeForfeit;
 {$mode objfpc}{$H+}
 interface
 uses Classes,SysUtils,FPJSON,uGamePosition,uEngineBase,uEngineRegistry,uCancellationToken;
+const AdjudicatorPrefix='Adjudicator ';
+      AdjudicationFailureText='Time forfeit adjudication failed';
+      MissingAdjudicatorText='Missing time-forfeit adjudicator registration';
 type
  TTimeForfeitSettings=record
   EngineKey,EngineName:string; // Empty key: the orchestrator's normal timeout rules.
@@ -61,17 +64,17 @@ begin
  else if Value<=-S.ThresholdCp then begin Result:=goBlackWins;Comparison:=' <= -'+FloatToStr(S.ThresholdCp,FS);end
  else if Value<0 then begin Result:=goDraw;Comparison:=' > -'+FloatToStr(S.ThresholdCp,FS);end
  else begin Result:=goDraw;Comparison:=' < '+FloatToStr(S.ThresholdCp,FS);end;
- Reason:='Adjudicator '+S.EngineName+' evaluation '+Text+Comparison+' cp (White perspective)';
+ Reason:=AdjudicatorPrefix+S.EngineName+' evaluation '+Text+Comparison+' cp (White perspective)';
 end;
 function AnalyzeTimeForfeit(const S:TTimeForfeitSettings;Definition:TExternalEngineDefinition;
  Position:TGamePosition;Token:TCancellationToken;OnLog:TEngineLogEvent;out Reason:string;LaunchDefinition:TExternalEngineDefinition):TGameOutcome;
 var E:TGameEngine;Moves:TStringList;MoveText,Canonical,PV,Score,Depth,TimeText,Fen:string;
 begin
- Result:=goOngoing;Reason:='Time forfeit adjudication failed';E:=nil;Moves:=TStringList.Create;
+ Result:=goOngoing;Reason:=AdjudicationFailureText;E:=nil;Moves:=TStringList.Create;
  try
   try
    ValidateTimeForfeit(S);
-   if (Definition=nil) or (EngineIdentityKey(Definition)<>S.EngineKey) then raise EConvertError.Create('Missing adjudicator registration');
+   if (Definition=nil) or (EngineIdentityKey(Definition)<>S.EngineKey) then raise EConvertError.Create(MissingAdjudicatorText);
    if Token.IsCancelled then raise EAbort.Create('Cancelled');
    if LaunchDefinition=nil then LaunchDefinition:=Definition;
    E:=CreateGameEngine(LaunchDefinition);
@@ -88,7 +91,7 @@ begin
    if not Position.TryParseMove(MoveText,Canonical) then raise EConvertError.Create('Adjudicator returned an illegal move');
    Result:=TimeForfeitScore(S,Score,Reason);
   except on Ex:Exception do begin
-   Result:=goOngoing;Reason:='Time forfeit adjudication failed ('+S.EngineName+'): '+Ex.Message+'; referee attention required';
+   Result:=goOngoing;Reason:=AdjudicationFailureText+' ('+S.EngineName+'): '+Ex.Message+'; referee attention required';
   end;end;
  finally
   if E<>nil then begin E.OnLog:=nil;E.Free;end;Moves.Free;

@@ -163,7 +163,7 @@ end;
 procedure SaveInstanceBudgetMiB(Value:Integer);
 var Data:TJSONObject;
 begin
- if Value<1 then raise EConvertError.Create('Enter a positive copy budget in MiB.');
+ if Value<1 then raise EConvertError.Create(InvalidCopyBudgetText);
  Data:=ReadPreferenceObject;
  try
   Data.Delete('engine_instance_budget_mib');
@@ -424,7 +424,7 @@ procedure SaveGamePreferences(const Edits:TGamePreferencesEdits;BufferKiB:Intege
 var Data,Games,Layer:TJSONObject;Value:TJSONData;I:Integer;
 begin
   if (Length(Edits)=0) and (BufferKiB=0) then Exit;
-  if (BufferKiB<0) or (BufferKiB>MaxDiagnosticKiB) then raise ERangeError.Create('Invalid diagnostic buffer size');
+  if (BufferKiB<0) or (BufferKiB>MaxDiagnosticKiB) then raise ERangeError.Create(InvalidBufferSizeText);
   Data:=ReadPreferenceObject;
   try
     if BufferKiB>0 then begin

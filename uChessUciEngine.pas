@@ -450,7 +450,7 @@ begin
   StartTick:=GetTickCount64;
   RequireReady;
   if FPonderActive then begin
-    if not FHasPending or not FHasClock then raise EInvalidOperation.Create('Fresh actual position and game clocks required after pondering');
+    if not FHasPending or not FHasClock then raise EInvalidOperation.Create(PonderPositionText);
     // Drain before changing phase: an early result belongs to the predicted position.
     if FWorker.Process.NeedsPolling then FWorker.Process.ReadAvailable;
     RequireReady;

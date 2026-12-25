@@ -8,6 +8,7 @@ function InheritedEngineEnvironment:TStringList;
 function MergeEngineEnvironment(const Text:string;BaseEnvironment:TStrings):TStringList;
 implementation
 uses SysUtils,jsonparser{$IFDEF MSWINDOWS},Windows{$ENDIF};
+const EnvironmentNulText='Environment cannot contain NUL';
 function ParseEngineEnvironment(const Text:string):TJSONObject;
 var Data:TJSONData;Names:TStringList;I,J:Integer;Name,Value,Input:string;
 begin
@@ -17,10 +18,10 @@ begin
   try
   Input:=Trim(Text);if Input='' then Input:='{}';
   // Some FPC JSON decoders drop an escaped NUL; reject it before decoding.
-  if Pos(#0,Input)>0 then raise EConvertError.Create('Environment cannot contain NUL');
+  if Pos(#0,Input)>0 then raise EConvertError.Create(EnvironmentNulText);
   I:=1;while I<=Length(Input) do begin
    if Input[I]='\' then begin
-    if Copy(Input,I+1,5)='u0000' then raise EConvertError.Create('Environment cannot contain NUL');
+    if Copy(Input,I+1,5)='u0000' then raise EConvertError.Create(EnvironmentNulText);
     Inc(I,2);
    end else Inc(I);
   end;
@@ -36,7 +37,7 @@ begin
    Names.Add(Name);
    if Data.Items[I].JSONType<>jtString then raise EConvertError.Create('Environment values must be JSON strings');
    Value:=Data.Items[I].AsString;
-   if Pos(#0,Value)>0 then raise EConvertError.Create('Environment values cannot contain NUL');
+   if Pos(#0,Value)>0 then raise EConvertError.Create(EnvironmentNulText);
   end;
   Names.Sort;Result:=TJSONObject.Create;
   for I:=0 to Names.Count-1 do begin

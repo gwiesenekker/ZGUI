@@ -29,7 +29,7 @@ type
   end;
 function CliError(const Code,MessageText:string;const Command:string=''):string;
 implementation
-uses uInteractiveProtocol,uGameOrchestrator,uTimeForfeit,Forms,Math,uCliDefinitions,uCliBinder,uCliTokenizer,
+uses uGameSetupTypes,uInteractiveProtocol,uTimeForfeit,Forms,Math,uCliDefinitions,uCliBinder,uCliTokenizer,
  uGamePosition,uGameGuiProfile,LazFileUtils,uEngineConfiguration,uEngineParamsJson,uEngineFeatureFlags,JSONParser;
 type ECliRequest=class(Exception)
   Code:string;
@@ -217,7 +217,7 @@ begin
    Binder:=TCommandBinder.Create(Spec,bmExecution);
    for I:=1 to Tokens.Count-1 do Binder.Feed(Tokens[I]);Binder.FinishTokens;
    for I:=0 to Binder.Count-1 do if not Binder.Supplied[I] and Binder.ParameterAt(I).Required then
-     Fail('BAD_ARGUMENT','Missing required argument '+Binder.ParameterAt(I).Name);
+     Fail('BAD_ARGUMENT',MissingArgumentText(Binder.ParameterAt(I).Name,Spec.Name));
    Cmd:=Binder.CreateCommand;J:=TJSONObject.Create;J.Add('command',Name);
    if Name='query_tournament' then begin
      IncludePairs:=QueryFlag('pairs');
@@ -258,8 +258,6 @@ begin
    end else begin
      Registry:=CurrentEngineRegistry;Engines:=Registry.Engines;
      A:=Resolve('engine1');B:=Resolve('engine2');
-     if EngineIdentityKey(A)=EngineIdentityKey(B) then Fail('BAD_ARGUMENT','Choose distinct engine registrations');
-     if (A.Kind=eekUci)<>(B.Kind=eekUci) then Fail('GAME_MISMATCH','Engines belong to different games');
      if A.Kind=eekUci then V:=GameVariantById('chess') else V:=GameVariantById('draughts');
      Settings:=Default(TTournamentMatchSettings);Settings.Engine1Key:=EngineIdentityKey(A);Settings.Engine2Key:=EngineIdentityKey(B);
      Settings.Name:=Cmd.Argument('name');Settings.Ballot:=Cmd.Argument('ballot');
@@ -271,7 +269,6 @@ begin
        Msg:=LowerCase(Cmd['shuffle_opening_pairs']);
        if (Msg<>'true') and (Msg<>'false') then Fail('BAD_ARGUMENT','shuffle_opening_pairs requires true or false');
        Settings.ShuffleOpeningPairs:=Msg='true';
-       if Settings.ShuffleOpeningPairs and (Settings.Ballot='') then Fail('BAD_ARGUMENT','shuffle_opening_pairs=true requires a ballot');
      end;
      Settings.HasTime:=Cmd.HasArgument('time');if Settings.HasTime then Settings.Seconds:=Number('time');
      Settings.HasMoves:=Cmd.HasArgument('moves');if Settings.HasMoves then Settings.Moves:=IntegerValue('moves');
@@ -279,18 +276,20 @@ begin
      Settings.HasConcurrency:=Cmd.HasArgument('concurrent');if Settings.HasConcurrency then Settings.Concurrency:=IntegerValue('concurrent');
      Settings.TimeForfeit:=DefaultTimeForfeit;
      Settings.HasTimeForfeit:=Cmd.HasArgument('time_forfeit') or Cmd.HasArgument('time_forfeit_id') or Cmd.HasArgument('time_forfeit_key') or Cmd.HasArgument('adjudication_time') or Cmd.HasArgument('adjudication_threshold');
-     if Cmd.HasArgument('fixed_depth_timeout') then begin
-       if not Cmd.HasArgument('fixed_depth') then Fail('BAD_ARGUMENT','fixed_depth_timeout requires fixed_depth');
-       Settings.DepthTimeoutSeconds:=IntegerValue('fixed_depth_timeout');
-       if Settings.DepthTimeoutSeconds>MaxDepthTimeoutSeconds then
-         Fail('BAD_ARGUMENT','fixed_depth_timeout exceeds '+IntToStr(MaxDepthTimeoutSeconds)+' seconds');
-     end;
-     if Cmd.HasArgument('fixed_depth') then begin
-       Settings.FixedDepth:=IntegerValue('fixed_depth');
-       if Settings.FixedDepth<1 then Fail('BAD_ARGUMENT','fixed_depth must be at least 1');
-       if (A.Kind=eekDxp) or (B.Kind=eekDxp) then Fail('GAME_MISMATCH','fixed_depth requires two UCI or two Hub engines');
-       if Settings.HasTime or Settings.HasMoves or Settings.HasIncrement or Settings.HasTimeForfeit then
-         Fail('BAD_ARGUMENT','fixed_depth cannot be combined with time, moves, increment or adjudication settings');
+     try
+       ValidateBallotSettings(Settings.Ballot<>'',Settings.ShuffleOpeningPairs,True);
+       if Cmd.HasArgument('fixed_depth') then
+         Settings.FixedDepth:=ParseDepthSetting(Cmd['fixed_depth'],False);
+       if Cmd.HasArgument('fixed_depth_timeout') then begin
+         if Settings.FixedDepth=0 then raise EConvertError.Create(TimeoutNeedsDepthText);
+         Settings.DepthTimeoutSeconds:=ParseDepthSetting(Cmd['fixed_depth_timeout'],True);
+       end;
+       ValidateEnginePair(A,B,Settings.FixedDepth);
+       ValidateDepthSettings(Settings.FixedDepth,Settings.DepthTimeoutSeconds,
+         Settings.HasTime or Settings.HasMoves or Settings.HasIncrement or Settings.HasTimeForfeit);
+     except
+       on E:EEngineMismatch do Fail('GAME_MISMATCH',E.Message);
+       on E:EConvertError do Fail('BAD_ARGUMENT',E.Message);
      end;
      if Cmd.HasArgument('time_forfeit') or Cmd.HasArgument('time_forfeit_id') or Cmd.HasArgument('time_forfeit_key') then begin
        if SameText(Cmd.Argument('time_forfeit'),'loss') and (Cmd.HasArgument('time_forfeit_id') or Cmd.HasArgument('time_forfeit_key')) then
@@ -316,7 +315,7 @@ begin
        D:=FHost.NewTournament(V);if D=nil then Fail('BUSY','Tournament host is busy');
        D.ConfigureNewTournament(Settings);
        if not D.ConfirmSharedExecutables(True,AllowShared) then
-         Fail('CONFIGURE','Resolve conflicting engine registrations in Engines before starting');
+         Fail('CONFIGURE',RegistrationConflictText);
        Phase:='PAIRING';
        if not D.CreatePairing(Msg,True) then begin
          if D.StorageError<>'' then Phase:='STORAGE';Fail(Phase,Msg);

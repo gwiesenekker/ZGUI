@@ -58,6 +58,7 @@ type
 implementation
 uses uPreferences;
 
+const RegistrationsChangedText='Engine registrations changed. Reopen Engines before saving.';
 constructor TEnginesDialog.Create(AOwner:TComponent;AVariant:TGameVariant);
 var
   LItem: TMenuItem;
@@ -149,7 +150,7 @@ end;
 procedure TEnginesDialog.SaveDraft(Draft: TExternalEngineList);
 begin
   if FRegistry <> CurrentEngineRegistry then
-    raise EConvertError.Create('Engine registrations changed. Reopen Engines before saving.');
+    raise EConvertError.Create(RegistrationsChangedText);
   SaveExternalEngines(EnginesJsonFileName, Draft);
   FEditingIndex := -1;
   BindRegistry;
@@ -301,7 +302,7 @@ end;
 function TEnginesDialog.CheckRegistration(AEngine:TExternalEngineDefinition):string;
 begin
  if FRegistry<>CurrentEngineRegistry then
-   Exit('Engine registrations changed. Close the editor and reopen Engines before saving.');
+   Exit(RegistrationsChangedText);
  Result:=EngineRegistrationConflict(AEngine,FEngines,FEditingIndex);
  if (Result='') and Assigned(FOnEngineBusyCheck) and (FEditingIndex>=0) and (FEditingIndex<FEngines.Count) then
   Result:=FOnEngineBusyCheck(FEngines[FEditingIndex]);

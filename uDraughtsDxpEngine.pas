@@ -14,7 +14,7 @@ uses
   BaseUnix,
   {$ENDIF}
   uDraughtsBoard, uDraughtsEngine, uDraughtsPosition, uGamePosition, uDraughtsDxpProtocol, uEngineBase, uEngineParamsJson,
-  uEngineRegistry, uPlatformProcess, uThreadMessageQueue;
+  uEngineRegistry, uPlatformProcess, uProcessEngineWorker;
 
 type
   TDxpAcceptThread = class(TThread)
@@ -73,10 +73,7 @@ type
     FSocketLock: TCriticalSection;
     FStopping: Boolean;
     FTotalUsedSeconds: Double;
-    FWorker: TThread;
-    FWorkerQueue: TThreadMessageQueue;
-    FWorkerThreadId: TThreadID;
-    FWorkerThreadIdValid: Boolean;
+    FWorker: TProcessEngineWorker;
     procedure AcknowledgeGameEnd(AStopCode: Char);
     procedure CloseSocket;
     function ConnectSocket(ATimeoutMs: Integer): Boolean;
@@ -92,15 +89,10 @@ type
     procedure DoSetGamePosition(const AStartingFEN: string; AMoves: TStrings);
     procedure DoStop;
     procedure ExecuteWorkerCommand(ACommand: TObject);
-    function IsWorkerThread: Boolean;
     function LastMoveText: string;
     function LaunchProcess: Boolean;
     function LocalSocketOpen(out AStatus: string): Boolean;
     procedure ProcessData(Sender: TObject; const AText: string);
-    procedure QueueProcessData(const AText: string);
-    function QueueBoolCommand(ACommand: TObject): Boolean;
-    procedure QueueProcedureCommand(ACommand: TObject);
-    function QueueStringCommand(ACommand: TObject): string;
     function ReadDxpPacket(ATimeoutMs: Integer; out APacket: string;
       AIgnoreStopping: Boolean = False): Boolean;
     procedure SendPacket(const APacketName, APacketText: string);
@@ -111,8 +103,6 @@ type
     function WaitForGameAccepted(ATimeoutMs: Integer): Boolean;
     function WaitForDxpMove(ATimeoutMs: Integer): string;
     function WaitForGameEndAcknowledgement(ATimeoutMs: Integer): Boolean;
-    procedure WaitForWorkerCommand(ACommand: TThreadMessage;
-      ACompleted: TSimpleEvent; const AErrorText: string);
   protected
     function DoStartThinking: string; override;
   public
@@ -134,7 +124,7 @@ type
 
 implementation
 
-uses uProcessEngineWorker,uSocketSafety,uProcessOutputLines,uHubSearchInfo,uEngineFeatureFlags;
+uses uSocketSafety,uProcessOutputLines,uHubSearchInfo,uEngineFeatureFlags;
 
 {$IFDEF UNIX}
 const
@@ -177,16 +167,12 @@ type
     dwcSetGamePosition,
     dwcSetClockInfo,
     dwcStartThinking,
-    dwcProcessData,
     dwcStop
   );
 
-  TDxpWorkerCommand = class(TThreadMessage)
+  TDxpWorkerCommand = class(TProcessEngineCommand)
   private
-    FBoolResult: Boolean;
     FCommandKind: TDxpWorkerCommandKind;
-    FCompleted: TSimpleEvent;
-    FErrorMessage: string;
     FGameIncrementSeconds: Double;
     FGameMinutes: Double;
     FGameMoves: Integer;
@@ -195,17 +181,11 @@ type
     FRemainingSeconds: Double;
     FSide: TDraughtsSide;
     FStartingFEN: string;
-    FStringResult: string;
-    FTextValue: string;
     FTotalUsedSeconds: Double;
   public
     constructor Create(AKind: TDxpWorkerCommandKind); reintroduce;
     destructor Destroy; override;
-    procedure SignalCompleted;
-    property BoolResult: Boolean read FBoolResult write FBoolResult;
     property CommandKind: TDxpWorkerCommandKind read FCommandKind;
-    property Completed: TSimpleEvent read FCompleted;
-    property ErrorMessage: string read FErrorMessage write FErrorMessage;
     property GameIncrementSeconds: Double read FGameIncrementSeconds
       write FGameIncrementSeconds;
     property GameMinutes: Double read FGameMinutes write FGameMinutes;
@@ -215,19 +195,7 @@ type
     property RemainingSeconds: Double read FRemainingSeconds write FRemainingSeconds;
     property Side: TDraughtsSide read FSide write FSide;
     property StartingFEN: string read FStartingFEN write FStartingFEN;
-    property StringResult: string read FStringResult write FStringResult;
-    property TextValue: string read FTextValue write FTextValue;
     property TotalUsedSeconds: Double read FTotalUsedSeconds write FTotalUsedSeconds;
-  end;
-
-  TDxpWorkerThread = class(TThread)
-  private
-    FOwner: TDxpEngine;
-    FQueue: TThreadMessageQueue;
-  protected
-    procedure Execute; override;
-  public
-    constructor Create(AOwner: TDxpEngine; AQueue: TThreadMessageQueue);
   end;
 
 const
@@ -242,65 +210,19 @@ const
     'dxp-set-game-position',
     'dxp-set-clock-info',
     'dxp-start-thinking',
-    'dxp-process-data',
     'dxp-stop'
   );
 begin
   inherited Create(CommandNames[AKind]);
   FCommandKind := AKind;
   FMoves := TStringList.Create;
-  FCompleted := TSimpleEvent.Create;
+  IsSearch := AKind=dwcStartThinking;
 end;
 
 destructor TDxpWorkerCommand.Destroy;
 begin
-  FCompleted.Free;
   FMoves.Free;
   inherited Destroy;
-end;
-
-procedure TDxpWorkerCommand.SignalCompleted;
-begin
-  FCompleted.SetEvent;
-end;
-
-constructor TDxpWorkerThread.Create(AOwner: TDxpEngine; AQueue: TThreadMessageQueue);
-begin
-  inherited Create(True);
-  FreeOnTerminate := False;
-  FOwner := AOwner;
-  FQueue := AQueue;
-  Start;
-end;
-
-procedure TDxpWorkerThread.Execute;
-var
-  CommandObject: TObject;
-  DxpCommand: TDxpWorkerCommand;
-  AutoFreeCommand: Boolean;
-begin
-  FOwner.FWorkerThreadId := System.GetCurrentThreadId;
-  FOwner.FWorkerThreadIdValid := True;
-  try
-    while (not Terminated) and FQueue.WaitPop(CommandObject) do
-    begin
-      if not (CommandObject is TDxpWorkerCommand) then
-        Continue;
-      DxpCommand := TDxpWorkerCommand(CommandObject);
-      AutoFreeCommand := DxpCommand.CommandKind = dwcProcessData;
-      try
-        FOwner.ExecuteWorkerCommand(DxpCommand);
-      except
-        on E: Exception do
-          DxpCommand.ErrorMessage := E.Message;
-      end;
-      DxpCommand.SignalCompleted;
-      if AutoFreeCommand then
-        DxpCommand.Free;
-    end;
-  finally
-    FOwner.FWorkerThreadIdValid := False;
-  end;
 end;
 
 function TcpAddressPortHex(const AAddress: string): string;
@@ -558,12 +480,10 @@ begin
   FExchangedMoves := TStringList.Create;
   FBoard := TDraughtsBoard.Create;
   FStdoutLock:=TCriticalSection.Create;
-  FProcess := TPlatformProcess.Create;
-  FProcess.SynchronizeData := False;
-  FProcess.OnData := @ProcessData;
   FSocketLock := TCriticalSection.Create;
-  FWorkerQueue := TThreadMessageQueue.Create(False);
-  FWorker := TDxpWorkerThread.Create(Self, FWorkerQueue);
+  FWorker := TProcessEngineWorker.Create(@ExecuteWorkerCommand,@Log,nil,'DXP');
+  FProcess := FWorker.Process; // Owned by the shared worker.
+  FProcess.OnData := @ProcessData;
   FGameMinutes := 5;
   FGameMoves := 75;
   FGameIncrementSeconds := 0;
@@ -577,18 +497,9 @@ begin
   // A definition/parameter error can unwind construction before socket/process
   // fields exist. Only a constructed worker can have launched this engine.
   if FWorker<>nil then Stop;
-  if FWorkerQueue <> nil then
-    FWorkerQueue.Close;
-  if FWorker <> nil then
-  begin
-    FWorker.Terminate;
-    FWorker.WaitFor;
-  end;
   FWorker.Free;
-  FWorkerQueue.Free;
   FAcceptThread.Free;
   FSocketLock.Free;
-  FProcess.Free;
   FBoard.Free;
   FStdoutLock.Free;
   FExchangedMoves.Free;
@@ -627,103 +538,6 @@ begin
   Log('stdout; text='+StringReplace(AText,LineEnding,'\n',[rfReplaceAll]));
 end;
 
-procedure TDxpEngine.WaitForWorkerCommand(ACommand: TThreadMessage;
-  ACompleted: TSimpleEvent; const AErrorText: string);
-begin
-  WaitForEngineCommand(ACommand,ACompleted,FWorkerQueue,
-    TDxpWorkerCommand(ACommand).CommandKind=dwcStartThinking,@Log,AErrorText);
-end;
-
-function TDxpEngine.QueueBoolCommand(ACommand: TObject): Boolean;
-var
-  DxpCommand: TDxpWorkerCommand;
-begin
-  Result := False;
-  if not (ACommand is TDxpWorkerCommand) then
-    Exit;
-  DxpCommand := TDxpWorkerCommand(ACommand);
-  try
-    if IsWorkerThread then
-    begin
-      ExecuteWorkerCommand(DxpCommand);
-      Result := DxpCommand.BoolResult;
-      Exit;
-    end;
-    if (FWorkerQueue = nil) or (not FWorkerQueue.TryPost(DxpCommand)) then
-      raise EInvalidOperation.Create('DXP worker queue is closed');
-    WaitForWorkerCommand(DxpCommand, DxpCommand.Completed,
-      'DXP worker command wait failed');
-    if DxpCommand.ErrorMessage <> '' then
-      raise EInvalidOperation.Create(DxpCommand.ErrorMessage);
-    Result := DxpCommand.BoolResult;
-  finally
-    DxpCommand.Free;
-  end;
-end;
-
-procedure TDxpEngine.QueueProcedureCommand(ACommand: TObject);
-var
-  DxpCommand: TDxpWorkerCommand;
-begin
-  if not (ACommand is TDxpWorkerCommand) then
-    Exit;
-  DxpCommand := TDxpWorkerCommand(ACommand);
-  try
-    if IsWorkerThread then
-    begin
-      ExecuteWorkerCommand(DxpCommand);
-      Exit;
-    end;
-    if (FWorkerQueue = nil) or (not FWorkerQueue.TryPost(DxpCommand)) then
-      raise EInvalidOperation.Create('DXP worker queue is closed');
-    WaitForWorkerCommand(DxpCommand, DxpCommand.Completed,
-      'DXP worker command wait failed');
-    if DxpCommand.ErrorMessage <> '' then
-      raise EInvalidOperation.Create(DxpCommand.ErrorMessage);
-  finally
-    DxpCommand.Free;
-  end;
-end;
-
-procedure TDxpEngine.QueueProcessData(const AText: string);
-var
-  DxpCommand: TDxpWorkerCommand;
-begin
-  if AText = '' then
-    Exit;
-  DxpCommand := TDxpWorkerCommand.Create(dwcProcessData);
-  DxpCommand.TextValue := AText;
-  if (FWorkerQueue = nil) or (not FWorkerQueue.TryPost(DxpCommand)) then
-    DxpCommand.Free;
-end;
-
-function TDxpEngine.QueueStringCommand(ACommand: TObject): string;
-var
-  DxpCommand: TDxpWorkerCommand;
-begin
-  Result := '';
-  if not (ACommand is TDxpWorkerCommand) then
-    Exit;
-  DxpCommand := TDxpWorkerCommand(ACommand);
-  try
-    if IsWorkerThread then
-    begin
-      ExecuteWorkerCommand(DxpCommand);
-      Result := DxpCommand.StringResult;
-      Exit;
-    end;
-    if (FWorkerQueue = nil) or (not FWorkerQueue.TryPost(DxpCommand)) then
-      raise EInvalidOperation.Create('DXP worker queue is closed');
-    WaitForWorkerCommand(DxpCommand, DxpCommand.Completed,
-      'DXP worker command wait failed');
-    if DxpCommand.ErrorMessage <> '' then
-      raise EInvalidOperation.Create(DxpCommand.ErrorMessage);
-    Result := DxpCommand.StringResult;
-  finally
-    DxpCommand.Free;
-  end;
-end;
-
 procedure TDxpEngine.ExecuteWorkerCommand(ACommand: TObject);
 var
   DxpCommand: TDxpWorkerCommand;
@@ -745,17 +559,9 @@ begin
         DxpCommand.TotalUsedSeconds);
     dwcStartThinking:
       DxpCommand.StringResult := inherited StartThinking;
-    dwcProcessData:
-      ProcessData(nil, DxpCommand.TextValue);
     dwcStop:
       DoStop;
   end;
-end;
-
-function TDxpEngine.IsWorkerThread: Boolean;
-begin
-  Result := FWorkerThreadIdValid and
-    (System.GetCurrentThreadId = FWorkerThreadId);
 end;
 
 procedure TDxpEngine.AcknowledgeGameEnd(AStopCode: Char);
@@ -1430,7 +1236,7 @@ begin
   Command.GameMinutes := AGameMinutes;
   Command.GameMoves := AGameMoves;
   Command.GameIncrementSeconds := AIncrementSeconds;
-  QueueProcedureCommand(Command);
+  FWorker.QueueProcedureCommand(Command);
 end;
 
 function TDxpEngine.GameOptions: string;
@@ -1445,7 +1251,7 @@ end;
 
 function TDxpEngine.LaunchAndInit: Boolean;
 begin
-  Result := QueueBoolCommand(TDxpWorkerCommand.Create(dwcLaunchAndInit));
+  Result := FWorker.QueueBoolCommand(TDxpWorkerCommand.Create(dwcLaunchAndInit));
 end;
 
 procedure TDxpEngine.SetClockInfo(AMovesRemaining: Integer; ARemainingSeconds,
@@ -1457,7 +1263,7 @@ begin
   Command.MovesRemaining := AMovesRemaining;
   Command.RemainingSeconds := ARemainingSeconds;
   Command.TotalUsedSeconds := ATotalUsedSeconds;
-  QueueProcedureCommand(Command);
+  FWorker.QueueProcedureCommand(Command);
 end;
 
 procedure TDxpEngine.SetGamePosition(const AStartingFEN: string; AMoves: TStrings);
@@ -1468,21 +1274,21 @@ begin
   Command.StartingFEN := AStartingFEN;
   if AMoves <> nil then
     Command.Moves.Assign(AMoves);
-  QueueProcedureCommand(Command);
+  FWorker.QueueProcedureCommand(Command);
 end;
 
 function TDxpEngine.StartThinking: string;
 begin
-  Result := QueueStringCommand(TDxpWorkerCommand.Create(dwcStartThinking));
+  Result := FWorker.QueueStringCommand(TDxpWorkerCommand.Create(dwcStartThinking));
 end;
 
 procedure TDxpEngine.Stop;
 begin
   DoRequestStop;
-  if (FWorkerQueue = nil) or (FWorkerQueue.IsClosed) then
+  if (FWorker = nil) or FWorker.IsClosed then
     DoStop
   else
-    QueueProcedureCommand(TDxpWorkerCommand.Create(dwcStop));
+    FWorker.QueueProcedureCommand(TDxpWorkerCommand.Create(dwcStop));
 end;
 
 function CreateDXPEngine(ADefinition: TExternalEngineDefinition): TGameEngine;
