@@ -4,6 +4,20 @@ ZGUI changes, newest first, starting from the GWDGUI 3.4 baseline.
 
 ## Unreleased
 
+### Tournament launch retries and log colours — 2026-12-25
+
+- Chess and draughts tournaments retry first-attempt engine launch failures
+  once after the scheduled games finish, or at the end of the current Swiss
+  round. Each retry keeps its game number, opening and colours. The original
+  diagnostics stay in the saved attempt history.
+- `query_tournament` reports `launch_retries_pending`, the number of games
+  waiting for automatic rescheduling.
+- The tournament log stays visible and resizable. Ordinary events are green,
+  warnings blue and errors red. The log summarizes recovered games and
+  remaining launch failures, including in text exports and CLI log queries.
+  The final summary also identifies referee stops and reports crashes during
+  play with their original reasons. Neither triggers an automatic retry.
+
 ### Terminal help — 2026-12-25
 
 - `zgui help` and `zgui --help` print general usage and exit without opening

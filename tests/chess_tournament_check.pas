@@ -1,7 +1,7 @@
 program chess_tournament_check;
 {$mode objfpc}{$H+}
 {$IFNDEF GWDGUI_NONINTERACTIVE_TEST}{$FATAL Use the LPI}{$ENDIF}
-uses {$IFDEF UNIX}cthreads,{$ENDIF} uEngineInstallationFixture, Interfaces,Forms,Controls,Classes,SysUtils,StdCtrls,
+uses {$IFDEF UNIX}cthreads,{$ENDIF} uEngineInstallationFixture, Interfaces,SynEdit,SynEditMiscClasses,Graphics,Forms,Controls,Classes,SysUtils,StdCtrls,
  Clipbrd,Menus,ExtCtrls,Grids,CheckLst,FPJSON,JSONParser,uChessPosition,uGamePosition,uGameGuiProfile,
  uEngineRegistry,uEngineParamsJson,uTournamentDialog,uTournamentGridModel,uTournamentResults,
  uTournamentStorage,uGameSetupTypes,uMainForm,uRunningGame,uGameOrchestrator,uChessUciEngine,
@@ -57,7 +57,9 @@ begin
     WriteLn('option name Threads type spin default 1 min 1 max 32');
     WriteLn('option name Hash type spin default 16 min 1 max 1024');WriteLn('uciok');
    end else if Line='isready' then begin
-    if Mode='launch-crash' then begin
+    if (Mode='launch-crash') or ((Mode='launch-once') and (ParamStr(3)='1') and
+       not FileExists(ParamStr(4)+'.failed')) then begin
+      if Mode='launch-once' then WriteFile(ParamStr(4)+'.failed','once');
       WriteLn(StdErr,'readyok');Write(StdErr,'fixture initialization failed');Flush(StdErr);Halt(42);
     end;
     WriteLn('readyok');
@@ -249,19 +251,27 @@ begin
   Check(TStringGrid(Reloaded.FindComponent('TournamentPairings')).RowCount=7,'Swiss rounds survive JSON reload');
  finally Reloaded.Free;D.Free;end;
 end;
-procedure CheckLogMenu(Memo:TMemo;const Name:string);
+procedure CheckLogMenu(Memo:TWinControl;const Name:string);
 var Menu:TPopupMenu;Snapshot:string;Stream:TFileStream;Saved:string;
 begin
  Memo.HandleNeeded;
  Menu:=Memo.PopupMenu;
  Check(Menu<>nil,'Log has a context menu');
- Snapshot:=Memo.Text;
+ if Memo is TSynEdit then Snapshot:=TSynEdit(Memo).Text else Snapshot:=TMemo(Memo).Text;
  Check(Length(Snapshot)>4,'Log populated before exporting');
- Memo.SelStart:=0;Memo.SelLength:=0;Menu.OnPopup(Menu);
+ if Memo is TSynEdit then TSynEdit(Memo).SelStart:=1
+ else begin TMemo(Memo).SelStart:=0;TMemo(Memo).SelLength:=0;end;
+ Menu.OnPopup(Menu);
  Check(not Menu.Items[0].Enabled,'Copy disabled without selection');
  Menu.Items[1].Click;
- Check(Memo.SelText=Snapshot,'Select All selects the complete log');
- Memo.SelStart:=0;Memo.SelLength:=4;Menu.OnPopup(Menu);
+ if Memo is TSynEdit then begin
+  Check(TrimRight(TSynEdit(Memo).SelText)=TrimRight(Snapshot),'Select all tournament events');
+  TSynEdit(Memo).SelStart:=1;TSynEdit(Memo).SelEnd:=5;
+ end else begin
+  Check(TMemo(Memo).SelText=Snapshot,'Select all game log');
+  TMemo(Memo).SelStart:=0;TMemo(Memo).SelLength:=4;
+ end;
+ Menu.OnPopup(Menu);
  Menu.Items[0].Click;
  Check(Clipboard.AsText=Copy(Snapshot,1,4),'Copy exports selection only '+Name);
  GuiTestFileName:=Directory+'/'+Name+'.txt';
@@ -275,17 +285,38 @@ begin
  finally GuiTestFileDialogResult:=-1;GuiTestFileName:='';end;
 end;
 
+procedure CheckLogColour(Log:TSynEdit;const Part:string;Colour:TColor);
+var I:Integer;Special:Boolean;Markup:TSynSelectedColor;
+begin
+ for I:=0 to Log.Lines.Count-1 do if Pos(Part,Log.Lines[I])>0 then begin
+  Markup:=TSynSelectedColor.Create;
+  try
+   Special:=False;Log.OnSpecialLineMarkup(Log,I+1,Special,Markup);
+   Check(Special and (Markup.Foreground=Colour),'Colour of '+Part);
+  finally Markup.Free;end;
+  Exit;
+ end;
+ Check(False,'Missing log line '+Part+' in '+Log.Text);
+end;
+
 procedure CheckStopAndFailure(const Mode:string);
 var H:THost;D:TTournamentDialog;Grid:TStringGrid;Tick:QWord;Keys:TStringList;I:Integer;
- Events:TMemo;FileName:string;Data,Rec:TJSONObject;Probe:TErrors;Reloaded:TTournamentDialog;Popup:TPopupMenu;
+ Events:TSynEdit;FileName:string;Data,Rec:TJSONObject;Probe:TErrors;Reloaded:TTournamentDialog;Popup:TPopupMenu;
 begin
  RegisterPeers(2,Mode);H:=THost.Create;H.Games:=TList.Create;H.Main:=TMainForm.Create(nil);
  D:=TTournamentDialog.Create(H.Main,DefaultGameVariant);Keys:=TStringList.Create;
  try
-  D.OnStartGame:=@H.Start;Configure(D,1,ChessStartingFEN);Grid:=TStringGrid(D.FindComponent('TournamentPairings'));
+  D.OnStartGame:=@H.Start;
+  if Mode='launch-once' then begin
+   for I:=0 to D.ComponentCount-1 do
+    if D.Components[I] is TRadioGroup then TRadioGroup(D.Components[I]).ItemIndex:=1;
+   Configure(D,1,'7k/8/5KQ1/8/8/8/8/8 w - - 0 1');
+  end
+  else Configure(D,1,ChessStartingFEN);
+  Grid:=TStringGrid(D.FindComponent('TournamentPairings'));
   FileName:=Directory+'/'+Mode+'.json';D.SaveTournamentToFile(FileName);
   GuiTestConfirmationResult:=mrYes;try Button(D,'Play').Click;finally GuiTestConfirmationResult:=0;end;
-  if (Mode<>'crash') and (Mode<>'launch-crash') then begin
+  if (Mode<>'crash') and (Copy(Mode,1,7)<>'launch-') then begin
    Tick:=GetTickCount64;
    repeat
     Pump(H,D);H.Main.CollectBusyEngineKeys(Keys);
@@ -296,7 +327,25 @@ begin
    Check(Keys.Count=2,'Both engines reserved before Stop');Button(D,'Stop').Click;
   end;
   Tick:=GetTickCount64;repeat Pump(H,D);until not D.IsRunning or (GetTickCount64-Tick>8000);
-  Check(not D.IsRunning and (H.Starts=1),'Stop/error finishes existing runner without automatic retry');
+  Events:=TSynEdit(D.FindComponent('TournamentEventLog'));
+  Check(not D.IsRunning and (H.Starts=1+Ord(Mode='launch-crash')+2*Ord(Mode='launch-once')),'Launch failures alone retry once: '+Mode+' '+Events.Text);
+  if Mode='launch-once' then begin
+   Check((Grid.RowCount=3) and (Grid.Cells[TournamentColResult,1]='1-0') and
+     (Grid.Cells[TournamentColResult,2]='1-0'),'Both games completed in original slots');
+   Check((Pos('Game 2 result 1-0',Events.Text)>0) and
+     (Pos('Game 2 result 1-0',Events.Text)<Pos('Warning: Rescheduled game 1',Events.Text)),
+     'Ordinary schedule completes before retry');
+   Data:=ReadTournamentDocument(FileName,gffPgn);
+   try
+    Rec:=Data.Arrays['games'].Objects[0].Objects['record'];
+    Check((Rec.Get('attempt',0)=2) and (Rec.Find('launch_diagnostics')=nil) and
+      (Pos('fixture initialization failed',Rec.Arrays['history'].AsJSON)>0),
+      'Successful retry preserves original diagnostics in history');
+    Check(Data.Arrays['games'].Objects[1].Objects['record'].Get('attempt',0)=1,'Only failed row retried');
+   finally Data.Free;end;
+   CheckLogColour(Events,'Warning: Game 1 launched after rescheduling',clBlue);
+   Exit;
+  end;
   Check(Grid.Cells[TournamentColResult,1]='*','Stop/error does not fabricate a forfeit');
   if Mode='launch-crash' then begin
    Check(Pos('exit code 42',Grid.Cells[TournamentColReason,1])>0,'Exit status in Reason: '+Grid.Cells[TournamentColReason,1]);
@@ -304,19 +353,28 @@ begin
   end else if Mode='crash' then Check(Pos('process exited',Grid.Cells[TournamentColReason,1])>0,'Crash has an explicit row error')
   else if Mode='silent' then Check(Grid.Cells[TournamentColReason,1]='Referee stopped tournament','Stop has an explicit unfinished row reason: '+Grid.Cells[TournamentColReason,1])
   else Check(Grid.Cells[TournamentColReason,1]='Referee stopped tournament','Stop during initialization retains the referee reason: '+Grid.Cells[TournamentColReason,1]);
-  for I:=1 to 20 do Pump(H,D);Check(H.Starts=1,'Repeated timer ticks never retry a failed attempt');
+  for I:=1 to 20 do Pump(H,D);Check(H.Starts=1+Ord(Mode='launch-crash'),'No repeated retry');
   H.Main.CollectBusyEngineKeys(Keys);Check(Keys.Count=0,'Stopped/failed workers release reservations');
-  Events:=TMemo(D.FindComponent('TournamentEventLog'));
+  Events:=TSynEdit(D.FindComponent('TournamentEventLog'));
   Check(Events.ReadOnly and (Pos('Game 1 started:',Events.Text)>0) and
     (Pos('Game 1 result *',Events.Text)>0),'Start and unresolved result recorded: '+Events.Text);
   if Mode='launch-crash' then begin
    Check(Pos('exit code 42',Events.Text)>0,'Failure logged');
+   CheckLogColour(Events,'Play started',clGreen);
+   CheckLogColour(Events,'Warning: Rescheduled game 1',clBlue);
+   CheckLogColour(Events,'Error: Game 1 failed to launch after rescheduling',clRed);
    { GTK needs a visible window to own the clipboard. }
    H.Main.Show;D.Show;Application.ProcessMessages;
    CheckLogMenu(Events,'events');
    CheckLogMenu(TMemo(H.Main.FindComponent('GameLogMemo')),'match');
   end;
-  if Mode='silent' then Check(Pos('Referee stopped tournament',Events.Text)>0,'Stop logged');
+  if (Mode='silent') or (Mode='init-stop') then
+   CheckLogColour(Events,'Warning: Game 1 stopped by the referee',clBlue);
+  if Mode='crash' then begin
+   CheckLogColour(Events,'Error: Game 1 result *',clRed);
+   CheckLogColour(Events,'Error: Game 1 ended without a result - ',clRed);
+   Check(Pos('process exited',Events.Lines[Events.Lines.Count-2])>0,'Summary preserves engine exit reason');
+  end;
   D.SetSelectedResult('1/2-1/2');D.SaveTournamentToFile(FileName);
   Data:=ReadTournamentDocument(FileName,gffPgn);
   try
@@ -344,7 +402,7 @@ begin
    Rec:=TJSONObject(TJSONObject(TJSONArray(Data.Find('games'))[0]).Find('record'));
    if Mode='launch-crash' then Check((Rec.Find('launch_diagnostics')=nil) and
     (Pos('fixture initialization failed',Rec.Arrays['history'].AsJSON)>0),'Reschedule archives diagnostic');
-   Check((Rec.Get('attempt',0)=2) and (TJSONArray(Rec.Find('history')).Count=1),'Reschedule keeps failed attempt history');
+   Check((Rec.Get('attempt',0)=2+Ord(Mode='launch-crash')) and (TJSONArray(Rec.Find('history')).Count=1+Ord(Mode='launch-crash')),'Reschedule keeps failed attempt history');
   finally Data.Free;end;
   Check((Grid.Cells[TournamentColResult,1]='*') and (Grid.Cells[TournamentColReason,1]=''),'Explicit reschedule clears the row for another attempt');
  finally D.Free;H.Main.Free;Keys.Free;H.Games.Free;H.Free;end;
@@ -362,7 +420,7 @@ begin
  HadParams:=FileExists(ParamsFile);if HadParams then ParamsSaved:=Contents(ParamsFile);
  try
   WriteLn('Chess Swiss/settings checks');Flush(Output);CheckSwissAndValidation;
-  WriteLn('Chess Stop/error checks');Flush(Output);CheckStopAndFailure('silent');CheckStopAndFailure('init-stop');CheckStopAndFailure('crash');CheckStopAndFailure('launch-crash');
+  WriteLn('Chess Stop/error checks');Flush(Output);CheckStopAndFailure('silent');CheckStopAndFailure('init-stop');CheckStopAndFailure('crash');CheckStopAndFailure('launch-crash');CheckStopAndFailure('launch-once');
   WriteLn('Chess concurrent round robin');Flush(Output);CheckTournament(False);
   if ParamCount>=2 then begin
    WriteLn('Stockfish/Arasan double round robin');Flush(Output);CheckTournament(True);

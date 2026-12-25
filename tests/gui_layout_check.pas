@@ -1,6 +1,6 @@
 program gui_layout_check;
 {$mode objfpc}{$H+}
-uses {$IFDEF UNIX}cthreads,{$ENDIF} Interfaces,uGuiLayoutTestWatch,Forms,Classes,SysUtils,Controls,StdCtrls,
+uses {$IFDEF UNIX}cthreads,{$ENDIF} Interfaces,SynEdit,uGuiLayoutTestWatch,Forms,Classes,SysUtils,Controls,StdCtrls,
  Math,ComCtrls,Graphics,ExtCtrls,LCLIntf,LCLType,uGuiLayout,uGuiDialogs,uGamePosition,uChessPosition,
  uDraughtsPosition,uGameGuiProfile,uEngineEditForm,uEnginesDialog,uGameSetupForm,
  uTournamentDialog,uPreferencesForm,uDatabaseForm,uDraughtsPositionSetupForm,uMainForm,
@@ -114,16 +114,12 @@ begin
   F.Show;for I:=1 to 10 do begin Pump;Sleep(5);end;
   if F is TTournamentDialog then begin
    Inspect(F,F);
-   with TMemo(F.FindComponent('TournamentEventLog')) do begin
+   with TSynEdit(F.FindComponent('TournamentEventLog')) do begin
      Check(Visible and (Height>0),'Tournament log visible by default');
      Tab:=Parent.Height;
      TSplitter(F.FindComponent('TournamentLogSplitter')).MoveSplitter(-20);Pump;
      Check(Parent.Height>Tab,'Divider enlarges log');
-     Tab:=Parent.Height;
-     TButton(F.FindComponent('TournamentLogToggle')).Click;Pump;
-     Check(not Visible,'Collapse tournament log');
-     TButton(F.FindComponent('TournamentLogToggle')).Click;Pump;
-     Check(Visible and (Parent.Height=Tab),'Reopening restores resized log height');
+     Check(F.FindComponent('TournamentLogToggle')=nil,'Tournament log always shown');
      Check(TSplitter(F.FindComponent('TournamentLogSplitter')).ResizeControl=Parent,'Divider remains attached to log');
    end;
    Inspect(F,F);

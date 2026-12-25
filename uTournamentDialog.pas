@@ -5,12 +5,15 @@ unit uTournamentDialog;
 interface
 
 uses
-  FPJSON,uEngineInstances,uTimeForfeit, uTournamentFileLocks,uSprt,uSprtPanel,uTournamentPairResults,
+  SynEdit, SynEditMiscClasses, FPJSON,uEngineInstances,uTimeForfeit, uTournamentFileLocks,uSprt,uSprtPanel,uTournamentPairResults,
   CheckLst, uGuiLayout, Classes, Contnrs, Controls, ExtCtrls, Forms, Grids, StdCtrls, SysUtils,
   Menus, SyncObjs, Types, uEngineRegistry, uGameSetupTypes, uTournamentGameRecord,
   uGameGuiProfile,uGamePosition,uGameOrchestrator;
 
 type
+  TPlayEvent = (peNone, peLaunchFailed, peRetryPending, peRecovered, peRetryFailed,
+    peRefereeStop, pePlayError);
+
   TTournamentRunningGame = class
   public
     Active: Boolean;
@@ -101,11 +104,11 @@ type
     FConcurrentGamesEdit: TEdit;
     FIncrementEdit: TEdit;
     FIncrementModeCombo: TComboBox;
-    FEventLog:TMemo;
-    FLogToggle:TButton;
+    FEventLog:TSynEdit;
+    FPlayEvents:array of TPlayEvent;
+    FRetryPass:Boolean;
     FLogSplitter:TSplitter;
     FLogPanel:TGuiCompositePanel;
-    FLogHeight:Integer;
     FInvalidationPanel: TPanel;
     FLoadingTournament: Boolean;
     FReadOnly:Boolean;
@@ -205,7 +208,11 @@ type
     procedure LeaveEngineQueue;
     procedure LogEvent(const AText:string);
     procedure LogResult(Row:Integer);
-    procedure ToggleLog(Sender:TObject);
+    procedure MarkLogLine(Sender:TObject;Line:Integer;var Special:Boolean;Markup:TSynSelectedColor);
+    procedure RescheduleRow(Row:Integer);
+    function LaunchRetryPending(Row:Integer):Boolean;
+    function ScheduleLaunchRetries(LatestRound:Integer):Boolean;
+    procedure SummarizePlay;
     procedure SizeLog;
     procedure StartFailure(ARow: Integer; const AReason: string);
     procedure StopRunningGames(const AReason:string='Tournament stopped');
@@ -271,7 +278,7 @@ implementation
 
 uses uEngineInstallation,
   uGameDocumentContext, Dialogs, SHA1, Graphics, JSONParser, Math, LazFileUtils,
-  uGuiDialogs, uMainForm, uRunningGame, uTournamentGridModel, uTournamentModel,
+  uGuiDialogs, uLogMenu, uNotationStyles, uMainForm, uRunningGame, uTournamentGridModel, uTournamentModel,
   uTournamentPairing, uTournamentResults, uTournamentTypes, uTournamentStorage,
   uAtomicFile, uTournamentBallot, uGameTreePdn, uDraughtsPdn, LazLoggerBase, uTournamentEngineQueue;
 
@@ -663,19 +670,23 @@ begin
   EnginePanel.BevelOuter := bvNone;
   EnginePanel.BorderSpacing.Around := 8;
 
-  FLogToggle:=TButton.Create(Self);
-  FLogToggle.Name:='TournamentLogToggle';
-  FLogToggle.Parent:=EnginePanel;
-  FLogToggle.Align:=alBottom;
-  FLogToggle.Caption:='Tournament log v';
-  FLogToggle.OnClick:=@ToggleLog;
-  FEventLog:=TMemo.Create(Self);
+  FEventLog:=TSynEdit.Create(Self);
   FEventLog.Name:='TournamentEventLog';
   FEventLog.Parent:=FLogPanel;
   FEventLog.Align:=alClient;
   FEventLog.ReadOnly:=True;
   FEventLog.ScrollBars:=ssAutoBoth;
-  FEventLog.WordWrap:=False;
+  FEventLog.Gutter.Visible:=False;
+  FEventLog.RightGutter.Visible:=False;
+  FEventLog.RightEdge:=0;
+  FEventLog.WantTabs:=False;
+  FEventLog.Color:=clWhite;
+  FEventLog.ParentFont:=False;
+  FEventLog.Font.Name:=DefaultNotationFontName;
+  FEventLog.Font.Size:=DefaultNotationFontSize;
+  FEventLog.Font.Quality:=fqDefault;
+  FEventLog.Font.Color:=clGreen;
+  FEventLog.OnSpecialLineMarkup:=@MarkLogLine;
   AttachLogMenu(FEventLog,'tournament-log.txt');
   SizeLog;
 
@@ -1463,7 +1474,7 @@ begin
     on E: Exception do
     begin
       FStorageError := E.Message;
-      LogEvent('Save failed: '+FStorageError);
+      LogEvent('Error: Save failed: '+FStorageError);
       FRunning := False;
       LeaveEngineQueue;
       if FTimer <> nil then
@@ -1927,7 +1938,7 @@ begin
  SetLength(Result,N);
 end;
 function TTournamentDialog.MatchSnapshot(const Engine1Key,Engine2Key:string;IncludePairs:Boolean):TJSONObject;
-var Row,Total,Done,ActiveCount,Pending,Unresolved,Wins,Draws,Losses,Manual,Pairs,I,N:Integer;
+var Row,Total,Done,ActiveCount,Pending,Unresolved,Retries,Wins,Draws,Losses,Manual,Pairs,I,N:Integer;
  R:TTournamentGameRecord;FirstReason,AttentionReason,Reason,State,Err:string;
  Rows:TComparisonRows;OpeningPairs:TSprtPairs;Score:Double;Known:Boolean;
 begin
@@ -1935,10 +1946,11 @@ begin
  if (Engine1Key=Engine2Key) or (Total<>2*N) or (FGameRecords.Count<Total) then raise EInvalidOperation.Create('MATCH_CHANGED');
  Rows:=ComparisonRows;
  OpeningPairs:=CollectComparisonPairs(Rows,Engine1Key,Engine2Key,FBallotPositions,True);
- Done:=0;ActiveCount:=0;Pending:=0;Unresolved:=0;Wins:=0;Draws:=0;Losses:=0;Manual:=0;Pairs:=0;
+ Done:=0;ActiveCount:=0;Pending:=0;Unresolved:=0;Retries:=0;Wins:=0;Draws:=0;Losses:=0;Manual:=0;Pairs:=0;
  FirstReason:='';AttentionReason:='';Err:=FStorageError;
  for Row:=1 to Total do begin
   R:=TTournamentGameRecord(FGameRecords[Row-1]);
+  if LaunchRetryPending(Row) then Inc(Retries);
   Score:=CandidateScore(Rows[Row-1].Outcome,Rows[Row-1].WhiteKey=Engine1Key);Known:=Score>=0;
   Reason:=Trim(FGrid.Cells[TournamentColReason,Row]);
   if (FirstReason='') and (Reason<>'') then FirstReason:=Reason;
@@ -1962,6 +1974,7 @@ begin
  end;
  Result:=TJSONObject.Create;Result.Add('state',State);Result.Add('reason',Reason);Result.Add('games_total',Total);
  Result.Add('games_completed',Done);Result.Add('games_active',ActiveCount);Result.Add('games_pending',Pending);
+ Result.Add('launch_retries_pending',Retries);
  Result.Add('unresolved_games',Unresolved);Result.Add('wins',Wins);Result.Add('draws',Draws);Result.Add('losses',Losses);
  Result.Add('referee_results',Manual);Result.Add('pairs_total',N);Result.Add('pairs_completed',Pairs);
  if FInstances<>nil then Result.Add('instance_preparation',FInstances.Status);
@@ -2301,10 +2314,23 @@ begin
     SetSelectedResult(TMenuItem(Sender).Caption);
 end;
 
+procedure TTournamentDialog.RescheduleRow(Row:Integer);
+var I:Integer;Running:TTournamentRunningGame;
+begin
+  for I := 0 to FRunningGames.Count - 1 do
+  begin
+    Running := TTournamentRunningGame(FRunningGames[I]);
+    if Running.Row = Row then
+    begin Running.PendingCapture := False; Running.Active := False; Running.GameId := 0; end;
+  end;
+  GameRecord(Row).Reschedule;
+  FGrid.Cells[TournamentColResult, Row] := '*';
+  FGrid.Cells[TournamentColReason, Row] := '';
+end;
+
 procedure TTournamentDialog.RescheduleSelectedGame(Sender: TObject);
 var
-  Row, I: Integer;
-  Running: TTournamentRunningGame;
+  Row: Integer;
 begin
   if FReadOnly or (FStorageError <> '') then Exit;
   Row := FGrid.Row;
@@ -2315,16 +2341,9 @@ begin
   if not TournamentGridHasPairingAtRow(FGrid, Row) then
     Exit;
 
-  for I := 0 to FRunningGames.Count - 1 do
-  begin
-    Running := TTournamentRunningGame(FRunningGames[I]);
-    if Running.Row = Row then
-    begin Running.PendingCapture := False; Running.Active := False; Running.GameId := 0; end;
-  end;
-  GameRecord(Row).Reschedule;
+  if Row<Length(FPlayEvents) then FPlayEvents[Row]:=peNone;
+  RescheduleRow(Row);
   LogEvent('Referee rescheduled game '+IntToStr(Row));
-  FGrid.Cells[TournamentColResult, Row] := '*';
-  FGrid.Cells[TournamentColReason, Row] := '';
   FGrid.Invalidate;
   UpdateCrossTable;
   UpdateButtons;
@@ -2944,6 +2963,8 @@ begin
     AutoSaveTournament;
     if FStorageError<>'' then begin AMessage:=FStorageError;Exit(tsrFailed);end;
     FInstanceError:='';FreeAndNil(FInstances);
+    FPlayEvents:=nil;SetLength(FPlayEvents,FGrid.RowCount);
+    FRetryPass:=False;
     FCloseStopped:=False;FRunning:=True;FLastGameStartTick:=0;
     LogEvent('Play started - '+TournamentName);
     StartPendingGames;
@@ -2977,7 +2998,7 @@ begin
   if FInstances<>nil then FInstances.Cancel;
   for Row:=1 to FGrid.RowCount-1 do if Copy(FGrid.Cells[TournamentColReason,Row],1,26)='Preparing engine instances' then FGrid.Cells[TournamentColReason,Row]:='';
   FRunning:=False;FCloseStopped:=False;FRefereeStopPending:=True;
-  LogEvent('Referee stopped tournament');
+  LogEvent('Warning: Referee stopped tournament');
   StopRunningGames('Referee stopped tournament');
   FTimer.Enabled:=ActiveRunningGameCount>0;
   ReleaseIdleInstances;
@@ -3147,36 +3168,23 @@ begin
 end;
 
 procedure TTournamentDialog.SizeLog;
-var H,W,ButtonHeight:Integer;
+var H:Integer;
 begin
   H:=MeasureGuiText('Ag',FEventLog.Font).cy;
-  FLogToggle.GetPreferredSize(W,ButtonHeight,True);
-  FLogToggle.Height:=Max(H+12,ButtonHeight);
+  if FLogPanel.Constraints.MinHeight=0 then FLogPanel.Height:=4*H;
   FLogPanel.Constraints.MinHeight:=3*H;
-  if FLogHeight=0 then begin
-    FLogHeight:=4*H;
-    FLogPanel.Height:=FLogHeight;
-  end;
 end;
 
-procedure TTournamentDialog.ToggleLog(Sender:TObject);
+procedure TTournamentDialog.MarkLogLine(Sender:TObject;Line:Integer;var Special:Boolean;Markup:TSynSelectedColor);
+var S:string;
 begin
-  if FLogPanel.Visible then begin
-    FLogHeight:=FLogPanel.Height;
-    FLogSplitter.Visible:=False;
-    FLogPanel.Visible:=False;
-    FEventLog.Visible:=False;
-    FLogToggle.Caption:='Tournament log >';
-  end else begin
-    FLogToggle.Caption:='Tournament log v';
-    if FLogHeight>0 then FLogPanel.Height:=FLogHeight;
-    FLogPanel.Visible:=True;
-    FEventLog.Visible:=True;
-    FLogSplitter.Top:=FLogPanel.Top-FLogSplitter.Height;
-    FLogSplitter.Visible:=True;
-    FEventLog.SelStart:=Length(FEventLog.Text);
-  end;
-  RefreshLayout;
+  if (Line<1) or (Line>FEventLog.Lines.Count) then Exit;
+  S:=FEventLog.Lines[Line-1];
+  { The date, time with milliseconds and separating space occupy 24 bytes. }
+  Special:=True;
+  if Copy(S,25,6)='Error:' then Markup.Foreground:=clRed
+  else if Copy(S,25,8)='Warning:' then Markup.Foreground:=clBlue
+  else Markup.Foreground:=clGreen;
 end;
 
 procedure TTournamentDialog.LogEvent(const AText:string);
@@ -3188,32 +3196,48 @@ begin
   try
     if FEventLog.Lines.Count>=2000 then
       for I:=1 to 200 do FEventLog.Lines.Delete(0);
-    FEventLog.Lines.Add(FormatDateTime('yyyy-mm-dd hh:nn:ss.zzz',Now)+' '+Line);
+    Line:=FormatDateTime('yyyy-mm-dd hh:nn:ss.zzz',Now)+' '+Line;
+    if (FEventLog.Lines.Count=1) and (FEventLog.Lines[0]='') then FEventLog.Lines[0]:=Line
+    else FEventLog.Lines.Add(Line);
   finally FEventLog.Lines.EndUpdate;end;
-  if FEventLog.Visible and (FEventLog.SelLength=0) then
-    FEventLog.SelStart:=Length(FEventLog.Text);
+  FEventLog.ClearUndo;
+  if not FEventLog.SelAvail then
+    FEventLog.TopLine:=Max(1,FEventLog.Lines.Count-FEventLog.LinesInWindow+1);
 end;
 
 function TTournamentDialog.EventLogSnapshot:TJSONArray;
-var Lines:TStringList;I:Integer;
+var I:Integer;
 begin
-  { Read the memo once, even when it contains thousands of events. }
-  Lines:=TStringList.Create;
+  Result:=TJSONArray.Create;
   try
-    Lines.Text:=FEventLog.Text;
-    Result:=TJSONArray.Create;
-    try
-      for I:=0 to Lines.Count-1 do Result.Add(Lines[I]);
-    except Result.Free;raise;end;
-  finally Lines.Free;end;
+    for I:=0 to FEventLog.Lines.Count-1 do
+      if FEventLog.Lines[I]<>'' then Result.Add(FEventLog.Lines[I]);
+  except Result.Free;raise;end;
 end;
 
 procedure TTournamentDialog.LogResult(Row:Integer);
-var Detail,Reason:string;
+var Detail,Reason:string;Event:TPlayEvent;R:TTournamentGameRecord;
 begin
+  R:=GameRecord(Row);
   Detail:='Game '+IntToStr(Row)+' result '+FGrid.Cells[TournamentColResult,Row];
   Reason:=FGrid.Cells[TournamentColReason,Row];
   if Reason<>'' then Detail+=' - '+Reason;
+  Event:=peNone;
+  if R.CaptureError<>'' then Event:=pePlayError
+  else if FGrid.Cells[TournamentColResult,Row]='*' then begin
+    { Only a runner launch diagnostic qualifies for automatic replay. }
+    if Reason='Referee stopped tournament' then Event:=peRefereeStop
+    else if R.LaunchDiagnostics<>'' then begin
+      if (Row<Length(FPlayEvents)) and (FPlayEvents[Row]=peRetryPending) then Event:=peRetryFailed
+      else Event:=peLaunchFailed;
+    end else Event:=pePlayError;
+  end else if (Row<Length(FPlayEvents)) and (FPlayEvents[Row]=peRetryPending) then
+    Event:=peRecovered;
+  if Row<Length(FPlayEvents) then FPlayEvents[Row]:=Event;
+  case Event of
+    peRefereeStop: Detail:='Warning: '+Detail;
+    pePlayError,peLaunchFailed,peRetryFailed: Detail:='Error: '+Detail;
+  end;
   LogEvent(Detail);
 end;
 
@@ -3288,7 +3312,7 @@ begin
  Result:=True;
  except on E:Exception do begin
   FInstanceError:=E.Message;FRunning:=False;LeaveEngineQueue;
-  LogEvent('Engine instance preparation failed: '+FInstanceError);
+  LogEvent('Error: Engine instance preparation failed: '+FInstanceError);
   for I:=1 to FGrid.RowCount-1 do
    if TournamentGridHasPairingAtRow(FGrid,I) and not IsRowRunning(I) and
       not TournamentResultIsKnown(ParseTournamentResult(FGrid.Cells[TournamentColResult,I],FProfile.FileFormat)) and
@@ -3296,6 +3320,73 @@ begin
      FGrid.Cells[TournamentColReason,I]:=InstanceFailurePrefix+FInstanceError;
   ReleaseIdleInstances;Result:=False;
  end;end;
+end;
+
+function TTournamentDialog.LaunchRetryPending(Row:Integer):Boolean;
+var R:TTournamentGameRecord;
+begin
+  Result:=False;
+  if FRetryPass or not FRunning or FClosing or FReadOnly or FRefereeStopPending or
+     (FStorageError<>'') or (FInstanceError<>'') or (Row>=Length(FPlayEvents)) or
+     (FPlayEvents[Row]<>peLaunchFailed) then Exit;
+  R:=GameRecord(Row);
+  Result:=(R.Attempt=1) and (R.LaunchDiagnostics<>'') and (R.CaptureError='') and
+    (R.ManualResult='') and (FGrid.Cells[TournamentColResult,Row]='*');
+end;
+
+function TTournamentDialog.ScheduleLaunchRetries(LatestRound:Integer):Boolean;
+var Row:Integer;
+begin
+  Result:=False;
+  if FRetryPass then Exit;
+  for Row:=1 to High(FPlayEvents) do if FPlayEvents[Row]=peLaunchFailed then begin
+    if not LaunchRetryPending(Row) or
+       ((LatestRound>0) and (StrToIntDef(FGrid.Cells[TournamentColRound,Row],0)<>LatestRound)) then begin
+      FPlayEvents[Row]:=peNone;
+      Continue;
+    end;
+    RescheduleRow(Row);
+    FPlayEvents[Row]:=peRetryPending;
+    LogEvent('Warning: Rescheduled game '+IntToStr(Row)+' after engine launch failure');
+    Result:=True;
+  end;
+  FRetryPass:=True;
+  if Result then begin
+    FGrid.Invalidate;
+    UpdateCrossTable;
+    AutoSaveTournament;
+  end;
+end;
+
+procedure TTournamentDialog.SummarizePlay;
+var Row:Integer;Recovered,Failed,Stopped,Unretried:string;
+  procedure AppendNumber(var List:string);
+  begin
+    if List<>'' then List:=List+', ';
+    List:=List+IntToStr(Row);
+  end;
+  procedure Report(const Severity,List,MessageText:string);
+  begin
+    if List='' then Exit;
+    if Pos(',',List)>0 then LogEvent(Severity+': Games '+List+MessageText)
+    else LogEvent(Severity+': Game '+List+MessageText);
+  end;
+begin
+  Recovered:='';Failed:='';Stopped:='';Unretried:='';
+  for Row:=1 to High(FPlayEvents) do
+    case FPlayEvents[Row] of
+      peLaunchFailed: AppendNumber(Unretried);
+      peRecovered: AppendNumber(Recovered);
+      peRetryFailed: AppendNumber(Failed);
+      peRefereeStop: AppendNumber(Stopped);
+      pePlayError: LogEvent('Error: Game '+IntToStr(Row)+' ended without a result - '+
+        FGrid.Cells[TournamentColReason,Row]);
+    end;
+  Report('Warning',Recovered,' launched after rescheduling');
+  Report('Warning',Stopped,' stopped by the referee');
+  Report('Error',Unretried,' failed to launch');
+  Report('Error',Failed,' failed to launch after rescheduling');
+  FPlayEvents:=nil;
 end;
 
 procedure TTournamentDialog.StartPendingGames;
@@ -3326,7 +3417,7 @@ begin
     if not PrepareInstances then Exit;
   except on E: Exception do begin
     FStorageError := E.Message; FRunning := False;
-    LogEvent('Scheduling failed: '+FStorageError);
+    LogEvent('Error: Scheduling failed: '+FStorageError);
     LeaveEngineQueue; UpdateButtons; Exit;
   end; end;
   if ActiveRunningGameCount >= MaxGames then begin LeaveEngineQueue; Exit; end;
@@ -3399,8 +3490,10 @@ begin
     RequestKeys.Free;
     BusyEngineKeys.Free;
   end;
-  if (not StartedAny) and (ActiveRunningGameCount = 0) and
+  if FRunning and (not StartedAny) and (ActiveRunningGameCount = 0) and
     (FindNextUnplayedRow = 0) then begin
+    if ScheduleLaunchRetries(LatestRound) then Exit;
+    SummarizePlay;
     FRunning := False;
     LeaveEngineQueue;
     FTimer.Enabled := False;
@@ -3516,7 +3609,10 @@ begin
     Caption := Caption + ' - settings changed';
   if FStartStopButton <> nil then
   begin
-    if ActiveRunningGameCount=0 then FRefereeStopPending:=False;
+    if FRefereeStopPending and (ActiveRunningGameCount=0) then begin
+      FRefereeStopPending:=False;
+      SummarizePlay;
+    end;
     FStartStopButton.Enabled := (not FReadOnly) and (not FRunning) and (not FRefereeStopPending) and
       (not PendingInvalidatingChange) and (not TournamentPairingGridIsEmpty(FGrid));
     FStopButton.Enabled := (FRunning or (ActiveRunningGameCount>0)) and

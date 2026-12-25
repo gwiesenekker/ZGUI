@@ -1,6 +1,6 @@
 program interactive_cli_gui_check;
 {$mode objfpc}{$H+}
-uses {$IFDEF UNIX}cthreads,{$ENDIF} uEngineInstances,uEngineInstallationFixture, uCliProtocolOutput,Interfaces,Forms,Classes,SysUtils,Controls,StdCtrls,
+uses {$IFDEF UNIX}cthreads,{$ENDIF} uEngineInstances,uEngineInstallationFixture, uCliProtocolOutput,Interfaces,SynEdit,Forms,Classes,SysUtils,Controls,StdCtrls,
  ExtCtrls,Grids,Dialogs,Menus,uEnginesDialog,FPJSON,JSONParser,uMainForm,uSprtPanel,uSprt,uTournamentDialog,uTournamentHostForm,
  uTournamentStorage,uGamePosition,uChessPosition,uDraughtsPosition,uGameGuiProfile,
  uEngineRegistry,uEngineParamsJson,uGameSetupTypes,uDraughtsHubEngine,uChessUciEngine,uGuiDialogs,
@@ -16,6 +16,7 @@ begin
   try
     while not EOF(Input) do begin
       ReadLn(L);
+      if (L='init') and FileExists('fail-test-init') then Halt(42);
       if L='level depth=99' then Hang:=True;
       if L='uci' then begin WriteLn('id name Mixed UCI');WriteLn('uciok');end
       else if L='hub' then begin WriteLn('id name=Mixed version=1');WriteLn('wait');end
@@ -100,6 +101,45 @@ begin
  J:=Response('query_tournament id='+IntToStr(Id),'OK');
  try Check(J.Get('games_active',-1)=0,'Stopped tournament remains queryable with no active games');finally J.Free;end;
 end;
+procedure CheckHubLaunchFailure;
+var Engines:TExternalEngineList;Fixture,Query:string;D:TTournamentDialog;
+ Grid:TStringGrid;J:TJSONObject;Tick:QWord;Overridden:Boolean;
+begin
+ Engines:=TExternalEngineList.Create;
+ try
+  LoadExternalEngines(EnginesJsonFileName,Engines);
+  Fixture:=ExtractFilePath(Engines[2].ExePath)+'fail-test-init';
+ finally Engines.Free;end;
+ WriteTextFileAtomically(Fixture,'fail');
+ try
+  J:=Response('run_tournament engine1_id=3 engine2_id=4 fixed_depth=3','OK');
+  try Query:='query_tournament id='+IntToStr(J.Get('tournament',0))+' pairs=true log=true';
+  finally J.Free;end;
+  D:=Main.TournamentHost.Dialogs[Main.TournamentHost.Count-1];
+  Grid:=TStringGrid(D.FindComponent('TournamentPairings'));
+  Tick:=GetTickCount64;Overridden:=False;
+  while D.IsRunning and (GetTickCount64-Tick<15000) do begin
+   Pump;
+   if not Overridden and (Pos('CLI Draughts',Grid.Cells[TournamentColReason,1])>0) then begin
+    J:=Response(Query,'OK');
+    try Check(J.Get('launch_retries_pending',-1)=1,'One failed launch waiting for retry');finally J.Free;end;
+    Grid.Row:=1;D.SetSelectedResult('1-1');Overridden:=True;
+    J:=Response(Query,'OK');
+    try Check(J.Get('launch_retries_pending',-1)=0,'Referee result removes pending retry');finally J.Free;end;
+   end;
+  end;
+  Check(Overridden and not D.IsRunning,'Hub launch retries finish after referee decision');
+  J:=Response(Query,'OK');
+  try
+   Check(J.Get('launch_retries_pending',-1)=0,'Second launch failure is final');
+   Check((J.Get('state','')='attention') and (J.Get('referee_results',0)=1) and
+    (J.Get('unresolved_games',0)=1) and (J.Get('pairs_completed',-1)=0),'Hub retry preserves referee score');
+   Check((Pos('Error: Game 2 failed to launch after rescheduling',J.Arrays['log'].AsJSON)>0) and
+     (Pos('Rescheduled game 1',J.Arrays['log'].AsJSON)=0),'Only unresolved Hub failure retried');
+  finally J.Free;end;
+ finally DeleteFile(Fixture);end;
+end;
+
 procedure CheckDepthTimeout(First:Integer);
 var J:TJSONObject;D:TTournamentDialog;Grid:TStringGrid;Id,I:Integer;Tick:QWord;Reason:string;
 begin
@@ -280,7 +320,7 @@ function PairScores(J:TJSONObject;Index:Integer):TJSONArray;
 begin Result:=TJSONArray(PairEntry(J,Index).Find('results'));end;
 procedure PairDetails(Id:Integer;D:TTournamentDialog;V:TGameVariant;const Engine1:string);
 var J,Plain,Disabled:TJSONObject;Entries:TJSONArray;I:Integer;Grid:TStringGrid;Setup:TGameSetup;
- Base,Round2,Round4,OpeningFen:string;Events:TMemo;
+ Base,Round2,Round4,OpeningFen:string;Events:TSynEdit;
  procedure SetLoss(Row:Integer);
  begin
   Grid.Row:=Row;D.GameSetupForRow(Row,Setup);
@@ -292,13 +332,14 @@ begin
  Plain:=Response('query_tournament id='+IntToStr(Id),'OK');
  Disabled:=Response('query_tournament id='+IntToStr(Id)+' pairs=false sprt=false log=false','OK');
  try
+  Check(Plain.Get('launch_retries_pending',-1)=0,'Plain query includes retry count');
   Check((Plain.Find('sprt')=nil) and (Plain.Find('pairs')=nil) and (Plain.Find('log')=nil) and (Plain.AsJSON=Disabled.AsJSON),'Omitted/false options preserve the existing response');
  finally Disabled.Free;Plain.Free;end;
  Error('query_tournament id='+IntToStr(Id)+' log=1','BAD_ARGUMENT');
  J:=Response('query_tournament id='+IntToStr(Id)+' log=TRUE','OK');
  try
   Entries:=TJSONArray(J.Find('log'));
-  Events:=TMemo(D.FindComponent('TournamentEventLog'));
+  Events:=TSynEdit(D.FindComponent('TournamentEventLog'));
   Check((Entries.Count>0) and (Entries.Count=Events.Lines.Count),'All retained events returned');
   for I:=0 to Entries.Count-1 do Check(Entries.Strings[I]=Events.Lines[I],'Log matches tab in order');
  finally J.Free;end;
@@ -657,7 +698,7 @@ begin
    LocaleSettings;RelativeBallot;ConfigurationChecks;RegistryChecks;Check(Main.TournamentHost.Count=0,'Registry errors create no tabs');
    Match(Chess,'CLI Chess 0','CLI Chess 1');Match(Draughts,'CLI Draughts 2','CLI Draughts 3');
    ConcurrentMatch(Chess,'CLI Chess 0','CLI Chess 1');ConcurrentMatch(Draughts,'CLI Draughts 2','CLI Draughts 3');
-   CheckDepthTimeout(1);CheckDepthTimeout(3);
+   CheckDepthTimeout(1);CheckDepthTimeout(3);CheckHubLaunchFailure;
    GuiTestConfirmationOnShow:=@Probe.Show;
    try ShowGuiOkDialog(Main,'Modal test','Commands must return BUSY');finally GuiTestConfirmationOnShow:=nil;end;
    J:=Response('list_engines','OK');J.Free;

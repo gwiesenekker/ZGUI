@@ -12,7 +12,7 @@ uses
   uGameOrchestrator, uGameRunnerThread, uRunningGame, uGameSetupForm, uGameSetupTypes,
   uEngineParamsJson, uEngineRegistry, uDraughtsPdn, uPdnOpenDialog, uThreadMessageQueue, uGameGuiMessages, uAnalysisCoordinator,
   uTournamentDialog, uPvBrowser, uPvSnapshot, uAnalyzerRunnerThread,
-  uGuiDialogs, uManualForm, uAppInfo, uDatabaseForm, uGameTree, uGameTreeActor, uGameTreeBuilder,
+  uGuiDialogs, uLogMenu, uManualForm, uAppInfo, uDatabaseForm, uGameTree, uGameTreeActor, uGameTreeBuilder,
   uGameTreePdn, uNotationPresentation, uGameNotationView, uDisplayedPosition, uGameTreeSearchRef, uGameTreeView, uDraughtsPositionSetupForm,
   uPreferences, uPreferencesForm, uScoreHistoryControl, uScoreHistoryForm, uGameMoveHistory;
 
