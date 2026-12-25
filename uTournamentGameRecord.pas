@@ -22,6 +22,9 @@ type
     FHistory: TJSONArray;
     function CurrentJson: TJSONObject;
   public
+    WhiteOptions,BlackOptions:string;
+    LaunchOrder:Int64;
+    WhiteOriginalId,BlackOriginalId:string;
     PlayEvent:TPlayEvent; // Current play session only.
     constructor Create;
     destructor Destroy; override;
@@ -54,7 +57,7 @@ type
     property PlayedResult: string read FPlayedResult;
   end;
 implementation
-uses Classes, SysUtils, StrUtils, uDraughtsPdn, uPdnText, uTournamentStorage, uChessTournamentNotation;
+uses JSONParser,Classes, SysUtils, StrUtils, uDraughtsPdn, uPdnText, uTournamentStorage, uChessTournamentNotation;
 
 constructor TTournamentGameRecord.Create;
 begin
@@ -87,6 +90,11 @@ var Info:TJSONObject;
 begin
   Result := TJSONObject.Create;
   Result.Add('attempt', FAttempt);
+  Result.Add('white_original_id',WhiteOriginalId);
+  Result.Add('black_original_id',BlackOriginalId);
+  if LaunchOrder>0 then Result.Add('launch_order',LaunchOrder);
+  if WhiteOptions<>'' then Result.Add('white_option_hashes',GetJSON(WhiteOptions));
+  if BlackOptions<>'' then Result.Add('black_option_hashes',GetJSON(BlackOptions));
   if FInterruption.Kind<>ikNone then begin
     Info:=TJSONObject.Create;
     Result.Add('interruption',Info);
@@ -144,6 +152,11 @@ begin
     end;
     Exit;
   end;
+  WhiteOriginalId:=Data.Get('white_original_id',AGame.Get('white',''));
+  BlackOriginalId:=Data.Get('black_original_id',AGame.Get('black',''));
+  LaunchOrder:=Data.Get('launch_order',Int64(0));
+  if Data.Find('white_option_hashes',Info) then WhiteOptions:=Info.AsJSON;
+  if Data.Find('black_option_hashes',Info) then BlackOptions:=Info.AsJSON;
   FWhiteEngineKey := Data.Get('white_engine_key', FWhiteEngineKey);
   FBlackEngineKey := Data.Get('black_engine_key', FBlackEngineKey);
   FCrashed:=Data.Get('crashed',False);
@@ -203,6 +216,7 @@ procedure TTournamentGameRecord.Reschedule;
 begin
   if HasRecord then
     FHistory.Add(CurrentJson);
+  WhiteOptions:='';BlackOptions:='';LaunchOrder:=0;
   Inc(FAttempt);
   { A manual replay must neither count as a retry nor erase a past outcome. }
   if FLaunchRetry=lrScheduled then FLaunchRetry:=lrNone;

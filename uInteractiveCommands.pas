@@ -175,8 +175,8 @@ var Tokens:TStringList;Spec:TCommandDefinition;Binder:TCommandBinder;Cmd:TCliCom
    if Identity<>'' then begin
      for K:=0 to Engines.Count-1 do if EngineIdentityKey(Engines[K])=Identity then Exit(Engines[K]);
    end else begin
-     Selector:=Cmd.Argument(Prefix);if Selector='' then Fail('BAD_ARGUMENT','Empty engine selector');
-     for K:=0 to Engines.Count-1 do if SameText(Engines[K].IdText,Selector) then begin
+     Selector:=Trim(Cmd.Argument(Prefix));if Selector='' then Fail('BAD_ARGUMENT','Empty engine selector');
+     for K:=0 to Engines.Count-1 do if SameText(EngineRegistrationName(Engines[K]),Selector) then begin
        if Result<>nil then Fail('AMBIGUOUS_ENGINE','Engine name is ambiguous; use an ID or key');Result:=Engines[K];
      end;
      if Result=nil then Fail('UNKNOWN_ENGINE','No engine named "'+Selector+'" (see list_engines)');
@@ -224,13 +224,13 @@ begin
    if Name='configure_engine' then begin
      Registry:=CurrentEngineRegistry;Draft:=Registry.Draft;Engines:=Draft;A:=Resolve('engine');
      Item:=ConfigureEngine(A,Engines,Cmd);J.Free;J:=Item;J.Add('command',Name);
-     Key:=EngineIdentityKey(A);J.Add('id',EngineId(Key));J.Add('key',Key);J.Add('name',A.IdText);J.Add('protocol',A.KindText);
+     Key:=EngineIdentityKey(A);J.Add('id',EngineId(Key));J.Add('key',Key);J.Add('name',EngineRegistrationName(A));J.Add('protocol',A.KindText);
    end else if Name='list_engines' then begin
      Registry:=CurrentEngineRegistry;Engines:=Registry.Engines;
      Items:=TJSONArray.Create;J.Add('engines',Items);
      for I:=0 to Engines.Count-1 do begin
        A:=Engines[I];Key:=EngineIdentityKey(A);Id:=EngineId(Key);Item:=TJSONObject.Create;Items.Add(Item);
-       Item.Add('id',Id);Item.Add('key',Key);Item.Add('name',A.IdText);Item.Add('protocol',A.KindText);
+       Item.Add('id',Id);Item.Add('key',Key);Item.Add('name',EngineRegistrationName(A));Item.Add('protocol',A.KindText);
        if A.Kind=eekUci then Item.Add('game','chess') else Item.Add('game','draughts');
        Msg:=EngineExecutableProblem(A);Item.Add('available',Msg='');Item.Add('error',Msg);
      end;

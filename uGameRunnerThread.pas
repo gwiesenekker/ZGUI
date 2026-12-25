@@ -24,6 +24,7 @@ type
     FEngineEndReason: string;
     FGameEndReason, FEngineEndActor, FEngineEndCode: string;
     FLastError, FLaunchDiagnostics: string;
+    FWhiteOptions,FBlackOptions:string;
     FEnginesReady:Boolean;
     FInterruption:TGameInterruption;
     FLogLines: TStringList;
@@ -68,6 +69,8 @@ type
     property EngineEndCode: string read FEngineEndCode;
     property LaunchDiagnostics:string read FLaunchDiagnostics;
     property Interruption:TGameInterruption read FInterruption;
+    property WhiteOptions:string read FWhiteOptions;
+    property BlackOptions:string read FBlackOptions;
     property EnginesReady:Boolean read FEnginesReady;
     property LastError: string read FLastError;
     property LogLines: TStringList read FLogLines;
@@ -107,6 +110,7 @@ type
     FVariant: TGameVariant;
     FPvBasePly: Integer;
     FRunnerError, FLaunchDiagnostics: string;
+    FWhiteOptions,FBlackOptions:string;
     FEnginesReady:Boolean;
     FInterruption:TGameInterruption;
     FRunnerFailed: Boolean;
@@ -274,6 +278,7 @@ begin
   FLastError := ASource.FLastError;
   FLaunchDiagnostics:=ASource.FLaunchDiagnostics;
   FInterruption:=ASource.FInterruption;
+  FWhiteOptions:=ASource.FWhiteOptions;FBlackOptions:=ASource.FBlackOptions;
   FEnginesReady:=ASource.FEnginesReady;
   if (FLogRevision <> ASource.FLogRevision) or
     (FLogLines.Count <> ASource.FLogLines.Count) then
@@ -688,6 +693,7 @@ begin
   Result.FLaunchDiagnostics:=FLaunchDiagnostics;
   if (FInterruption.Kind<>ikLaunchFailure) or (FLaunchDiagnostics<>'') then
     Result.FInterruption:=FInterruption;
+  Result.FWhiteOptions:=FWhiteOptions;Result.FBlackOptions:=FBlackOptions;
   Result.FEnginesReady:=FEnginesReady;
   if FOrchestrator = nil then
   begin
@@ -934,6 +940,11 @@ begin
         FOrchestrator.Engine[gsBlack] := nil;
       end;
       FOrchestrator.NewGame(FSetup.StartingFEN);
+      // BeginGame has applied the actual playing options, including UCI overrides.
+      if (FOrchestrator.Engine[gsWhite]<>nil) and (FOrchestrator.Engine[gsBlack]<>nil) then begin
+        FWhiteOptions:=FOrchestrator.Engine[gsWhite].GameOptions;
+        FBlackOptions:=FOrchestrator.Engine[gsBlack].GameOptions;
+      end;
       DrainCommands;
       PublishSnapshot;
 

@@ -18,7 +18,7 @@ begin
       ReadLn(L);
       if (L='init') and FileExists('fail-test-init') then Halt(42);
       if L='level depth=99' then Hang:=True;
-      if L='uci' then begin WriteLn('id name Mixed UCI');WriteLn('uciok');end
+      if L='uci' then begin WriteLn('id name Mixed UCI');WriteLn('option name Hash type spin default 16 min 1 max 128');WriteLn('uciok');end
       else if L='hub' then begin WriteLn('id name=Mixed version=1');WriteLn('wait');end
       else if L='init' then WriteLn('ready') else if L='isready' then WriteLn('readyok')
       else if Copy(L,1,9)='position ' then begin
@@ -206,6 +206,57 @@ begin
    if Attempt=1 then begin Grid.Row:=2;D.RescheduleSelectedGame(nil);end;
   end;
  finally DeleteFile(Fixture);end;
+end;
+
+procedure OptionAndRenameCheck;
+var J,Doc,First,Second:TJSONObject; D:TTournamentDialog; Grid:TStringGrid;
+    Id:Integer; Msg,Query,FileName:string;
+  procedure Rename(const Name:string);
+  var Draft:TExternalEngineList;
+  begin
+    Draft:=CurrentEngineRegistry.Draft;
+    try
+      Draft[0].UciId:=Name;
+      SaveExternalEngines(EnginesJsonFileName,Draft);
+    finally Draft.Free;end;
+  end;
+  procedure PlayThenStop;
+  var I:Integer;
+  begin
+    for I:=1 to 60 do Pump;
+    StopByCli(Id,D);
+  end;
+begin
+  J:=Response('run_tournament engine1="CLI Chess 0" engine2="CLI Chess 1" fixed_depth=7','OK');
+  try Id:=J.Get('tournament',0);finally J.Free;end;
+  Query:='query_tournament id='+IntToStr(Id)+' sprt=true pairs=true log=true';
+  D:=Main.TournamentHost.Dialogs[Main.TournamentHost.Count-1];
+  Grid:=TStringGrid(D.FindComponent('TournamentPairings'));
+  PlayThenStop;
+  Grid.Row:=1;D.SetSelectedResult('1/2-1/2');
+  Rename('Renamed');
+  J:=Response('configure_engine engine=" Renamed " options=''{"Hash":77}''','OK');J.Free;
+  Check(D.StartTournament(Msg,True)=tsrStarted,'Name-only edit permits Play: '+Msg);
+  PlayThenStop;
+  Grid.Row:=2;D.SetSelectedResult('1/2-1/2');
+  FileName:=D.SaveFileName;
+  Doc:=ReadTournamentDocument(FileName,GameGuiProfileFor(Chess).FileFormat);
+  try
+    First:=Doc.Arrays['games'].Objects[0].Objects['record'];
+    Second:=Doc.Arrays['games'].Objects[1].Objects['record'];
+    Check(First.Objects['white_option_hashes'].Strings['Hash']<>
+      Second.Objects['black_option_hashes'].Strings['Hash'],'Actual UCI settings recorded by colour');
+    Check(Pos('options changed since game 1: Hash',Doc.Arrays['event_log'].AsJSON)>0,'Hash change logged');
+    Check(Pos('is now called Renamed',Doc.Arrays['event_log'].AsJSON)>0,'Rename logged');
+  finally Doc.Free;end;
+  Rename('CLI Chess 0');
+  D.LoadTournamentFromFile(FileName);
+  J:=Response(Query,'OK');
+  try
+    Check(J.Objects['sprt'].Get('mixed_options',False) and (J.Get('pairs_completed',0)=1),
+      'Mixed options and original CLI binding survive rename and reload');
+  finally J.Free;end;
+  J:=Response('configure_engine engine="CLI Chess 0" options=''{"Hash":16}''','OK');J.Free;
 end;
 
 procedure CheckDepthTimeout(First:Integer);
@@ -892,7 +943,7 @@ begin
    LocaleSettings;RelativeBallot;ConfigurationChecks;RegistryChecks;Check(Main.TournamentHost.Count=0,'Registry errors create no tabs');
    Match(Chess,'CLI Chess 0','CLI Chess 1');Match(Draughts,'CLI Draughts 2','CLI Draughts 3');
    ConcurrentMatch(Chess,'CLI Chess 0','CLI Chess 1');ConcurrentMatch(Draughts,'CLI Draughts 2','CLI Draughts 3');
-   CheckDepthTimeout(1);CheckDepthTimeout(3);CheckHubLaunchFailure;
+   OptionAndRenameCheck;CheckDepthTimeout(1);CheckDepthTimeout(3);CheckHubLaunchFailure;
    GuiTestConfirmationOnShow:=@Probe.Show;
    try ShowGuiOkDialog(Main,'Modal test','Commands must return BUSY');finally GuiTestConfirmationOnShow:=nil;end;
    J:=Response('list_engines','OK');J.Free;

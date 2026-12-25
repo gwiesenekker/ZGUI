@@ -101,6 +101,7 @@ function EnginesJsonFileName: string;
 // (engines.json copied between Linux and Windows).
 function EngineExecutableProblem(AEngine: TExternalEngineDefinition): string;
 function EngineIdentityKey(AEngine: TExternalEngineDefinition): string;
+function TournamentRegistration(Engines:TExternalEngineList;const Key,OriginalId:string):TExternalEngineDefinition;
 function FindEngineByIdentityKey(AEngines: TExternalEngineList; const Key: string): TExternalEngineDefinition;
 function EngineRegistrationName(AEngine: TExternalEngineDefinition): string;
 // Only for matching old tournament files without engine keys.
@@ -455,17 +456,46 @@ begin
     LowerCase(ExpandFileName(AEngine.ExePath)) + '|' + LowerCase(AEngine.IdText);
 end;
 
-function EngineIdentityKey(AEngine: TExternalEngineDefinition): string;
+function IdentityWithId(AEngine:TExternalEngineDefinition;const Id:string):string;
 var Path, Configuration: string;
 begin
   if AEngine = nil then Exit('');
   Path := ExpandFileName(AEngine.ExePath);
   {$IFDEF MSWINDOWS}Path := LowerCase(Path);{$ENDIF}
-  Configuration := Path + #0 + AEngine.IdText + #0 + AEngine.Arguments + #0 +
+  Configuration := Path + #0 + Id + #0 + AEngine.Arguments + #0 +
     AEngine.InitText + #0 + AEngine.IniFileName + #0 + AEngine.IniContent + #0 +
     LowerCase(AEngine.DxpHost) + #0 + IntToStr(AEngine.DxpPort) + #0 + IntToStr(Ord(AEngine.DxpRole));
   if AEngine.EnvironmentJson<>'{}' then Configuration+=#0+'environment:'+AEngine.EnvironmentJson;
-  Result := LegacyEngineIdentityKey(AEngine) + '|cfg2:' + SHA1Print(SHA1String(Configuration));
+  Result := LowerCase(AEngine.KindText)+'|'+LowerCase(Path)+'|'+LowerCase(Id)+
+    '|cfg2:' + SHA1Print(SHA1String(Configuration));
+end;
+
+function EngineIdentityKey(AEngine:TExternalEngineDefinition):string;
+begin
+  if AEngine=nil then Exit('');
+  Result:=IdentityWithId(AEngine,AEngine.IdText);
+end;
+
+function TournamentRegistration(Engines:TExternalEngineList;const Key,OriginalId:string):TExternalEngineDefinition;
+var I,P:Integer; LabelId:string;
+begin
+  Result:=FindEngineByIdentityKey(Engines,Key);
+  if (Result<>nil) or (Engines=nil) or (Pos('|cfg2:',Key)=0) then Exit;
+  // A legacy tournament may only have a display label with a slot suffix.
+  // Never accept the label itself as proof. Rebuild and compare the entire key.
+  LabelId:=OriginalId;
+  repeat
+    for I:=0 to Engines.Count-1 do
+      if IdentityWithId(Engines[I],LabelId)=Key then begin
+        if Result<>nil then Exit(nil);
+        Result:=Engines[I];
+      end;
+    if Result<>nil then Exit;
+    P:=Pos(' #',LabelId);
+    if P=0 then P:=Pos(' (Engine ',LabelId);
+    if P=0 then Break;
+    SetLength(LabelId,P-1);
+  until False;
 end;
 
 function FindEngineByIdentityKey(AEngines: TExternalEngineList;

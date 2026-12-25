@@ -123,6 +123,7 @@ type
       AIncrementSeconds: Double = 0.0); override;
     function LaunchAndInit: Boolean; override;
     function ProtocolName: string; override;
+    function GameOptions: string; override;
     procedure RequestStop; override;
     procedure SetClockInfo(AMovesRemaining: Integer; ARemainingSeconds,
       ATotalUsedSeconds: Double); override;
@@ -1455,6 +1456,11 @@ begin
   Command.GameMoves := AGameMoves;
   Command.GameIncrementSeconds := AIncrementSeconds;
   QueueProcedureCommand(Command);
+end;
+
+function TDxpEngine.GameOptions: string;
+begin
+  Result:=GameOptionHashes(FParams,eekDxp);
 end;
 
 function TDxpEngine.ProtocolName: string;

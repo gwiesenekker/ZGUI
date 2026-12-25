@@ -117,6 +117,7 @@ type
     procedure StopSearch; virtual;
     // Protocol name for messages ('Hub', 'DXP').
     function ProtocolName: string; virtual;
+    function GameOptions: string; virtual;
     procedure BeginGame(const AStartingFEN: string; ASide: TGameSide;
       AGameMinutes: Double; AGameMoves: Integer;
       AIncrementSeconds: Double = 0.0); virtual;
@@ -222,6 +223,11 @@ end;
 function TGameEngine.LaunchAndInit: Boolean;
 begin
   Result := True;
+end;
+
+function TGameEngine.GameOptions: string;
+begin
+  Result:='';
 end;
 
 function TGameEngine.ProtocolName: string;

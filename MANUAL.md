@@ -1090,6 +1090,22 @@ preparing instances. For example, after a copy-budget error you can correct
 **gui-readonly-data** or **gui-exclude-data** and retry without recreating
 the pairing. Updated UCI options also apply on the next Play.
 
+You can rename a registered engine. ZGUI checks the other identity fields,
+updates the tournament labels and logs the rename. The pairing keeps its
+original keys so an existing CLI session and SPRT comparison still work.
+
+After both engines start, ZGUI saves fingerprints of individual options
+for each side in the game record. It uses UCI game settings, Hub parameters
+and registered DXP parameters. It logs a warning naming changed options
+and the previous game when it detects a difference. The fingerprints omit
+GUI controls and do not capture changes to executable or data file contents.
+Older games without fingerprints cannot be checked.
+
+**Mixed engine options** means that at least one of the two selected engines
+used different settings across games with results against the other engine.
+The comparison still includes the games in the usual order. For a controlled
+test, run a new tournament with consistent settings.
+
 If a registration was deleted or its identity changed (for example, new
 arguments or environment overrides), restore the original registration or
 start a new pairing. ZGUI does not substitute a different engine by name
@@ -2271,7 +2287,8 @@ engine1 aggregate and `pairs` array. Omitted or false leaves the response unchan
 | Field | Meaning |
 | --- | --- |
 | `available`, `model` | Availability and `paired-logistic-v1` (paired logistic-Elo GSPRT). An unavailable report contains `reason`. |
-| `candidate_key`, `baseline_key` | Exact engine registration identities selected in the pane. |
+| `candidate_key`, `baseline_key` | Original pairing identities selected in the pane, retained across renames. |
+| `mixed_options` | True when the selected opponents' scored games show different option fingerprints for the same engine. Older games without fingerprints cannot establish a change. |
 | `elo0`, `elo1`, `alpha`, `beta`, `mode` | Current design and provenance, described in section 7.7. |
 | `counts` | Five counts in pair-score order: 0, 0.5, 1, 1.5, 2. Only the decision sample counts. |
 | `pairs_total`, `pairs_complete`, `pairs_included`, `prefix_complete` | Scheduled, complete, included and contiguous-complete-prefix pair counts. |

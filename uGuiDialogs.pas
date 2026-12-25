@@ -25,7 +25,7 @@ function ShowGuiChoiceDialog(AOwner: TCustomForm; const ACaption,
   AText: string; AChoices: TStrings; const AAcceptCaption: string = 'OK'): Integer;
 function ShowGuiConfirmationDialog(AOwner: TCustomForm; const ACaption,
   AText, AAcceptCaption, ARejectCaption: string; ARejectResult: Integer;
-  ADefaultToCancel: Boolean = False): Integer;
+  ADefaultToCancel: Boolean = False; AOkOnly: Boolean = False): Integer;
 function ShowGuiOkDialog(AOwner: TCustomForm; const ACaption,
   AText: string): Integer;
 function ShowGuiTextDialog(AOwner: TCustomForm; const ACaption,
@@ -368,7 +368,7 @@ end;
 
 function ShowGuiConfirmationDialog(AOwner: TCustomForm; const ACaption,
   AText, AAcceptCaption, ARejectCaption: string; ARejectResult: Integer;
-  ADefaultToCancel: Boolean): Integer;
+  ADefaultToCancel, AOkOnly: Boolean): Integer;
 var
   AcceptLeft: Integer;
   Button: TButton;
@@ -413,6 +413,7 @@ begin
     if ARejectCaption = '' then
       AcceptLeft := RejectLeft;
 
+    if AOkOnly then AcceptLeft:=CancelLeft;
     Button := TButton.Create(Dialog);
     Button.Parent := Dialog;
     Button.Caption := AAcceptCaption;
@@ -429,16 +430,21 @@ begin
       Button.SetBounds(RejectLeft, ButtonTop, 88, DialogButtonHeight);
     end;
 
-    Button := TButton.Create(Dialog);
-    Button.Parent := Dialog;
-    Button.Caption := 'Cancel';
-    Button.ModalResult := mrCancel;
-    Button.SetBounds(CancelLeft, ButtonTop, 80, DialogButtonHeight);
-    Dialog.CancelControl := Button;
-    if ADefaultToCancel then
-    begin
-      Dialog.DefaultControl := Button;
-      Dialog.ActiveControl := Button;
+    if AOkOnly then begin
+      Button.ModalResult:=mrOk;
+      Dialog.CancelControl:=Button;
+    end else begin
+      Button := TButton.Create(Dialog);
+      Button.Parent := Dialog;
+      Button.Caption := 'Cancel';
+      Button.ModalResult := mrCancel;
+      Button.SetBounds(CancelLeft, ButtonTop, 80, DialogButtonHeight);
+      Dialog.CancelControl := Button;
+      if ADefaultToCancel then
+      begin
+        Dialog.DefaultControl := Button;
+        Dialog.ActiveControl := Button;
+      end;
     end;
     {$IFDEF GWDGUI_NONINTERACTIVE_TEST}
     if Assigned(GuiTestConfirmationOnShow) then

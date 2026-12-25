@@ -74,6 +74,7 @@ type
       const NextOwnClock:TEngineGameClockState); override;
     function LaunchAndInit: Boolean; override;
     function ProtocolName: string; override;
+    function GameOptions: string; override;
     function ReceiveMessage(const AMessage: string): string; override;
     procedure RequestStop; override;
     procedure SetClockInfo(AMovesRemaining: Integer; ARemainingSeconds,
@@ -786,6 +787,11 @@ begin
   Command.GameMinutes := AGameMinutes;
   Command.GameMoves := AGameMoves;
   QueueProcedureCommand(Command);
+end;
+
+function THubEngine.GameOptions: string;
+begin
+  Result:=GameOptionHashes(FParams,eekHub);
 end;
 
 function THubEngine.ProtocolName: string;

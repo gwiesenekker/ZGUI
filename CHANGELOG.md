@@ -4,6 +4,16 @@ ZGUI changes, newest first, starting from the GWDGUI 3.4 baseline.
 
 ## Unreleased
 
+### Tournament engine changes — 2026-12-25
+
+- Chess and draughts tournaments record option fingerprints for each side
+  and warn in the log when an engine starts with different options. The
+  SPRT pane and CLI flag comparisons that mix settings.
+- Renaming a registration keeps existing pairings, results and SPRT history
+  usable. The tournament logs renames and failed identity checks.
+- CLI engine names now use the same trimming and executable-name fallback
+  as the Engines dialog.
+
 ### Busy engine registrations — 2026-12-25
 
 - The Engines dialog greys out registrations in use by chess and draughts

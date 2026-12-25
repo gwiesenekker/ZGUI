@@ -100,6 +100,7 @@ type
     function BlackNameText: string;
     function LaunchDiagnostics:string;
     function Interruption:TGameInterruption;
+    function GameOptions(Side:TGameSide):string;
     function EnginesReady:Boolean;
     function LastErrorText: string;
     function EngineEndReasonText: string;
@@ -434,6 +435,11 @@ begin Result:=Trim(FSnapshot.EngineEndCode);end;
 
 function TRunningGame.Interruption:TGameInterruption;
 begin Result:=FSnapshot.Interruption;end;
+
+function TRunningGame.GameOptions(Side:TGameSide):string;
+begin
+  if Side=gsWhite then Result:=FSnapshot.WhiteOptions else Result:=FSnapshot.BlackOptions;
+end;
 
 function TRunningGame.EnginesReady:Boolean;
 begin Result:=FSnapshot.EnginesReady;end;

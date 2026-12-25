@@ -31,7 +31,7 @@ type
   procedure SetParticipants(Names,Keys:TStrings);
   procedure SetConfig(const C:TSprtConfig);
   procedure ApplyConfig(const C:TSprtConfig);
-  procedure ShowReport(const R:TSprtReport;const ErrorText:string;Running:Boolean);
+  procedure ShowReport(const R:TSprtReport;const ErrorText:string;Running:Boolean;MixedOptions:Boolean=False);
   procedure RefreshMeasurements;
   property Config:TSprtConfig read FConfig;
   property OnChanged:TNotifyEvent read FOnChanged write FOnChanged;
@@ -276,7 +276,7 @@ begin
   until False;
  finally Dialog.Free;end;
 end;
-procedure TSprtPanel.ShowReport(const R:TSprtReport;const ErrorText:string;Running:Boolean);
+procedure TSprtPanel.ShowReport(const R:TSprtReport;const ErrorText:string;Running:Boolean;MixedOptions:Boolean=False);
 var I:Integer;StatusText,EloText:string;Elo:Double;
  function PairsWord(N:Integer):string;
  begin if N=1 then Result:='opening pair' else Result:='opening pairs';end;
@@ -300,6 +300,7 @@ begin
   StatusText:=Format('SPRT waiting for opening pair %d — %d of %d pairs included.',[R.WaitingAt,R.Included,R.Total])
  else StatusText:=Format('SPRT inconclusive so far — %d of %d %s included.',[R.Included,R.Total,PairsWord(R.Total)]);
  StatusText:=StringReplace(StringReplace(StatusText,#13,' ',[rfReplaceAll]),#10,' ',[rfReplaceAll]);
+ if MixedOptions then StatusText:='Mixed engine options. '+StatusText;
  FStatus.Caption:=StatusText;
  FCandidate.ShowHint:=True;FCandidate.Hint:=FCandidate.Text;FBaseline.ShowHint:=True;FBaseline.Hint:=FBaseline.Text;
  for I:=0 to 4 do FCounts.Cells[1,I+1]:=IntToStr(R.Counts[I]);

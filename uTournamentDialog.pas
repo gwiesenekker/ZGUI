@@ -58,7 +58,7 @@ type
     FSprt:TSprtPanel;
     FSprtKey,FSprtError:string;
     FSprtReport:TSprtReport;
-    FSprtAmended:Boolean;
+    FSprtAmended,FMixedOptions:Boolean;
     function ComparisonRows:TComparisonRows;
     procedure RefreshSprt;
     procedure SprtChanged(Sender:TObject);
@@ -168,6 +168,7 @@ type
     procedure AdjustPairingGridColumnWidths;
     procedure ApplyInvalidatingChange(Sender: TObject);
     function GameRecord(ARow: Integer): TTournamentGameRecord;
+    procedure CaptureGameOptions(Row:Integer; AGame:TObject);
     procedure CaptureTournamentGame(ARunningGame: TTournamentRunningGame;
       AGame: TObject);
     procedure WritePdnProjection;
@@ -204,6 +205,7 @@ type
     procedure PairingGridMouseDown(Sender: TObject; Button: TMouseButton;
       Shift: TShiftState; X, Y: Integer);
     procedure PopulateEngines(const View: IEngineRegistryView);
+    procedure RefreshParticipantLabels;
     procedure RefreshRegistrations;
     procedure RevertInvalidatingChange(Sender: TObject);
     procedure SaveClick(Sender: TObject);
@@ -1269,7 +1271,7 @@ begin
  if S.EngineKey<>'' then begin
   for I:=1 to FTimeForfeitCombo.Items.Count-1 do begin
    E:=TExternalEngineDefinition(FTimeForfeitCombo.Items.Objects[I]);
-   if (E<>nil) and (EngineIdentityKey(E)=S.EngineKey) then begin FTimeForfeitCombo.ItemIndex:=I;Break;end;
+   if (E<>nil) and (E=TournamentRegistration(FEngines,S.EngineKey,S.EngineName)) then begin FTimeForfeitCombo.ItemIndex:=I;Break;end;
   end;
   if FTimeForfeitCombo.ItemIndex=0 then begin
    FTimeForfeitCombo.Items.AddObject('Missing engine: '+S.EngineName,nil);
@@ -1531,6 +1533,59 @@ begin
       GameRecord(FGrid.Row).Diagnostics);
 end;
 
+function ChangedOptionNames(const Previous, Current:string):string;
+var A,B:TJSONObject; I:Integer;
+  procedure IncludeName(const Name:string);
+  begin
+    if Result<>'' then Result+=', ';
+    Result+=Name;
+  end;
+begin
+  Result:='';
+  A:=TJSONObject(GetJSON(Previous));
+  B:=TJSONObject(GetJSON(Current));
+  try
+    for I:=0 to A.Count-1 do
+      if (B.Find(A.Names[I])=nil) or (A.Items[I].AsJSON<>B.Find(A.Names[I]).AsJSON) then
+        IncludeName(A.Names[I]);
+    for I:=0 to B.Count-1 do
+      if A.Find(B.Names[I])=nil then IncludeName(B.Names[I]);
+  finally B.Free;A.Free;end;
+end;
+
+procedure TTournamentDialog.CaptureGameOptions(Row:Integer; AGame:TObject);
+var R:TTournamentGameRecord; Game:TRunningGame; I:Integer;
+  procedure CompareLast(const Key,Name,Current:string);
+  var Previous,Changed:string; Last,J:Integer; Other:TTournamentGameRecord; Latest:Int64;
+  begin
+    if Current='' then Exit;
+    Last:=0;Latest:=0;
+    for J:=1 to FGameRecords.Count do begin
+      Other:=GameRecord(J);
+      if (J=Row) or (Other.LaunchOrder<=Latest) or (Other.LaunchOrder>=R.LaunchOrder) then Continue;
+      if Other.WhiteEngineKey=Key then Previous:=Other.WhiteOptions
+      else if Other.BlackEngineKey=Key then Previous:=Other.BlackOptions
+      else Continue;
+      Last:=J;Latest:=Other.LaunchOrder;
+    end;
+    if (Last=0) or (Previous='') or (Previous=Current) then Exit;
+    Changed:=ChangedOptionNames(Previous,Current);
+    if Changed<>'' then LogEvent(Format('%s options changed since game %d: %s (game %d)',
+      [Name,Last,Changed,Row]),lsWarning);
+  end;
+begin
+  R:=GameRecord(Row);
+  Game:=TRunningGame(AGame);
+  if (R.LaunchOrder<>0) or (Game.GameOptions(gsWhite)='') or (Game.GameOptions(gsBlack)='') then Exit;
+  // Reschedules and concurrent games need not initialize in grid order.
+  for I:=1 to FGameRecords.Count do R.LaunchOrder:=Max(R.LaunchOrder,GameRecord(I).LaunchOrder);
+  Inc(R.LaunchOrder);
+  R.WhiteOptions:=Game.GameOptions(gsWhite);
+  R.BlackOptions:=Game.GameOptions(gsBlack);
+  CompareLast(R.WhiteEngineKey,FGrid.Cells[TournamentColWhite,Row],R.WhiteOptions);
+  CompareLast(R.BlackEngineKey,FGrid.Cells[TournamentColBlack,Row],R.BlackOptions);
+end;
+
 procedure TTournamentDialog.CaptureTournamentGame(
   ARunningGame: TTournamentRunningGame; AGame: TObject);
 var R:TTournamentGameRecord;Info:TGameInterruption;
@@ -1538,6 +1593,7 @@ begin
   if (ARunningGame = nil) or not (AGame is TRunningGame) then Exit;
   try
     R:=GameRecord(ARunningGame.Row);
+    CaptureGameOptions(ARunningGame.Row,AGame);
     R.LaunchDiagnostics:=TRunningGame(AGame).LaunchDiagnostics;
     Info:=TRunningGame(AGame).Interruption;
     if ARunningGame.RefereeStop and not (TRunningGame(AGame).State in [gosGameOver,gosError]) then begin
@@ -1662,23 +1718,49 @@ begin
   if TournamentPairingGridIsEmpty(FGrid) then RefreshRegistrations;
 end;
 
+procedure TTournamentDialog.RefreshParticipantLabels;
+var Row:Integer; Notices:TStringList;
+  procedure UpdateLabel(Col:Integer; Engine:TExternalEngineDefinition);
+  var OldName,NewName,Notice:string;
+  begin
+    if Engine=nil then Exit;
+    OldName:=FGrid.Cells[Col,Row];
+    NewName:=DisplayNameForEngine(Engine);
+    if OldName=NewName then Exit;
+    FGrid.Cells[Col,Row]:=NewName;
+    Notice:=OldName+' is now called '+NewName;
+    if Notices.IndexOf(Notice)<0 then begin
+      Notices.Add(Notice);
+      LogEvent(Notice);
+    end;
+  end;
+begin
+  Notices:=TStringList.Create;
+  try
+    for Row:=1 to FGrid.RowCount-1 do if TournamentGridHasPairingAtRow(FGrid,Row) then begin
+      UpdateLabel(TournamentColWhite,EngineForRow(Row,True));
+      UpdateLabel(TournamentColBlack,EngineForRow(Row,False));
+    end;
+  finally Notices.Free;end;
+end;
+
 procedure TTournamentDialog.RefreshRegistrations;
 var
   View: IEngineRegistryView;
   Selected: TStringList;
-  Judge: TExternalEngineDefinition;
+  Judge,Replacement: TExternalEngineDefinition;
   JudgeKey, JudgeLabel, Key: string;
   I, Row: Integer;
   Paired, MissingJudge: Boolean;
-  procedure RequireRegistration(const Identity, Name: string);
+  procedure RequireRegistration(const Identity, OriginalId, Name: string);
   begin
-    if (Identity <> '') and (FindEngineByIdentityKey(View.Engines, Identity) = nil) then
+    if (Identity <> '') and (TournamentRegistration(View.Engines, Identity, OriginalId) = nil) then
       raise EConvertError.Create('Engine "' + Name + '" was removed or its identity changed. ' +
         'Restore its original registration or create a new pairing. Existing results are preserved.');
   end;
 begin
   View := CurrentEngineRegistry;
-  if View = FRegistry then Exit;
+  if (View = FRegistry) and TournamentPairingGridIsEmpty(FGrid) then Exit;
   Paired := not TournamentPairingGridIsEmpty(FGrid);
   JudgeLabel := FTimeForfeitCombo.Text;
   Judge := nil;
@@ -1689,18 +1771,23 @@ begin
   // Validate against the stored identities before changing any controls. Neither
   // a matching caption nor the same registry slot proves it is the same player.
   if Paired then begin
-    RequireRegistration(JudgeKey, JudgeLabel);
+    if Judge<>nil then RequireRegistration(JudgeKey,Judge.IdText,JudgeLabel);
     for Row := 1 to FGrid.RowCount - 1 do
       if TournamentGridHasPairingAtRow(FGrid, Row) then begin
-        RequireRegistration(GameRecord(Row).WhiteEngineKey, FGrid.Cells[TournamentColWhite, Row]);
-        RequireRegistration(GameRecord(Row).BlackEngineKey, FGrid.Cells[TournamentColBlack, Row]);
+        RequireRegistration(GameRecord(Row).WhiteEngineKey, GameRecord(Row).WhiteOriginalId, FGrid.Cells[TournamentColWhite, Row]);
+        RequireRegistration(GameRecord(Row).BlackEngineKey, GameRecord(Row).BlackOriginalId, FGrid.Cells[TournamentColBlack, Row]);
       end;
   end;
+  if View=FRegistry then Exit;
+  if Judge<>nil then Judge:=TournamentRegistration(View.Engines,JudgeKey,Judge.IdText);
   Selected := TStringList.Create;
   try
     for I := 0 to FEngineCheckList.Items.Count - 1 do
-      if FEngineCheckList.Checked[I] then
-        Selected.Add(EngineIdentityKey(TExternalEngineDefinition(FEngineCheckList.Items.Objects[I])));
+      if FEngineCheckList.Checked[I] then begin
+        Replacement:=TExternalEngineDefinition(FEngineCheckList.Items.Objects[I]);
+        Replacement:=TournamentRegistration(View.Engines,EngineIdentityKey(Replacement),Replacement.IdText);
+        if Replacement<>nil then Selected.Add(EngineIdentityKey(Replacement));
+      end;
     FLoadingTournament := True;
     try
       PopulateEngines(View);
@@ -1711,10 +1798,11 @@ begin
       if MissingJudge then
         FTimeForfeitCombo.ItemIndex := FTimeForfeitCombo.Items.AddObject(JudgeLabel,nil)
       else if JudgeKey <> '' then begin
-        I := FTimeForfeitCombo.Items.IndexOfObject(FindEngineByIdentityKey(FEngines,JudgeKey));
+        I := FTimeForfeitCombo.Items.IndexOfObject(Judge);
         if I <= 0 then I := FTimeForfeitCombo.Items.AddObject('Missing engine: '+JudgeLabel,nil);
         FTimeForfeitCombo.ItemIndex := I;
       end;
+      if Paired then RefreshParticipantLabels;
       UpdateDepthControls;
       FAcceptedTournamentSignature := TournamentSignature;
     finally FLoadingTournament := False; end;
@@ -1738,7 +1826,7 @@ begin
 end;
 
 function TTournamentDialog.EngineForRow(ARow: Integer; White: Boolean): TExternalEngineDefinition;
-var Key: string; Col: Integer; RecordData: TTournamentGameRecord;
+var Key,OriginalId: string; Col: Integer; RecordData: TTournamentGameRecord;
 begin
   Result := nil;
   RecordData := GameRecord(ARow);
@@ -1747,15 +1835,20 @@ begin
   if Key = '' then
   begin
     Result := EngineByDisplayName(FGrid.Cells[Col, ARow]);
-    if Result <> nil then
-      if White then RecordData.WhiteEngineKey := EngineIdentityKey(Result)
-      else RecordData.BlackEngineKey := EngineIdentityKey(Result);
-    Exit;
+  end else begin
+    if White then OriginalId:=RecordData.WhiteOriginalId else OriginalId:=RecordData.BlackOriginalId;
+    Result:=TournamentRegistration(FEngines,Key,OriginalId);
+    // Keep the pairing key stable for SPRT and live CLI bindings, even after a rename.
+    if Pos('|cfg2:',Key)>0 then Exit;
   end;
-  Result := FindEngineByIdentityKey(FEngines, Key);
-  if Result <> nil then
-    if White then RecordData.WhiteEngineKey := EngineIdentityKey(Result)
-    else RecordData.BlackEngineKey := EngineIdentityKey(Result);
+  if Result=nil then Exit;
+  if White then begin
+    RecordData.WhiteEngineKey:=EngineIdentityKey(Result);
+    RecordData.WhiteOriginalId:=Result.IdText;
+  end else begin
+    RecordData.BlackEngineKey:=EngineIdentityKey(Result);
+    RecordData.BlackOriginalId:=Result.IdText;
+  end;
 end;
 
 function TTournamentDialog.EngineKeyForName(const AName: string): string;
@@ -1973,7 +2066,13 @@ begin
 end;
 procedure TTournamentDialog.RefreshSprt;
 var Names,Keys:TStringList;Rows:TComparisonRows;Pairs:TSprtPairs;C:TSprtConfig;I:Integer;Key:string;
- Data:TJSONArray;Settings:TJSONObject;
+ Data:TJSONArray;Settings:TJSONObject;CandidateOptions,BaselineOptions:string; R:TTournamentGameRecord;
+ procedure CompareOptions(var Reference:string;const Current:string);
+ begin
+   if Current='' then Exit;
+   if Reference='' then Reference:=Current
+   else if Reference<>Current then FMixedOptions:=True;
+ end;
  procedure Participant(const Identity,Name:string);
  begin if (Identity<>'') and (Keys.IndexOf(Identity)<0) then begin Keys.Add(Identity);Names.Add(Name);end;end;
 begin
@@ -1990,10 +2089,23 @@ begin
   FSprt.SetParticipants(Names,Keys);C:=FSprt.Config;
   if HasStartedPlay and not C.HasStarted then begin C.HasStarted:=True;FSprt.SetConfig(C);end;
   FSprtAmended:=FInstanceEvidenceAmended;
+  FMixedOptions:=False;CandidateOptions:='';BaselineOptions:='';
   for I:=0 to High(Rows) do if
     (((Rows[I].WhiteKey=C.CandidateKey) and (Rows[I].BlackKey=C.BaselineKey)) or
      ((Rows[I].WhiteKey=C.BaselineKey) and (Rows[I].BlackKey=C.CandidateKey))) then
+    begin
       FSprtAmended:=FSprtAmended or Rows[I].Amended;
+      if (I>=FGameRecords.Count) or not TournamentResultIsKnown(Rows[I].Outcome) then Continue;
+      R:=GameRecord(I+1);
+      if Rows[I].WhiteKey=C.CandidateKey then begin
+        CompareOptions(CandidateOptions,R.WhiteOptions);
+        CompareOptions(BaselineOptions,R.BlackOptions);
+      end else begin
+        CompareOptions(CandidateOptions,R.BlackOptions);
+        CompareOptions(BaselineOptions,R.WhiteOptions);
+      end;
+    end;
+  FSprtAmended:=FSprtAmended or FMixedOptions;
   try
    if TournamentRoundRobinIndexIsSwiss(FRoundRobinGroup.ItemIndex) then
      raise EConvertError.Create('SPRT requires fixed colour-reversed pairs; Swiss is not supported');
@@ -2004,7 +2116,7 @@ begin
    if Key<>FSprtKey then begin FSprtReport:=EvaluateSprt(C,Pairs);FSprtKey:=Key;end;
    FSprtError:='';
   except on E:Exception do begin FSprtError:=E.Message;FSprtReport:=Default(TSprtReport);FSprtKey:='';end;end;
-  FSprt.ShowReport(FSprtReport,FSprtError,IsRunning);
+  FSprt.ShowReport(FSprtReport,FSprtError,IsRunning,FMixedOptions);
  finally Keys.Free;Names.Free;end;
 end;
 function TTournamentDialog.SprtSnapshot:TJSONObject;
@@ -2013,6 +2125,7 @@ begin
  if FSprtError<>'' then begin
   Result:=TJSONObject.Create;Result.Add('available',False);Result.Add('reason',FSprtError);Result.Add('model',SprtModel);
  end else Result:=SprtReportJson(FSprt.Config,FSprtReport,FSprtAmended);
+ Result.Add('mixed_options',FMixedOptions);
 end;
 
 function TTournamentDialog.ComparisonRows:TComparisonRows;
@@ -2806,7 +2919,10 @@ begin
     begin
       for KeyIndex := 0 to SelectedKeys.Count - 1 do
       begin
-        Engine := FindEngineByIdentityKey(FEngines, TJSONArray(SelectedKeys).Strings[KeyIndex]);
+        EngineName:='';
+        if (Engines<>nil) and (Engines.JSONType=jtArray) and (KeyIndex<Engines.Count) then
+          EngineName:=TJSONArray(Engines).Strings[KeyIndex];
+        Engine:=TournamentRegistration(FEngines,TJSONArray(SelectedKeys).Strings[KeyIndex],EngineName);
         if Engine <> nil then
           for I := 0 to FEngineCheckList.Items.Count - 1 do
             if FEngineCheckList.Items.Objects[I] = Engine then FEngineCheckList.Checked[I] := True;
@@ -2840,10 +2956,7 @@ begin
             Game.Get('black', ''), Game.Get('round', 1));
           FGrid.Cells[TournamentColGame, Row] := IntToStr(Game.Get('game', Row));
           GameRecord(Row).LoadFromJson(Game);
-          Engine := EngineForRow(Row, True);
-          if Engine <> nil then FGrid.Cells[TournamentColWhite, Row] := DisplayNameForEngine(Engine);
-          Engine := EngineForRow(Row, False);
-          if Engine <> nil then FGrid.Cells[TournamentColBlack, Row] := DisplayNameForEngine(Engine);
+
           FGrid.Cells[TournamentColResult, Row] := GameRecord(Row).EffectiveResult;
           if GameRecord(Row).ManualResult <> '' then
             FGrid.Cells[TournamentColReason, Row] := TournamentRefereeReason(
@@ -2853,6 +2966,7 @@ begin
           if GameRecord(Row).CaptureError <> '' then
             FGrid.Cells[TournamentColReason, Row] := 'Capture failed: ' + GameRecord(Row).CaptureError;
         end;
+    RefreshParticipantLabels;
     FTournamentId := Data.Get('tournament_id', '');
     if FTournamentId = '' then
     begin
@@ -3099,7 +3213,7 @@ begin
       AMessage:='No game could be started. See the tournament Reason column.';Exit(tsrFailed);
     end;
     Result:=tsrStarted;
-  except on E:Exception do begin AMessage:=E.Message;Result:=tsrFailed;end;end;
+  except on E:Exception do begin AMessage:=E.Message;LogEvent(AMessage,lsError);Result:=tsrFailed;end;end;
 end;
 
 procedure TTournamentDialog.StartStopClick(Sender:TObject);
@@ -3107,7 +3221,7 @@ var MessageText:string;
 begin
   if (Sender=FStartStopButton) and not FStartStopButton.Enabled then Exit;
   if StartTournament(MessageText)<>tsrStarted then
-    if MessageText<>'' then ShowGuiOkDialog(Self,'Tournament',MessageText);
+    if MessageText<>'' then ShowGuiConfirmationDialog(Self,'Tournament',MessageText,'OK','',mrCancel,False,True);
 end;
 
 procedure TTournamentDialog.RefereeStopClick(Sender:TObject);
@@ -3755,6 +3869,7 @@ begin
       RunningGame.Active := False;
       Continue;
     end;
+    CaptureGameOptions(RunningGame.Row,Game);
     if Game.Lifecycle <> rglFinished then begin
       if (GameRecord(RunningGame.Row).LaunchRetry=lrScheduled) and Game.EnginesReady then begin
         GameRecord(RunningGame.Row).LaunchRetry:=lrSucceeded;

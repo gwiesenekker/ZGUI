@@ -46,6 +46,7 @@ type
     constructor Create(Definition: TExternalEngineDefinition); reintroduce;
     destructor Destroy; override;
     function ProtocolName: string; override;
+    function GameOptions: string; override;
     function Capabilities: TEngineCapabilities; override;
     function LaunchAndInit: Boolean; override;
     // Editor submits to the same owned runtime worker; caller owns completion.
@@ -104,6 +105,11 @@ destructor TUciEngine.Destroy;
 begin
   try Stop; finally FWorker.Free; FPendingMoves.Free; FPosition.Free; inherited; end;
 end;
+function TUciEngine.GameOptions: string;
+begin
+  Result:=GameOptionHashes(FOptions,eekUci);
+end;
+
 function TUciEngine.ProtocolName: string;
 begin Result:='UCI'; end;
 function TUciEngine.Capabilities: TEngineCapabilities;
