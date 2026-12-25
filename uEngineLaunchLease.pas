@@ -26,6 +26,7 @@ type
   property LogicalKey:string read FLogicalKey;
   property Acquired:Boolean read FAcquired;
  end;
+function ActiveLaunchActivity(const Key:string):string;
 procedure AddActiveLaunchReservationKeys(Keys:TStrings);
 implementation
 uses SysUtils,uEngineInstallation;
@@ -89,6 +90,16 @@ begin
   if FPublishReservation then for I:=0 to FKeys.Count-1 do begin
    N:=PreparationKeys.IndexOf(FKeys[I]);if N>=0 then PreparationKeys.Delete(N);end;
   FAcquired:=False;
+ finally LeaseLock.Release;end;
+end;
+function ActiveLaunchActivity(const Key:string):string;
+var I:Integer;
+begin
+ Result:='';
+ LeaseLock.Acquire;
+ try
+  I:=Busy.IndexOf(Key);
+  if I>=0 then Result:=TEngineLaunchLease(Busy.Objects[I]).FActivity;
  finally LeaseLock.Release;end;
 end;
 procedure AddActiveLaunchReservationKeys(Keys:TStrings);

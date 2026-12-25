@@ -5926,7 +5926,7 @@ begin
 end;
 
 function TMainForm.EngineConfigurationInUse(Engine:TExternalEngineDefinition):string;
-var Busy,Keys:TStringList;I:Integer;
+var Busy,Keys:TStringList;I:Integer;Activity:string;Dialog:TTournamentDialog;
 begin
  Result:='';Busy:=TStringList.Create;Keys:=TStringList.Create;
  try
@@ -5934,10 +5934,19 @@ begin
   for I:=0 to FGames.Count-1 do if TRunningGame(FGames[I]).IsEngineReservationActive then
    TRunningGame(FGames[I]).AddLogicalReservationKeysTo(Busy);
   AddEngineReservationKeys(Engine,Keys);
-  for I:=0 to Keys.Count-1 do if Busy.IndexOf(Keys[I])>=0 then Exit('Engine is in use; stop its games/annotators before changing its configuration');
-  if FTournamentHost<>nil then for I:=0 to FTournamentHost.Count-1 do
-   if FTournamentHost.Dialogs[I].UsesEngineInstallation(Engine) then
-    Exit('Engine is reserved by a running or preparing tournament');
+  for I:=0 to Keys.Count-1 do if Busy.IndexOf(Keys[I])>=0 then begin
+    Activity:=ActiveLaunchActivity(Keys[I]);
+    if (Activity<>'') and (Activity<>'Another tournament snapshot') then
+      Exit('Engine in use: '+Activity);
+    if Activity<>'' then Result:='Engine in use: '+Activity
+    else Result:='Engine in use: '+EngineReservationDescription(Keys[I]);
+    Break;
+  end;
+  if FTournamentHost<>nil then for I:=0 to FTournamentHost.Count-1 do begin
+    Dialog:=FTournamentHost.Dialogs[I];
+    if (Dialog<>nil) and Dialog.UsesEngineInstallation(Engine) then
+      Exit('Reserved by tournament: '+Dialog.TournamentName);
+  end;
  finally Keys.Free;Busy.Free;end;
 end;
 
@@ -6419,8 +6428,18 @@ begin
 end;
 
 function TMainForm.EngineReservationDescription(const Key:string):string;
-var I:Integer;Keys:TStringList;Game:TRunningGame;
+var I:Integer;Keys:TStringList;Game:TRunningGame;Context:TGameUiContext;
 begin
+  if Key<>'' then begin
+    if Key=FAnalyzerEngineKey then Exit('Annotator');
+    if Key=FMctsEngineKey then Exit('MCTS annotator');
+    if FGameContexts<>nil then for I:=0 to FGameContexts.Count-1 do begin
+      Context:=TGameUiContext(FGameContexts[I]);
+      if Context=FActiveContext then Continue;
+      if Key=Context.FAnalyzerEngineKey then Exit('Annotator');
+      if Key=Context.FMctsEngineKey then Exit('MCTS annotator');
+    end;
+  end;
   Keys:=TStringList.Create;
   try
     for I:=0 to FGames.Count-1 do begin

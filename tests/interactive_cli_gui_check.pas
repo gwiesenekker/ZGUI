@@ -343,6 +343,7 @@ begin
    Check(Item<>nil,'Annotator menu available');Popup:=TPopupMenu(Item.GetParentMenu);Popup.OnPopup(Popup);Item.Items[0].Click;
    Tick:=GetTickCount64;repeat Pump;until (Main.TestAnalyzerRunner<>nil) or (GetTickCount64-Tick>5000);
    Check(Main.TestAnalyzerRunner<>nil,'Real annotator started');
+   Check(Pos('Annotator',Main.EngineConfigurationInUse(L[K*2]))>0,'Busy registration identifies annotator');
    if K=0 then Args:='CLI Chess 0' else Args:='CLI Draughts 2';
    Error('configure_engine engine="'+Args+'" feature_flags=''[]''','BUSY');
    J:=Response('configure_engine engine="'+Args+'"','OK');J.Free;
@@ -608,6 +609,8 @@ begin
     Observer.Free;
    end;
    WaitActive(2);CheckCopyReports(1);
+   Check(Pos(D.TournamentName,Main.EngineConfigurationInUse(Setup.WhiteEngine))>0,
+     'Logical registration identifies the tournament running private copies');
    SetExclusion('[]');
    Check(D.GameSetupForRow(1,Setup) and (Pos('budget-test.bin',Setup.WhiteEngine.ExcludeDataJson)>0),
      'Active play keeps the original launch settings across registry replacement');

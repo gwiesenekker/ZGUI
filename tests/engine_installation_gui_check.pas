@@ -1,10 +1,19 @@
 program engine_installation_gui_check;
 {$mode objfpc}{$H+}
 uses {$IFDEF UNIX}cthreads,{$ENDIF} Interfaces,Forms,Classes,SysUtils,Controls,Grids,
- Menus,StdCtrls,CheckLst,LCLIntf,Dialogs,uEngineRegistry,uEnginesDialog,uEngineEditForm,
+ Graphics,Menus,StdCtrls,CheckLst,LCLIntf,Dialogs,uEngineRegistry,uEnginesDialog,uEngineEditForm,
  uTournamentDialog,uChessPosition,uDraughtsPosition,uGamePosition,uGameGuiProfile,
  uGuiDialogs,uEngineInstallationFixture;
 type TGridAccess=class(TStringGrid);
+ TBusyFixture=class
+   Active:Boolean;
+   function Reason(E:TExternalEngineDefinition):string;
+ end;
+function TBusyFixture.Reason(E:TExternalEngineDefinition):string;
+begin
+ Result:='';
+ if Active and (E.IdText='One') then Result:='Playing black in Game 42 against Human';
+end;
 var Checks:Integer;
 procedure Check(B:Boolean;const S:string);begin Inc(Checks);if not B then raise Exception.Create(S);end;
 procedure Pump;var I:Integer;begin for I:=1 to 8 do begin Application.ProcessMessages;Sleep(5);end;end;
@@ -15,6 +24,29 @@ procedure Button(Form:TForm;const Caption:string);
 var I:Integer;
 begin for I:=0 to Form.ComponentCount-1 do if (Form.Components[I] is TButton) and
  (TButton(Form.Components[I]).Caption=Caption) then begin TButton(Form.Components[I]).Click;Exit;end;raise Exception.Create('Missing button '+Caption);end;
+procedure CheckRowLocks(Variant:TGameVariant);
+var E:TEnginesDialog;Busy:TBusyFixture;G:TStringGrid;HintText:string;I:Integer;Tick:QWord;
+begin
+ Busy:=TBusyFixture.Create;Busy.Active:=True;
+ E:=TEnginesDialog.Create(nil,Variant);
+ try
+  E.OnEngineBusyCheck:=@Busy.Reason;E.Show;Pump;G:=Grid(E);
+  G.Row:=1;G.PopupMenu.OnPopup(G.PopupMenu);
+  Check(not G.PopupMenu.Items[1].Enabled,'Cannot delete busy player');
+  G.OnPrepareCanvas(G,0,1,[]);
+  Check(G.Canvas.Font.Color=clGrayText,'Busy row is grey');
+  G.OnGetCellHint(G,0,1,HintText);
+  Check((Pos('Game 42',HintText)>0) and (Pos(G.Cells[0,1],HintText)>0),'Busy hint keeps the path and identifies the game');
+  G.OnDblClick(G);
+  for I:=0 to E.ComponentCount-1 do Check(not (E.Components[I] is TEngineEditForm),'Busy row cannot open editor');
+  G.Row:=2;G.PopupMenu.OnPopup(G.PopupMenu);
+  Check(G.PopupMenu.Items[1].Enabled,'Other registration stays available');
+  Busy.Active:=False;Tick:=GetTickCount64;
+  repeat Pump;G.OnGetCellHint(G,0,1,HintText);until (HintText=G.Cells[0,1]) or (GetTickCount64-Tick>2500);
+  Check(HintText=G.Cells[0,1],'Released engine unlocks while window stays open');
+  G.Row:=1;G.PopupMenu.OnPopup(G.PopupMenu);Check(G.PopupMenu.Items[1].Enabled,'Delete re-enabled');
+ finally E.Free;Busy.Free;end;
+end;
 var L:TExternalEngineList;A,Clone:TExternalEngineDefinition;V:TGameVariant;Kind:TExternalEngineKind;
  Engines:TEnginesDialog;Editor:TEngineEditForm;D:TTournamentDialog;G,Cross:TStringGrid;
  OldView:IEngineRegistryView;Accepted:Boolean;
@@ -63,6 +95,7 @@ begin
    if I=0 then begin A.Kind:=eekUci;A.UciId:='One';end else begin A.Kind:=eekHub;A.HubId:='One';end;L.Add(A);
    A:=TExternalEngineDefinition.Create;A.Assign(L[0]);A.ExePath:=InstallEngineFixture(ParamStr(0),'cross-two');
    A.UciId:='Two';A.HubId:='Two';L.Add(A);SaveExternalEngines(EnginesJsonFileName,L);
+   CheckRowLocks(V);
    D:=TTournamentDialog.Create(nil,V);
    try
     D.Show;Pump;Button(D,'Create pairing');Pump;

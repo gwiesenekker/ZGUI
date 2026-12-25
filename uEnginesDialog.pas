@@ -5,7 +5,7 @@ unit uEnginesDialog;
 interface
 
 uses
-  uGamePosition, uGuiLayout, Classes, Controls, Dialogs, Forms, Grids, Menus, SysUtils,
+  uGamePosition, uGuiLayout, Classes, Controls, Dialogs, ExtCtrls, Forms, Graphics, Grids, Menus, SysUtils,
   uEngineInstances, uEngineEditForm, uEngineRegistry, uGuiDialogs, uGameGuiProfile;
 
 type
@@ -17,7 +17,14 @@ type
     FEditingIndex: Integer;
     FEngines: TExternalEngineList;
     FGrid: TStringGrid;
+    FDeleteItem: TMenuItem;
+    FBusyTimer: TTimer;
     FRegistry: IEngineRegistryView;
+    FBusyReasons: array of string;
+    function BusyReason(Row: Integer): string;
+    procedure RefreshBusyRows(Sender: TObject);
+    procedure PrepareEngineCell(Sender:TObject; Col,Row:Integer; State:TGridDrawState);
+    procedure PrepareEngineMenu(Sender: TObject);
     procedure BindRegistry;
     procedure SaveDraft(Draft: TExternalEngineList);
     procedure SetTargetVariant(Value:TGameVariant);
@@ -38,6 +45,7 @@ type
   protected
     procedure FontChanged(Sender: TObject); override;
     procedure DoShow;override;
+    procedure DoHide;override;
   public
     constructor Create(AOwner:TComponent;AVariant:TGameVariant); reintroduce;
     property Variant:TGameVariant read FVariant;
@@ -91,6 +99,11 @@ begin
   FGrid.Options:=FGrid.Options+[goColSizing,goCellHints];
   FGrid.ShowHint:=True;
   FGrid.OnGetCellHint:=@GridCellHint;
+  FGrid.OnPrepareCanvas:=@PrepareEngineCell;
+  FBusyTimer:=TTimer.Create(Self);
+  FBusyTimer.Enabled:=False;
+  FBusyTimer.Interval:=750;
+  FBusyTimer.OnTimer:=@RefreshBusyRows;
 
   LPopup := TPopupMenu.Create(Self);
   LItem := TMenuItem.Create(Self);
@@ -98,6 +111,8 @@ begin
   LItem.OnClick := @AddEngineClick;
   LPopup.Items.Add(LItem);
   LItem := TMenuItem.Create(Self);
+  LPopup.OnPopup:=@PrepareEngineMenu;
+  FDeleteItem:=LItem;
   LItem.Caption := 'Delete engine';
   LItem.OnClick := @DeleteEngineClick;
   LPopup.Items.Add(LItem);
@@ -143,7 +158,47 @@ end;
 procedure TEnginesDialog.DoShow;
 begin
   if (FAddForm = nil) or not FAddForm.Visible then BindRegistry;
+  FBusyTimer.Enabled:=Assigned(FOnEngineBusyCheck);
   inherited DoShow;
+end;
+
+procedure TEnginesDialog.DoHide;
+begin
+  FBusyTimer.Enabled:=False;
+  inherited DoHide;
+end;
+
+function TEnginesDialog.BusyReason(Row: Integer): string;
+begin
+  Result:='';
+  if Assigned(FOnEngineBusyCheck) and (Row>0) and (Row<=FEngines.Count) then
+    Result:=FOnEngineBusyCheck(FEngines[Row-1]);
+end;
+
+procedure TEnginesDialog.RefreshBusyRows(Sender:TObject);
+var Row:Integer; Reason:string;
+begin
+  SetLength(FBusyReasons,FEngines.Count+1);
+  for Row:=1 to FEngines.Count do begin
+    Reason:=BusyReason(Row);
+    if Reason=FBusyReasons[Row] then Continue;
+    FBusyReasons[Row]:=Reason;
+    FGrid.InvalidateRow(Row);
+  end;
+end;
+
+procedure TEnginesDialog.PrepareEngineCell(Sender:TObject; Col,Row:Integer; State:TGridDrawState);
+begin
+  if (Row>0) and (Row<Length(FBusyReasons)) and (FBusyReasons[Row]<>'') then begin
+    FGrid.Canvas.Brush.Color:=clBtnFace;
+    FGrid.Canvas.Font.Color:=clGrayText;
+  end;
+end;
+
+procedure TEnginesDialog.PrepareEngineMenu(Sender:TObject);
+begin
+  FDeleteItem.Enabled:=(FGrid.Row>0) and (FGrid.Row<=FEngines.Count) and
+    (BusyReason(FGrid.Row)='') and ((FAddForm=nil) or not FAddForm.Visible);
 end;
 
 procedure TEnginesDialog.InstanceBudgetClick(Sender:TObject);
@@ -297,6 +352,7 @@ begin
   if (AIndex < 0) or (AIndex >= FEngines.Count) then
     Exit;
 
+  if BusyReason(AIndex+1)<>'' then Exit;
   FEditingIndex := AIndex;
   if FAddForm = nil then
   begin
@@ -322,6 +378,8 @@ begin
      (ACol>=0) and (ACol<FGrid.ColCount) then
     if (ACol=1) and (ARow<=FEngines.Count) and (FEngines[ARow-1].RegistrationProblem<>'') then HintText:=FEngines[ARow-1].RegistrationProblem
     else HintText:=FGrid.Cells[ACol,ARow];
+  if (ARow>0) and (ARow<Length(FBusyReasons)) and (FBusyReasons[ARow]<>'') then
+    HintText:=FBusyReasons[ARow]+LineEnding+HintText;
 end;
 
 procedure TEnginesDialog.MeasureColumns;
@@ -357,6 +415,7 @@ begin
     FGrid.Cells[3, I + 1] := Engine.DxpId;
     if FGrid.ColCount>4 then FGrid.Cells[4,I+1]:=GameForEngineKind(Engine.Kind).Name;
   end;
+  RefreshBusyRows(Self);
   MeasureColumns;
 end;
 

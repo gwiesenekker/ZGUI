@@ -110,6 +110,10 @@ their titles and values using their respective fonts, plus a margin; the path co
 window or columns as needed. Hover over a data cell to see its complete value,
 including the engine path even when it fits in the column.
 
+A grey row means the registration is in use. Hover over the row to see which
+game, annotator or tournament is using it. Editing and deletion become available
+again automatically when the engine is released. Other rows remain available.
+
 Right-click the list to:
 
 - **Add engine**;

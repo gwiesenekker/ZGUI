@@ -92,6 +92,7 @@ type
     FCrossTableGrid: TStringGrid;
     FCrossTableWidthsInitialized:Boolean;
     FEngineCheckList: TCheckListBox;
+    FReservedInstallations: TStringList;
     FRegistry: IEngineRegistryView;
     FEngines: TExternalEngineList;
     FFileName: string;
@@ -1148,6 +1149,7 @@ begin
     TTournamentRunningGame(FRunningGames[0]).Free;
     FRunningGames.Delete(0);
   end;
+  FReservedInstallations.Free;
   FRunningGames.Free;
   FGameRecords.Free;
   FBallotPositions.Free;
@@ -3086,6 +3088,7 @@ begin
     FInstanceError:='';FreeAndNil(FInstances);
     for Row:=1 to FGameRecords.Count do GameRecord(Row).PlayEvent:=peNone;
     FRetryPass:=False;
+    FreeAndNil(FReservedInstallations);
     FCloseStopped:=False;FRunning:=True;FLastGameStartTick:=0;
     LogEvent('Play started - '+TournamentName);
     StartPendingGames;
@@ -3853,15 +3856,27 @@ begin
 end;
 
 function TTournamentDialog.UsesEngineInstallation(Engine:TExternalEngineDefinition):Boolean;
-var I:Integer;Key:string;
- function Matches(Other:TExternalEngineDefinition):Boolean;
- begin Result:=(Other<>nil) and (InstallationPathKey(Other.ExePath)=Key);end;
+var I:Integer;
+ procedure Reserve(Definition:TExternalEngineDefinition);
+ begin
+   if Definition<>nil then FReservedInstallations.Add(InstallationPathKey(Definition.ExePath));
+ end;
 begin
- Result:=False;if (Engine=nil) or not IsRunning then Exit;
- Key:=InstallationPathKey(Engine.ExePath);
- if Matches(ForfeitEngine) then Exit(True);
- for I:=1 to FGrid.RowCount-1 do if TournamentGridHasPairingAtRow(FGrid,I) then
-  if Matches(EngineForRow(I,True)) or Matches(EngineForRow(I,False)) then Exit(True);
+ if (Engine=nil) or not IsRunning then Exit(False);
+ // Pairings and the adjudicator are fixed during Play. Avoid traversing the
+ // whole schedule for every row on each refresh of the Engines window.
+ if FReservedInstallations=nil then begin
+   FReservedInstallations:=TStringList.Create;
+   FReservedInstallations.CaseSensitive:=True;
+   FReservedInstallations.Sorted:=True;
+   FReservedInstallations.Duplicates:=dupIgnore;
+   Reserve(ForfeitEngine);
+   for I:=1 to FGrid.RowCount-1 do if TournamentGridHasPairingAtRow(FGrid,I) then begin
+     Reserve(EngineForRow(I,True));
+     Reserve(EngineForRow(I,False));
+   end;
+ end;
+ Result:=FReservedInstallations.IndexOf(InstallationPathKey(Engine.ExePath))>=0;
 end;
 
 procedure TTournamentDialog.UpdateCrossTable;

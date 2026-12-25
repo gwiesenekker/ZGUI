@@ -4,6 +4,12 @@ ZGUI changes, newest first, starting from the GWDGUI 3.4 baseline.
 
 ## Unreleased
 
+### Busy engine registrations — 2026-12-25
+
+- The Engines dialog greys out registrations in use by chess and draughts
+  games, annotators or tournaments. Hovering identifies the activity.
+  Editing and deletion become available again when the reservation ends.
+
 ### Shared engine registry — 2026-12-25
 
 - Engines, New Game, annotators, tournament tabs and the CLI now share engine
