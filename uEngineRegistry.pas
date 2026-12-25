@@ -79,6 +79,14 @@ type
     property Items[Index: Integer]: TExternalEngineDefinition read GetItem; default;
   end;
 
+  // GUI-thread readers share a published list. Keep the interface while using
+  // its definitions (including pointers stored in controls). Only edit a draft.
+  IEngineRegistryView = interface
+    function Engines: TExternalEngineList;
+    function Draft: TExternalEngineList;
+  end;
+
+function CurrentEngineRegistry: IEngineRegistryView;
 procedure SplitLaunchArguments(const AText: string; AArgs: TStrings);
 function ExpandEnginePlaceholders(const AText: string;
   AEngine: TExternalEngineDefinition): string;
@@ -604,36 +612,95 @@ begin
     Result.Add('dxp_role', 'listen');
 end;
 
-procedure LoadExternalEngines(const AFileName: string; AEngines: TExternalEngineList);
+type
+  TEngineRegistryView = class(TInterfacedObject, IEngineRegistryView)
+  private
+    FList: TExternalEngineList;
+  public
+    constructor Create(const Contents: string);
+    destructor Destroy; override;
+    function Engines: TExternalEngineList;
+    function Draft: TExternalEngineList;
+  end;
+
 var
-  Data: TJSONData;
-  I: Integer;
-  Lines: TStringList;
+  PublishedRegistry: IEngineRegistryView;
+  PublishedContents: string;
+
+function RegistryContents(const FileName: string): string;
+var Lines: TStringList;
 begin
-  if AEngines = nil then
-    Exit;
-
-  AEngines.Clear;
-  if (AFileName = '') or (not FileExists(AFileName)) then
-    Exit;
-
+  if (FileName = '') or not FileExists(FileName) then Exit('[]');
   Lines := TStringList.Create;
   try
-    Lines.LoadFromFile(AFileName);
-    Data := GetJSON(Lines.Text);
-  finally
-    Lines.Free;
-  end;
+    Lines.LoadFromFile(FileName);
+    Result := Lines.Text;
+  finally Lines.Free; end;
+end;
+
+procedure ParseRegistrations(const Contents: string; Dest: TExternalEngineList);
+var Data: TJSONData; I: Integer;
+begin
+  Data := GetJSON(Contents);
   try
     if Data.JSONType <> jtArray then
-      Exit;
-    for I := 0 to TJSONArray(Data).Count - 1 do
-      if TJSONArray(Data).Items[I].JSONType = jtObject then
-        AEngines.Add(EngineFromJson(TJSONObject(TJSONArray(Data).Items[I])));
-    RefreshEngineRegistrationProblems(AEngines);
-  finally
-    Data.Free;
+      raise EConvertError.Create('Expected an array of engine registrations');
+    for I := 0 to Data.Count - 1 do
+      if Data.Items[I].JSONType = jtObject then
+        Dest.Add(EngineFromJson(TJSONObject(Data.Items[I])));
+    RefreshEngineRegistrationProblems(Dest);
+  finally Data.Free; end;
+end;
+
+procedure LoadExternalEngines(const AFileName: string; AEngines: TExternalEngineList);
+begin
+  if AEngines = nil then Exit;
+  AEngines.Clear;
+  ParseRegistrations(RegistryContents(AFileName), AEngines);
+end;
+
+constructor TEngineRegistryView.Create(const Contents: string);
+begin
+  inherited Create;
+  FList := TExternalEngineList.Create;
+  ParseRegistrations(Contents, FList);
+end;
+
+destructor TEngineRegistryView.Destroy;
+begin
+  FList.Free;
+  inherited Destroy;
+end;
+
+function TEngineRegistryView.Engines: TExternalEngineList;
+begin
+  Result := FList;
+end;
+
+function TEngineRegistryView.Draft: TExternalEngineList;
+var I: Integer; E: TExternalEngineDefinition;
+begin
+  Result := TExternalEngineList.Create;
+  try
+    for I := 0 to FList.Count - 1 do begin
+      E := TExternalEngineDefinition.Create;
+      Result.Add(E);
+      E.Assign(FList[I]);
+    end;
+  except Result.Free; raise; end;
+end;
+
+function CurrentEngineRegistry: IEngineRegistryView;
+var Contents: string;
+begin
+  // Also notice another ZGUI process replacing engines.json, including
+  // same-size edits within one timestamp tick. Never poll from a game timer.
+  Contents := RegistryContents(EnginesJsonFileName);
+  if (PublishedRegistry = nil) or (PublishedContents <> Contents) then begin
+    PublishedRegistry := TEngineRegistryView.Create(Contents);
+    PublishedContents := Contents;
   end;
+  Result := PublishedRegistry;
 end;
 
 procedure SaveExternalEngines(const AFileName: string; AEngines: TExternalEngineList);
@@ -641,6 +708,8 @@ var
   Data: TJSONArray;
   I: Integer;
   Lines: TStringList;
+  Contents: string;
+  Pending: IEngineRegistryView;
 begin
   if (AFileName = '') or (AEngines = nil) then
     Exit;
@@ -652,7 +721,16 @@ begin
     Lines := TStringList.Create;
     try
       Lines.Text := Data.FormatJSON([], 2) + LineEnding;
-      WriteTextFileAtomically(AFileName,Lines.Text);
+      Contents := Lines.Text;
+      // Prepare a complete, independent view first. Neither a rejected draft
+      // nor a failed disk write can change the registrations seen by readers.
+      if (AFileName = EnginesJsonFileName) and (Contents <> PublishedContents) then
+        Pending := TEngineRegistryView.Create(Contents);
+      WriteTextFileAtomically(AFileName,Contents);
+      if Pending <> nil then begin
+        PublishedRegistry := Pending;
+        PublishedContents := Contents;
+      end;
     finally
       Lines.Free;
     end;

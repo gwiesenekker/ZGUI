@@ -17,6 +17,7 @@ begin for I:=0 to Form.ComponentCount-1 do if (Form.Components[I] is TButton) an
  (TButton(Form.Components[I]).Caption=Caption) then begin TButton(Form.Components[I]).Click;Exit;end;raise Exception.Create('Missing button '+Caption);end;
 var L:TExternalEngineList;A,Clone:TExternalEngineDefinition;V:TGameVariant;Kind:TExternalEngineKind;
  Engines:TEnginesDialog;Editor:TEngineEditForm;D:TTournamentDialog;G,Cross:TStringGrid;
+ OldView:IEngineRegistryView;Accepted:Boolean;
  I,OldWidth,X,Y:Integer;P:TPoint;Marker,Before:string;Lines:TStringList;
 begin
  RequireDerivedFormResource:=False;Application.Initialize;Application.CaptureExceptions:=False;
@@ -45,6 +46,15 @@ begin
     finally Clone.Free;end;
     Editor.Hide;G.Row:=1;G.OnDblClick(G);Pump;
     Check(Editor.OnRegistrationCheck(A)='','Editing the existing registration is allowed');
+    OldView:=CurrentEngineRegistry;
+    Check(OldView.Engines=Engines.Engines,'Editor reads the shared registry');
+    A.ReadOnlyDataJson:='["tables"]';
+    Editor.OnAccepted(Editor,A,Accepted);
+    Check(Accepted and (Engines.Engines=CurrentEngineRegistry.Engines),'Editor publishes accepted registration');
+    Check((OldView.Engines[0].ReadOnlyDataJson='[]') and
+      (Pos('tables',CurrentEngineRegistry.Engines[0].ReadOnlyDataJson)>0),'Publishing edits preserves previous readers');
+    A.Arguments:='--external-update';SaveExternalEngines(EnginesJsonFileName,L);
+    Check(Editor.OnRegistrationCheck(A)<>'','Stale editor cannot overwrite another update');
    finally GuiTestConfirmationResult:=0;Engines.Free;Engines:=nil;end;
   end;
   for I:=0 to 1 do begin

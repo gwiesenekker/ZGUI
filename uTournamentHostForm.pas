@@ -55,6 +55,7 @@ type
     procedure AsyncGameSwitch(Id:PtrInt);
     procedure SwitchGame(Tab:TTournamentTab;Variant:TGameVariant);
     procedure AsyncLayout(Data:PtrInt);
+    procedure HostActivated(Sender:TObject);
     procedure PageChanged(Sender:TObject);
     procedure TitleChanged(Sender:TObject);
     procedure ContextRequested(Sender:TObject;Variant:TGameVariant;const FileName:string);
@@ -112,6 +113,7 @@ var Toolbar:TPanel;B:TButton;
 begin
   inherited CreateNew(AOwner);FTabs:=TList.Create;
   Caption:='Tournaments';Width:=1250;Height:=740;Position:=poDesigned;
+  OnActivate:=@HostActivated;
   OnCloseQuery:=@HostCloseQuery;OnResize:=@PageChanged;
   Toolbar:=TPanel.Create(Self);Toolbar.Parent:=Self;Toolbar.Align:=alTop;Toolbar.Height:=40;
   Toolbar.BevelOuter:=bvNone;
@@ -289,12 +291,21 @@ begin
   end;
   PageChanged(Self);
 end;
+procedure TTournamentHostForm.HostActivated(Sender:TObject);
+var Tab:TTournamentTab;
+begin
+  if IsBusy then Exit;
+  Tab:=ActiveTab;
+  if (Tab<>nil) and (Tab.Dialog<>nil) then Tab.Dialog.RefreshUnpairedEngines;
+end;
+
 procedure TTournamentHostForm.PageChanged(Sender:TObject);
 var Tab:TTournamentTab;
 begin
   if FDisposing then Exit;
   Tab:=ActiveTab;
   if (Tab<>nil) and (Tab.Id<>FSelectedId) then begin
+    if (Tab.Dialog<>nil) and not IsBusy then Tab.Dialog.RefreshUnpairedEngines;
     Inc(FSelectionCounter);Tab.LastSelected:=FSelectionCounter;FSelectedId:=Tab.Id;
   end;
   FLayoutDirty:=True;

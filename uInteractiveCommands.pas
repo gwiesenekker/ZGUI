@@ -136,7 +136,7 @@ end;
 
 function TInteractiveCommands.Execute(const Line:string):string;
 var Tokens:TStringList;Spec:TCommandDefinition;Binder:TCommandBinder;Cmd:TCliCommand;
- Engines:TExternalEngineList;J,Item:TJSONObject;Items:TJSONArray;Name,Msg,Key,Phase:string;
+ Registry:IEngineRegistryView;Draft,Engines:TExternalEngineList;J,Item:TJSONObject;Items:TJSONArray;Name,Msg,Key,Phase:string;
  D:TTournamentDialog;Settings:TTournamentMatchSettings;A,B:TExternalEngineDefinition;
  I,N,Id,BindIndex:Integer;Started:TTournamentStartResult;AllowShared,IncludePairs,IncludeSprt,IncludeLog:Boolean;V:TGameVariant;
  function QueryFlag(const Param:string):Boolean;
@@ -197,7 +197,7 @@ var Tokens:TStringList;Spec:TCommandDefinition;Binder:TCommandBinder;Cmd:TCliCom
  end;
 begin
  if (Application.ModalLevel>0) or FExecuting or FHost.IsBusy then Exit(CliError('BUSY','GUI is busy with another operation'));
- FExecuting:=True;Name:='';Tokens:=TStringList.Create;Spec:=nil;Binder:=nil;Cmd:=nil;Engines:=nil;J:=nil;D:=nil;
+ FExecuting:=True;Name:='';Tokens:=TStringList.Create;Spec:=nil;Binder:=nil;Cmd:=nil;Draft:=nil;Engines:=nil;J:=nil;D:=nil;
  try
   try
    TokenizeCommand(Line,Tokens);if Tokens.Count=0 then Fail('BAD_ARGUMENT','Empty command');
@@ -222,11 +222,11 @@ begin
      IncludeLog:=QueryFlag('log');
    end;
    if Name='configure_engine' then begin
-     Engines:=TExternalEngineList.Create;LoadExternalEngines(EnginesJsonFileName,Engines);A:=Resolve('engine');
+     Registry:=CurrentEngineRegistry;Draft:=Registry.Draft;Engines:=Draft;A:=Resolve('engine');
      Item:=ConfigureEngine(A,Engines,Cmd);J.Free;J:=Item;J.Add('command',Name);
      Key:=EngineIdentityKey(A);J.Add('id',EngineId(Key));J.Add('key',Key);J.Add('name',A.IdText);J.Add('protocol',A.KindText);
    end else if Name='list_engines' then begin
-     Engines:=TExternalEngineList.Create;LoadExternalEngines(EnginesJsonFileName,Engines);
+     Registry:=CurrentEngineRegistry;Engines:=Registry.Engines;
      Items:=TJSONArray.Create;J.Add('engines',Items);
      for I:=0 to Engines.Count-1 do begin
        A:=Engines[I];Key:=EngineIdentityKey(A);Id:=EngineId(Key);Item:=TJSONObject.Create;Items.Add(Item);
@@ -252,7 +252,7 @@ begin
        J.Add('command',Name);J.Add('tournament',Id);
      end;
    end else begin
-     Engines:=TExternalEngineList.Create;LoadExternalEngines(EnginesJsonFileName,Engines);
+     Registry:=CurrentEngineRegistry;Engines:=Registry.Engines;
      A:=Resolve('engine1');B:=Resolve('engine2');
      if EngineIdentityKey(A)=EngineIdentityKey(B) then Fail('BAD_ARGUMENT','Choose distinct engine registrations');
      if (A.Kind=eekUci)<>(B.Kind=eekUci) then Fail('GAME_MISMATCH','Engines belong to different games');
@@ -345,6 +345,6 @@ begin
    on E:ECliRequest do Result:=CliError(E.Code,E.Message,Name);
    on E:Exception do Result:=CliError('BAD_ARGUMENT',E.Message,Name);
   end;
- finally J.Free;Engines.Free;Cmd.Free;Binder.Free;Spec.Free;Tokens.Free;FExecuting:=False;end;
+ finally J.Free;Draft.Free;Cmd.Free;Binder.Free;Spec.Free;Tokens.Free;FExecuting:=False;end;
 end;
 end.

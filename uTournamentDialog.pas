@@ -92,6 +92,7 @@ type
     FCrossTableGrid: TStringGrid;
     FCrossTableWidthsInitialized:Boolean;
     FEngineCheckList: TCheckListBox;
+    FRegistry: IEngineRegistryView;
     FEngines: TExternalEngineList;
     FFileName: string;
     FPdnFileName: string;
@@ -201,7 +202,8 @@ type
       Rect: TRect; State: TGridDrawState);
     procedure PairingGridMouseDown(Sender: TObject; Button: TMouseButton;
       Shift: TShiftState; X, Y: Integer);
-    procedure PopulateEngines;
+    procedure PopulateEngines(const View: IEngineRegistryView);
+    procedure RefreshRegistrations;
     procedure RevertInvalidatingChange(Sender: TObject);
     procedure SaveClick(Sender: TObject);
     procedure SetSelectedResultClick(Sender: TObject);
@@ -261,6 +263,7 @@ type
     procedure ReloadLogAppearance;
     procedure BeginShutdown;
     constructor Create(AOwner:TComponent;AVariant:TGameVariant); reintroduce;
+    procedure RefreshUnpairedEngines;
     procedure AddEditEnginesAction(Handler: TNotifyEvent);
     property Variant:TGameVariant read FVariant;
     destructor Destroy; override;
@@ -473,7 +476,6 @@ begin
 
   FWhiteEngines := TStringList.Create;
   FBlackEngines := TStringList.Create;
-  FEngines := TExternalEngineList.Create;
   FRunningGames := TList.Create;
   FGameRecords := TObjectList.Create(True);
   FBallotPositions:=TStringList.Create;
@@ -808,7 +810,7 @@ begin
   FShuffleOpeningPairs.Caption:='Shuffle opening pairs';
   FShuffleOpeningPairs.OnChange:=@InvalidateTournamentResults;
   ClearTournamentPairingGrid(FGrid);
-  PopulateEngines;
+  PopulateEngines(CurrentEngineRegistry);
   AdjustPairingGridColumnWidths;
 
   FLogTimer:=TTimer.Create(FEventLog);
@@ -1007,7 +1009,7 @@ begin
     else FIncrementModeCombo.ItemIndex:=0;
     FConcurrentGamesEdit.Text:='1';FRoundRobinGroup.ItemIndex:=0;
     if FGameCombo<>nil then FGameCombo.ItemIndex:=FGameCombo.Items.IndexOfObject(FVariant);
-    ClearTournamentPairingGrid(FGrid);PopulateEngines;SetForfeit(DefaultTimeForfeit);
+    ClearTournamentPairingGrid(FGrid);PopulateEngines(CurrentEngineRegistry);SetForfeit(DefaultTimeForfeit);
     FGrid.PopupMenu.Items[1].Caption:=TournamentResultText(trWhiteWin,FProfile.FileFormat);
     FGrid.PopupMenu.Items[2].Caption:=TournamentResultText(trDraw,FProfile.FileFormat);
     FGrid.PopupMenu.Items[3].Caption:=TournamentResultText(trBlackWin,FProfile.FileFormat);
@@ -1150,7 +1152,6 @@ begin
   FGameRecords.Free;
   FBallotPositions.Free;
   FPdnWriteLock.Free;
-  FEngines.Free;
   FBlackEngines.Free;
   FWhiteEngines.Free;
   FFileLocks.Free;
@@ -1633,14 +1634,15 @@ begin
   end;
 end;
 
-procedure TTournamentDialog.PopulateEngines;
+procedure TTournamentDialog.PopulateEngines(const View: IEngineRegistryView);
 var
   I: Integer;
 begin
   FEngineCheckList.Items.BeginUpdate;
   try
   FEngineCheckList.Clear;FTimeForfeitCombo.Clear;FTimeForfeitCombo.Items.Add('Orchestrator');FTimeForfeitCombo.ItemIndex:=0;
-  LoadExternalEngines(EnginesJsonFileName, FEngines);
+  FRegistry := View;
+  FEngines := FRegistry.Engines;
   for I := 0 to FEngines.Count - 1 do
   begin
     if not (FEngines[I].Kind in FProfile.EngineKinds) then Continue;
@@ -1650,6 +1652,73 @@ begin
     if FEngines[I].Kind<>eekDxp then FTimeForfeitCombo.Items.AddObject(DisplayNameForEngine(FEngines[I]),FEngines[I]);
   end;
   finally FEngineCheckList.Items.EndUpdate;end;
+end;
+
+procedure TTournamentDialog.RefreshUnpairedEngines;
+begin
+  if FClosing or FLoadingTournament or FReadOnly or IsRunning then Exit;
+  if TournamentPairingGridIsEmpty(FGrid) then RefreshRegistrations;
+end;
+
+procedure TTournamentDialog.RefreshRegistrations;
+var
+  View: IEngineRegistryView;
+  Selected: TStringList;
+  Judge: TExternalEngineDefinition;
+  JudgeKey, JudgeLabel, Key: string;
+  I, Row: Integer;
+  Paired, MissingJudge: Boolean;
+  procedure RequireRegistration(const Identity, Name: string);
+  begin
+    if (Identity <> '') and (FindEngineByIdentityKey(View.Engines, Identity) = nil) then
+      raise EConvertError.Create('Engine "' + Name + '" was removed or its identity changed. ' +
+        'Restore its original registration or create a new pairing. Existing results are preserved.');
+  end;
+begin
+  View := CurrentEngineRegistry;
+  if View = FRegistry then Exit;
+  Paired := not TournamentPairingGridIsEmpty(FGrid);
+  JudgeLabel := FTimeForfeitCombo.Text;
+  Judge := nil;
+  if FTimeForfeitCombo.ItemIndex > 0 then
+    Judge := TExternalEngineDefinition(FTimeForfeitCombo.Items.Objects[FTimeForfeitCombo.ItemIndex]);
+  MissingJudge := (FTimeForfeitCombo.ItemIndex > 0) and (Judge = nil);
+  JudgeKey := EngineIdentityKey(Judge);
+  // Validate against the stored identities before changing any controls. Neither
+  // a matching caption nor the same registry slot proves it is the same player.
+  if Paired then begin
+    RequireRegistration(JudgeKey, JudgeLabel);
+    for Row := 1 to FGrid.RowCount - 1 do
+      if TournamentGridHasPairingAtRow(FGrid, Row) then begin
+        RequireRegistration(GameRecord(Row).WhiteEngineKey, FGrid.Cells[TournamentColWhite, Row]);
+        RequireRegistration(GameRecord(Row).BlackEngineKey, FGrid.Cells[TournamentColBlack, Row]);
+      end;
+  end;
+  Selected := TStringList.Create;
+  try
+    for I := 0 to FEngineCheckList.Items.Count - 1 do
+      if FEngineCheckList.Checked[I] then
+        Selected.Add(EngineIdentityKey(TExternalEngineDefinition(FEngineCheckList.Items.Objects[I])));
+    FLoadingTournament := True;
+    try
+      PopulateEngines(View);
+      for I := 0 to FEngineCheckList.Items.Count - 1 do begin
+        Key := EngineIdentityKey(TExternalEngineDefinition(FEngineCheckList.Items.Objects[I]));
+        FEngineCheckList.Checked[I] := Selected.IndexOf(Key) >= 0;
+      end;
+      if MissingJudge then
+        FTimeForfeitCombo.ItemIndex := FTimeForfeitCombo.Items.AddObject(JudgeLabel,nil)
+      else if JudgeKey <> '' then begin
+        I := FTimeForfeitCombo.Items.IndexOfObject(FindEngineByIdentityKey(FEngines,JudgeKey));
+        if I <= 0 then I := FTimeForfeitCombo.Items.AddObject('Missing engine: '+JudgeLabel,nil);
+        FTimeForfeitCombo.ItemIndex := I;
+      end;
+      UpdateDepthControls;
+      FAcceptedTournamentSignature := TournamentSignature;
+    finally FLoadingTournament := False; end;
+  finally Selected.Free; end;
+  UpdateButtons;
+  UpdateCrossTable;
 end;
 
 function TTournamentDialog.EngineByDisplayName(
@@ -1757,7 +1826,7 @@ begin
     Exit;
   if PendingInvalidatingChange then
     Exit;
-  try ReadSettings;MaxConcurrentGames;
+  try RefreshRegistrations;ReadSettings;MaxConcurrentGames;
   except on E:Exception do begin AMessage:=E.Message;Exit;end;end;
   Engines := TStringList.Create;
   WhiteEngines := TStringList.Create;
@@ -2043,6 +2112,7 @@ begin
   if not StartNewTournamentStorage then Exit;
   ClearTournamentGameRefs;
   ClearTournamentPairingGrid(FGrid);
+  RefreshUnpairedEngines;
   FAcceptedTournamentSignature := TournamentSignature;
   if FInvalidationPanel <> nil then
     FInvalidationPanel.Visible := False;
@@ -2624,6 +2694,7 @@ end;
 
 procedure TTournamentDialog.LoadTournamentFromFile(const AFileName: string);
 var
+  View: IEngineRegistryView;
   Data: TJSONObject;
   EngineName: string;
   Engines, SelectedKeys: TJSONData;
@@ -2642,6 +2713,7 @@ var
 begin
   if IsRunning then
     Exit;
+  View := CurrentEngineRegistry;
   FlushLog;
   LoadLocks:=TTournamentFileLocks.Create;LoadReadOnly:=False;
   try
@@ -2685,6 +2757,7 @@ begin
   OldLocks:=FFileLocks;FFileLocks:=LoadLocks;FReadOnly:=LoadReadOnly;
   FLoadingTournament := True;
   try
+    if View <> FRegistry then PopulateEngines(View);
     FBallotPositions.Clear;FBallotFileName:='';FShuffleOpeningPairs.Checked:=False;
     if Ballot<>nil then begin
       Positions:=TJSONArray(Ballot.Find('positions'));
@@ -2993,6 +3066,7 @@ begin
   if PendingInvalidatingChange then begin
     AMessage:='Apply or discard the pending tournament changes first';Exit(tsrCancelled);end;
   try
+    RefreshRegistrations;
     ReadSettings;MaxConcurrentGames;
     for Row:=1 to FGrid.RowCount-1 do
       if Copy(FGrid.Cells[TournamentColReason,Row],1,Length(InstanceFailurePrefix))=InstanceFailurePrefix then

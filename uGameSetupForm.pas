@@ -23,7 +23,7 @@ type
     FMovesEdit: TEdit;
     FMinutesEdit: TEdit;
     FOnAccepted: TGameSetupAcceptedEvent;
-    FRegisteredEngines: TExternalEngineList;
+    FRegistry: IEngineRegistryView;
     FStartingFENEdit: TEdit;
     FUpdatingCombos: Boolean;
     FWhitePlayerCombo: TComboBox;
@@ -77,8 +77,7 @@ begin
   FBusyEngineKeys.Sorted := True;
   FBusyEngineKeys.Duplicates := dupIgnore;
   FDefaultTimeControl := GameGuiProfileFor(FVariant).DefaultClock;
-  FRegisteredEngines := TExternalEngineList.Create;
-  LoadExternalEngines(EnginesJsonFileName, FRegisteredEngines);
+  FRegistry := CurrentEngineRegistry;
 
   LContentPanel := TScrollBox.Create(Self);
   LContentPanel.Parent := Self;
@@ -166,7 +165,6 @@ end;
 destructor TGameSetupForm.Destroy;
 begin
   FBusyEngineKeys.Free;
-  FRegisteredEngines.Free;
   inherited Destroy;
 end;
 
@@ -278,13 +276,13 @@ var
 begin
   ACombo.Items.Clear;
   ACombo.Items.AddObject('Human', nil);
-  for I := 0 to FRegisteredEngines.Count - 1 do
+  for I := 0 to FRegistry.Engines.Count - 1 do
   begin
-    EngineKey := EngineIdentityKey(FRegisteredEngines[I]);
-    if (FRegisteredEngines[I].Kind in GameGuiProfileFor(FVariant).EngineKinds) and (not IsEngineBusy(FRegisteredEngines[I])) and
+    EngineKey := EngineIdentityKey(FRegistry.Engines[I]);
+    if (FRegistry.Engines[I].Kind in GameGuiProfileFor(FVariant).EngineKinds) and (not IsEngineBusy(FRegistry.Engines[I])) and
       ((AExcludeEngineKey = '') or (EngineKey <> AExcludeEngineKey)) then
-      ACombo.Items.AddObject(EngineSelectionName(FRegisteredEngines[I],
-        FRegisteredEngines), FRegisteredEngines[I]);
+      ACombo.Items.AddObject(EngineSelectionName(FRegistry.Engines[I],
+        FRegistry.Engines), FRegistry.Engines[I]);
   end;
 end;
 
@@ -301,7 +299,7 @@ begin
   WhiteKey := SelectedEngineKey(FWhitePlayerCombo);
   BlackKey := SelectedEngineKey(FBlackPlayerCombo);
   try
-    LoadExternalEngines(EnginesJsonFileName, FRegisteredEngines);
+    FRegistry := CurrentEngineRegistry;
     FillPlayerCombo(FWhitePlayerCombo, BlackKey);
     FillPlayerCombo(FBlackPlayerCombo, WhiteKey);
 
@@ -356,10 +354,19 @@ end;
 procedure TGameSetupForm.OkClick(Sender: TObject);
 var
   LSetup: TGameSetup;
+  WhiteKey, BlackKey: string;
 begin
   LSetup:=Default(TGameSetup);LSetup.Variant:=FVariant;
   try
     try
+      if FRegistry <> CurrentEngineRegistry then begin
+        WhiteKey := SelectedEngineKey(FWhitePlayerCombo);
+        BlackKey := SelectedEngineKey(FBlackPlayerCombo);
+        FormShow(Self);
+        if (WhiteKey <> SelectedEngineKey(FWhitePlayerCombo)) or
+           (BlackKey <> SelectedEngineKey(FBlackPlayerCombo)) then
+          raise EConvertError.Create('A selected engine changed or was removed. Please select the players again.');
+      end;
       LSetup.StartingFEN:=Trim(FStartingFENEdit.Text);
       LSetup.WhitePlayer:=SelectedPlayer(FWhitePlayerCombo); LSetup.BlackPlayer:=SelectedPlayer(FBlackPlayerCombo);
       LSetup.WhiteEngine:=CopySelectedEngine(FWhitePlayerCombo); LSetup.BlackEngine:=CopySelectedEngine(FBlackPlayerCombo);

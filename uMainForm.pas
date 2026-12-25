@@ -3114,6 +3114,7 @@ procedure TMainForm.AnalyzerPopupPopup(Sender: TObject);
 var
   BusyKeys: TStringList;
   EngineKey: string;
+  Registry: IEngineRegistryView;
   Engines: TExternalEngineList;
   I: Integer;
   Item: TMenuItem;
@@ -3127,12 +3128,12 @@ begin
     Exit;
 
   BusyKeys := TStringList.Create;
-  Engines := TExternalEngineList.Create;
   try
     BusyKeys.Sorted := True;
     BusyKeys.Duplicates := dupIgnore;
     CollectBusyEngineKeys(BusyKeys);
-    LoadExternalEngines(EnginesJsonFileName, Engines);
+    Registry := CurrentEngineRegistry;
+    Engines := Registry.Engines;
     for I := 0 to Engines.Count - 1 do
     begin
       if not (Engines[I].Kind in GameGuiProfileFor(CurrentVariant).EngineKinds) or not (Engines[I].Kind in [eekHub,eekUci]) then
@@ -3148,7 +3149,6 @@ begin
       FAnalyzerOpenMenuItem.Add(Item);
     end;
   finally
-    Engines.Free;
     BusyKeys.Free;
   end;
 
@@ -3165,6 +3165,7 @@ procedure TMainForm.OpenAnalyzerClick(Sender: TObject);
 var
   Engine: TExternalEngineDefinition;
   EngineKey: string;
+  Registry: IEngineRegistryView;
   Engines: TExternalEngineList;
   I: Integer;
 begin
@@ -3175,9 +3176,9 @@ begin
     Exit;
 
   EngineKey := TMenuItem(Sender).Hint;
-  Engines := TExternalEngineList.Create;
   try
-    LoadExternalEngines(EnginesJsonFileName, Engines);
+    Registry := CurrentEngineRegistry;
+    Engines := Registry.Engines;
     Engine := nil;
     for I := 0 to Engines.Count - 1 do
       if (Engines[I].Kind in GameGuiProfileFor(CurrentVariant).EngineKinds) and (Engines[I].Kind in [eekHub,eekUci]) and
@@ -3206,7 +3207,7 @@ begin
     UpdateAutoPlayButtonState;
     RestartAnalyzer(ActiveGameTree);
   finally
-    Engines.Free;
+    Registry := nil;
   end;
 end;
 
@@ -3237,6 +3238,7 @@ procedure TMainForm.MctsPopupPopup(Sender: TObject);
 var
   BusyKeys: TStringList;
   EngineKey: string;
+  Registry: IEngineRegistryView;
   Engines: TExternalEngineList;
   I: Integer;
   Item: TMenuItem;
@@ -3250,12 +3252,12 @@ begin
     Exit;
 
   BusyKeys := TStringList.Create;
-  Engines := TExternalEngineList.Create;
   try
     BusyKeys.Sorted := True;
     BusyKeys.Duplicates := dupIgnore;
     CollectBusyEngineKeys(BusyKeys);
-    LoadExternalEngines(EnginesJsonFileName, Engines);
+    Registry := CurrentEngineRegistry;
+    Engines := Registry.Engines;
     for I := 0 to Engines.Count - 1 do
     begin
       if not EngineSupportsMcts(Engines[I]) then
@@ -3271,7 +3273,6 @@ begin
       FMctsOpenMenuItem.Add(Item);
     end;
   finally
-    Engines.Free;
     BusyKeys.Free;
   end;
 
@@ -3288,6 +3289,7 @@ procedure TMainForm.OpenMctsClick(Sender: TObject);
 var
   Engine: TExternalEngineDefinition;
   EngineKey: string;
+  Registry: IEngineRegistryView;
   Engines: TExternalEngineList;
   I: Integer;
 begin
@@ -3298,9 +3300,9 @@ begin
     Exit;
 
   EngineKey := TMenuItem(Sender).Hint;
-  Engines := TExternalEngineList.Create;
   try
-    LoadExternalEngines(EnginesJsonFileName, Engines);
+    Registry := CurrentEngineRegistry;
+    Engines := Registry.Engines;
     Engine := nil;
     for I := 0 to Engines.Count - 1 do
       if (EngineIdentityKey(Engines[I]) = EngineKey) and
@@ -3326,7 +3328,7 @@ begin
     FMctsRunner.Start;
     RestartMctsAnnotator(ActiveGameTree);
   finally
-    Engines.Free;
+    Registry := nil;
   end;
 end;
 

@@ -445,7 +445,10 @@ Use **gui-readonly-data** for data the engine still needs to read.
 
 ### 2.6 Where engine settings are stored
 
-ZGUI stores the engine registry in `engines.json` beside the ZGUI executable.
+New Game, annotators, tournaments and the interactive CLI share one engine
+registry. ZGUI stores it in `engines.json` beside the ZGUI executable.
+Games and annotators keep the settings they started with. Stop an engine’s
+active games, annotators and tournaments before editing or deleting it.
 
 - **UCI:** after accepting the engine editor, option values are saved in that
   registration's `uci_options` array in `engines.json`. Registrations in
@@ -1076,6 +1079,19 @@ tournament name with a `.txt` extension. For example, a tournament named
 
 Right-click the tournament log and choose **Edit engines...** to open the
 Engines dialog for that tab’s game. Double-click a registration to edit it.
+
+After saving, click **Play** in the same stopped tab. ZGUI checks the paired
+engines and any time-forfeit adjudicator against the current registry before
+preparing instances. For example, after a copy-budget error you can correct
+**gui-readonly-data** or **gui-exclude-data** and retry without recreating
+the pairing. Updated UCI options also apply on the next Play.
+
+If a registration was deleted or its identity changed (for example, new
+arguments or environment overrides), restore the original registration or
+start a new pairing. ZGUI does not substitute a different engine by name
+or list position. Played games and their SPRT evidence remain intact. For a
+benchmark, start a separate tournament when changing playing strength so
+the results refer to one configuration.
 
 By default, **[INFO]** is green, **[WARNING]** is blue
 and **[ERROR]** is red. Right-click the log and uncheck **INFO**, **WARNING**
@@ -2381,8 +2397,9 @@ storage. Dry-run responses retain the current registration identity.
 Changing environment overrides changes registration identity. Use the ID/key
 returned by the successful update, or run `list_engines` again; old IDs/keys are
 not silently redirected. Names remain unchanged. Native engine option changes
-keep the current identity. Existing tournament tabs retain their captured
-registration settings; create a new tournament to benchmark the updated settings.
+keep the current identity. Stopped tournaments pick up updated options on
+the next **Play** when the saved engine identities still match. Use a new
+tournament to benchmark a different configuration separately.
 
 Updates are refused with `BUSY` while the engine is reserved by a game or
 annotator, while a running/stopping tournament references it (including its

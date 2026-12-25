@@ -4,6 +4,15 @@ ZGUI changes, newest first, starting from the GWDGUI 3.4 baseline.
 
 ## Unreleased
 
+### Shared engine registry — 2026-12-25
+
+- Engines, New Game, annotators, tournament tabs and the CLI now share engine
+  registrations for chess and draughts. Running games and annotators retain
+  their launch settings.
+- Play picks up saved option and copy-policy changes in a stopped tournament.
+  If a paired engine or adjudicator has changed identity or been removed,
+  ZGUI prevents substitution and preserves the results and SPRT history.
+
 ### Engine names in logs — 2026-12-25
 
 - Chess and draughts engine logs, annotator startup messages and missing

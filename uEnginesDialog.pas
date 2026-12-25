@@ -17,7 +17,9 @@ type
     FEditingIndex: Integer;
     FEngines: TExternalEngineList;
     FGrid: TStringGrid;
-    FRegistryFileName: string;
+    FRegistry: IEngineRegistryView;
+    procedure BindRegistry;
+    procedure SaveDraft(Draft: TExternalEngineList);
     procedure SetTargetVariant(Value:TGameVariant);
     procedure InstanceBudgetClick(Sender:TObject);
     procedure ClearInstanceCacheClick(Sender:TObject);
@@ -65,9 +67,7 @@ begin
   Constraints.MinWidth := 560;
   Constraints.MinHeight := 300;
 
-  FEngines := TExternalEngineList.Create;
   FEditingIndex := -1;
-  FRegistryFileName := EnginesJsonFileName;
 
   FGrid := TStringGrid.Create(Self);
   FGrid.MouseWheelOption := mwGrid;
@@ -108,15 +108,13 @@ begin
   LItem:=TMenuItem.Create(Self);LItem.Caption:='Clear engine instance cache';
   LItem.OnClick:=@ClearInstanceCacheClick;LPopup.Items.Add(LItem);
   FGrid.PopupMenu := LPopup;
-  LoadExternalEngines(FRegistryFileName, FEngines);
-  RefreshGrid;
+  BindRegistry;
   EnableAutoLayout;
 end;
 
 destructor TEnginesDialog.Destroy;
 begin
   FreeAndNil(FAddForm);
-  FEngines.Free;
   inherited Destroy;
 end;
 
@@ -126,9 +124,25 @@ begin
   FVariant:=Value;
 end;
 
+procedure TEnginesDialog.BindRegistry;
+begin
+  FRegistry := CurrentEngineRegistry;
+  FEngines := FRegistry.Engines;
+  RefreshGrid;
+end;
+
+procedure TEnginesDialog.SaveDraft(Draft: TExternalEngineList);
+begin
+  if FRegistry <> CurrentEngineRegistry then
+    raise EConvertError.Create('Engine registrations changed. Reopen Engines before saving.');
+  SaveExternalEngines(EnginesJsonFileName, Draft);
+  FEditingIndex := -1;
+  BindRegistry;
+end;
+
 procedure TEnginesDialog.DoShow;
 begin
-  LoadExternalEngines(FRegistryFileName,FEngines);RefreshGrid;
+  if (FAddForm = nil) or not FAddForm.Visible then BindRegistry;
   inherited DoShow;
 end;
 
@@ -174,13 +188,26 @@ end;
 procedure TEnginesDialog.DeleteEngineClick(Sender: TObject);
 var
   Index: Integer;
+  Draft: TExternalEngineList;
+  Problem: string;
 begin
   Index := FGrid.Row - 1;
   if (Index < 0) or (Index >= FEngines.Count) then
     Exit;
-  FEngines.Delete(Index);
-  SaveExternalEngines(FRegistryFileName, FEngines);
-  RefreshGrid;
+  if (FAddForm <> nil) and FAddForm.Visible then begin
+    ShowGuiOkDialog(Self, 'Engines', 'Close the engine editor before deleting a registration.');
+    Exit;
+  end;
+  if Assigned(FOnEngineBusyCheck) then begin
+    Problem := FOnEngineBusyCheck(FEngines[Index]);
+    if Problem <> '' then begin ShowGuiOkDialog(Self, 'Engines', Problem); Exit; end;
+  end;
+  Draft := FRegistry.Draft;
+  try
+    Draft.Delete(Index);
+    try SaveDraft(Draft);
+    except on E:Exception do ShowGuiOkDialog(Self,'Engines',E.Message);end;
+  finally Draft.Free; end;
 end;
 
 procedure TEnginesDialog.EditEngineClick(Sender: TObject);
@@ -218,6 +245,8 @@ end;
 
 function TEnginesDialog.CheckRegistration(AEngine:TExternalEngineDefinition):string;
 begin
+ if FRegistry<>CurrentEngineRegistry then
+   Exit('Engine registrations changed. Close the editor and reopen Engines before saving.');
  Result:=EngineRegistrationConflict(AEngine,FEngines,FEditingIndex);
  if (Result='') and Assigned(FOnEngineBusyCheck) and (FEditingIndex>=0) and (FEditingIndex<FEngines.Count) then
   Result:=FOnEngineBusyCheck(FEngines[FEditingIndex]);
@@ -227,6 +256,7 @@ procedure TEnginesDialog.EngineAccepted(Sender: TObject;
   AEngine: TExternalEngineDefinition; var AAccepted: Boolean);
 var
   Copy: TExternalEngineDefinition;
+  Draft: TExternalEngineList;
   OtherEngineName: string;
 begin
   AAccepted := False;
@@ -247,17 +277,18 @@ begin
       ' is already used by ' + OtherEngineName + '.');
     Exit;
   end;
-  if (FEditingIndex >= 0) and (FEditingIndex < FEngines.Count) then
-    FEngines[FEditingIndex].Assign(AEngine)
-  else
-  begin
-    Copy := TExternalEngineDefinition.Create;
+  Draft := FRegistry.Draft;
+  try
+    if (FEditingIndex >= 0) and (FEditingIndex < Draft.Count) then
+      Copy := Draft[FEditingIndex]
+    else begin
+      Copy := TExternalEngineDefinition.Create;
+      Draft.Add(Copy);
+    end;
     Copy.Assign(AEngine);
-    FEngines.Add(Copy);
-  end;
-  FEditingIndex := -1;
-  SaveExternalEngines(FRegistryFileName, FEngines);
-  RefreshGrid;
+    try SaveDraft(Draft);
+    except on E:Exception do begin ShowGuiOkDialog(Self,'Engines',E.Message);Exit;end;end;
+  finally Draft.Free; end;
   AAccepted := True;
 end;
 
@@ -310,7 +341,6 @@ var
   Engine: TExternalEngineDefinition;
   I: Integer;
 begin
-  RefreshEngineRegistrationProblems(FEngines);
   FGrid.RowCount := FEngines.Count + 1;
   for I := 0 to FEngines.Count - 1 do
   begin

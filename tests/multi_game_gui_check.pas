@@ -656,7 +656,9 @@ var Main:TMainForm;Engines:TExternalEngineList;Defs:array[0..5]of TExternalEngin
     Main.SelectGameVariant(Draughts);Other:=OpenEngines;Count:=0;
     for K:=0 to Main.ComponentCount-1 do if Main.Components[K] is TEnginesDialog then Inc(Count);
     Check((Other=Dlg) and (Count=1),'C6 both games share one Engines window');
-    Check(Dlg.TargetVariant=Draughts,'C6 Add-engine context follows active game');DeleteRow(6);
+    Check(Dlg.TargetVariant=Draughts,'C6 Add-engine context follows active game');
+    Check(Main.EngineConfigurationInUse(Defs[5])<>'','Draughts annotator still reserves row 6');
+    DeleteRow(4); // Remove an idle draughts registration, not the live annotator.
     Main.SelectGameVariant(Chess);Check(OpenEngines=Dlg,'C6 returning to chess reuses shared registry');DeleteRow(1);
     Current:=TExternalEngineList.Create;
     try LoadExternalEngines(EnginesJsonFileName,Current);Check(Current.Count=4,'C6 consecutive cross-game deletes persist without resurrection');

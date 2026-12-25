@@ -471,6 +471,17 @@ var Ballot:TStringList;FileName,Args,State,PairText,SprtText,SavedName:string;J,
  Fixture,MessageText:string;Stream:TFileStream;Analyzer:TAnalyzerRunnerThread;
  HumanSetup:TGameSetup;Runner:TGameRunnerThread;Observer:THumanGameObserver;Expected:string;Events:TSynEdit;Warnings:Integer;
  Setup:TGameSetup;Id,I,Active,BeforeGames:Integer;D:TTournamentDialog;Concurrency:TEdit;Grid:TStringGrid;Tick:QWord;
+ Original:IEngineRegistryView;Draft:TExternalEngineList;Params:TEngineParamArray;
+ procedure SetExclusion(const Value:string);
+ var Player:TExternalEngineDefinition;
+ begin
+  Draft:=CurrentEngineRegistry.Draft;
+  try
+   Player:=FindEngineByIdentityKey(Draft,EngineIdentityKey(Setup.WhiteEngine));
+   Player.ExcludeDataJson:=Value;
+   SaveExternalEngines(EnginesJsonFileName,Draft);
+  finally Draft.Free;end;
+ end;
  procedure CheckCopyReports(ExpectedCount:Integer);
  var Index,Count:Integer;Line:string;
  begin
@@ -542,7 +553,16 @@ begin
     TSynEdit(D.FindComponent('TournamentEventLog')).Text)>0,'Budget error logged with per-engine estimates');
    Events:=TSynEdit(D.FindComponent('TournamentEventLog'));
    CheckCopyReports(0);
-   SetInstanceBudgetMiB(8);
+   Original:=CurrentEngineRegistry;
+   Check(Original=CurrentEngineRegistry,'Readers share the same registry version');
+   Check(Setup.WhiteEngine=FindEngineByIdentityKey(Original.Engines,EngineIdentityKey(Setup.WhiteEngine)),
+     'Tournament shares the application registration');
+   SetExclusion('["budget-test.bin"]');
+   Check((Original<>CurrentEngineRegistry) and (Setup.WhiteEngine.ExcludeDataJson='[]'),
+     'Publishing a copy policy leaves existing references intact');
+   if V=Chess then begin
+     J:=Response('configure_engine engine="'+A+'" options=''{"Hash":32}''','OK');J.Free;
+   end;
    Analyzer:=nil;Runner:=nil;Observer:=THumanGameObserver.Create;
    try
     if V=Chess then begin
@@ -561,7 +581,13 @@ begin
      Check(Observer.Running=1,'Human vs Hub game is running');
      Expected:='Playing black in Game 42 against Human';
     end;
-    Check(D.StartTournament(MessageText,True)=tsrStarted,'Play retries the same rows after raising the budget');
+    Check(D.StartTournament(MessageText,True)=tsrStarted,'Play retries with the new exclusion under the same budget: '+MessageText);
+    Check(D.GameSetupForRow(1,Setup) and (Pos('budget-test.bin',Setup.WhiteEngine.ExcludeDataJson)>0),
+      'Same tournament uses the new copy policy');
+    if V=Chess then begin
+      LoadEngineDefinitionParams(Setup.WhiteEngine,'uci',Params);
+      Check(EngineParamValue(Params,'Hash','')='32','New Play uses updated CLI options');
+    end;
     Expected:='Waiting for '+A+' ('+Expected+')';
     Tick:=GetTickCount64;
     repeat
@@ -582,6 +608,9 @@ begin
     Observer.Free;
    end;
    WaitActive(2);CheckCopyReports(1);
+   SetExclusion('[]');
+   Check(D.GameSetupForRow(1,Setup) and (Pos('budget-test.bin',Setup.WhiteEngine.ExcludeDataJson)>0),
+     'Active play keeps the original launch settings across registry replacement');
    CheckDepthLabels;
   finally
    SetInstanceBudgetMiB(DefaultInstanceBudgetMiB);
@@ -613,6 +642,15 @@ begin
   try Check((TJSONArray(J.Find('pairs')).AsJSON=PairText) and
    (TJSONObject(J.Find('sprt')).AsJSON=SprtText),'Saved replay preserves pair evidence and the same SPRT analysis');
   finally J.Free;end;
+  J:=Response('configure_engine engine="'+A+'" environment=''{"ZGUI_TEST":"changed"}''','OK');J.Free;
+  Check((D.StartTournament(MessageText,True)=tsrFailed) and (Pos('identity changed',MessageText)>0),
+    'An identity change cannot silently replace an existing participant: '+MessageText);
+  J:=Response('query_tournament id='+IntToStr(Id)+' pairs=true sprt=true','OK');
+  try Check((J.Arrays['pairs'].AsJSON=PairText) and (J.Objects['sprt'].AsJSON=SprtText),
+    'Changed identity leaves the match results and SPRT evidence intact');
+  finally J.Free;end;
+  J:=Response('configure_engine engine="'+A+'" environment=''{}''','OK');J.Free;
+  if V=Chess then begin J:=Response('configure_engine engine="'+A+'" options=''{"Hash":16}''','OK');J.Free;end;
  finally Ballot.Free;end;
 end;
 
