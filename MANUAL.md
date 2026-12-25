@@ -1176,7 +1176,13 @@ The new limit applies to subsequent preparations and increases in concurrency.
 Lowering it leaves active games running. If preparation exceeds the budget,
 the Reason column and tournament log show the additional space needed,
 each engine’s share and the space already reserved in MiB, the same
-unit as the configured budget. To reduce copying, use
+unit as the configured budget. Each engine’s total includes its new instances
+and any new template. For example, four instances at 50.9 MiB each plus a
+50.9 MiB template need 254.5 MiB. Increasing concurrency only adds the
+new copies. If some instances need more fallback copies than others, ZGUI
+shows their average size. Totals are calculated before rounding.
+
+To reduce copying, use
 **gui-readonly-data** to mark files and directories the engine never
 modifies, such as endgame tablebases (EGTBs).
 If symbolic links are unavailable, private copies still count against the

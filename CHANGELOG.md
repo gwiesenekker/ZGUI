@@ -4,6 +4,11 @@ ZGUI changes, newest first, starting from the GWDGUI 3.4 baseline.
 
 ## Unreleased
 
+### Engine copy estimates — 2026-12-25
+
+- The tournament copy budget error now shows each engine’s new instance
+  count, size per instance, any new template and the total in MiB.
+
 ### Excluding engine files — 2026-12-25
 
 - Added `gui-exclude-data` to the engine editor. Choose files or folders,

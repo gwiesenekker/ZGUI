@@ -370,8 +370,8 @@ type
   Size:Int64;
  end;
 var I,J,Existing,Needed,K:Integer;Template:TInstanceTemplate;Slot:TInstanceSlot;
- Leases:array of TEngineLaunchLease;Manifest:TStringList;Bytes,Estimate,BeforeEngine:Int64;
- Directory,Full,Ini,Config,BusyActivity,EngineName,Breakdown:string;Acquired,CopyLocked:Boolean;
+ Leases:array of TEngineLaunchLease;Manifest:TStringList;Bytes,Estimate,BeforeEngine,BeforeInstances,BeforeData,FirstData:Int64;
+ Directory,Full,Ini,Config,BusyActivity,EngineName,Breakdown:string;Acquired,CopyLocked,UnequalSizes:Boolean;
  Copies:array of TDataCopy;
  CopyItem:TDataCopy;
  function SlotDirectory(EngineIndex,SlotIndex:Integer):string;
@@ -431,6 +431,26 @@ var I,J,Existing,Needed,K:Integer;Template:TInstanceTemplate;Slot:TInstanceSlot;
   if Size=0 then Exit('0 MiB');
   if Size<UnitBytes div 10 then Exit('<'+FormatFloat('0.0',0.1)+' MiB');
   Result:=FormatFloat('0.0',Size/UnitBytes)+' MiB';
+ end;
+ procedure DescribeCopies(Count:Integer);
+ begin
+  EngineName:=Template.Parent.IdText;
+  if EngineName='' then EngineName:=Template.Parent.ExePath;
+  if Breakdown<>'' then Breakdown+='; ';
+  Breakdown+=EngineName+': ';
+  if Count>0 then begin
+   Breakdown+=IntToStr(Count);
+   if Existing>0 then Breakdown+=' new';
+   if Count=1 then Breakdown+=' instance at ' else Breakdown+=' instances at ';
+   Breakdown+=FormatMiB((Estimate-BeforeInstances) div Count);
+   if UnequalSizes then Breakdown+=' on average'
+   else if Count>1 then Breakdown+=' each';
+  end;
+  if BeforeInstances>BeforeEngine then begin
+   if Count>0 then Breakdown+=' + ';
+   Breakdown+=FormatMiB(BeforeInstances-BeforeEngine)+' template';
+  end;
+  Breakdown+=' = '+FormatMiB(Estimate-BeforeEngine)+' total';
  end;
  procedure Reserve(Amount:Int64);
  begin
@@ -518,15 +538,17 @@ begin
    Lock.Acquire;try for J:=0 to Slots.Count-1 do if TInstanceSlot(Slots[J]).Template=Template then Inc(Existing);finally Lock.Release;end;
    Needed:=Template.Demand;
    if Int64(Capacity)*Template.Multiplicity<Needed then Needed:=Capacity*Template.Multiplicity;
+   BeforeInstances:=Estimate;
    IncludeCopies(Template.Bytes,Needed-Existing);
-   for K:=Existing to Needed-1 do PrepareData(SlotDirectory(I,K));
-   // Include the template, new instances and any data that could not be linked.
-   if Estimate>BeforeEngine then begin
-    EngineName:=Template.Parent.IdText;
-    if EngineName='' then EngineName:=Template.Parent.ExePath;
-    if Breakdown<>'' then Breakdown+=', ';
-    Breakdown+=EngineName+' ('+FormatMiB(Estimate-BeforeEngine)+')';
+   // Link fallback can add different amounts of data to individual copies.
+   UnequalSizes:=False;FirstData:=0;
+   for K:=Existing to Needed-1 do begin
+    BeforeData:=Estimate;
+    PrepareData(SlotDirectory(I,K));
+    if K=Existing then FirstData:=Estimate-BeforeData
+    else if Estimate-BeforeData<>FirstData then UnequalSizes:=True;
    end;
+   if Estimate>BeforeEngine then DescribeCopies(Needed-Existing);
   end;
   // Size the entire batch before creating any template or executable copy.
   Reserve(Estimate);Lock.Acquire;try TotalBytes:=DoneBytes+Estimate;finally Lock.Release;end;
