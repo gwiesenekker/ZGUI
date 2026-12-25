@@ -4,6 +4,12 @@ ZGUI changes, newest first, starting from the GWDGUI 3.4 baseline.
 
 ## Unreleased
 
+### Successful engine preparation — 2026-12-25
+
+- Chess and draughts tournaments now log an INFO entry after each successful
+  batch of engine copies, with per-engine counts, template costs and estimated
+  totals in MiB. Increasing concurrency reports only the new copies.
+
 ### Engine copy estimates — 2026-12-25
 
 - The tournament copy budget error now shows each engine’s new instance

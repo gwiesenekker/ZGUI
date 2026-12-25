@@ -17,6 +17,7 @@ type
   function AcquirePlan(A,B,Judge:TExternalEngineDefinition):IEngineLaunchPlan;
   function Generations:string;
   function Progress:TInstanceProgress;
+  function TakeCopyReport:string;
  end;
  TEngineInstancePreparation=class
  private
@@ -59,6 +60,7 @@ type
  TPreparedInstances=class(TInterfacedObject,IPreparedEngineInstances)
   Lock:TCriticalSection;
   Templates,Slots:TObjectList;
+  CopyReports:TStringList;
   Root,Detail:string;
   OwnsRoot,WaitingForEngine:Boolean;
   DoneBytes,TotalBytes,Budget:Int64;
@@ -71,6 +73,7 @@ type
   function FindSlots(A,B,Judge:TExternalEngineDefinition;out Selected:array of TInstanceSlot):Boolean;
   function Generations:string;
   function Progress:TInstanceProgress;
+  function TakeCopyReport:string;
  end;
  TInstancePlan=class(TInterfacedObject,IEngineLaunchPlan)
   Owner:IPreparedEngineInstances;
@@ -192,7 +195,7 @@ constructor TPreparedInstances.Create(Engines:TExternalEngineList;const Demands:
 var I:Integer;ID:TGUID;
 begin
  inherited Create;Handle:=THandle(-1);Lock:=TCriticalSection.Create;
- Templates:=TObjectList.Create(True);Slots:=TObjectList.Create(True);
+ Templates:=TObjectList.Create(True);Slots:=TObjectList.Create(True);CopyReports:=TStringList.Create;
  for I:=0 to Engines.Count-1 do begin
   Templates.Add(TInstanceTemplate.Create(Engines[I],Demands[I]));
   TInstanceTemplate(Templates.Last).Multiplicity:=1;
@@ -215,7 +218,7 @@ begin
 end;
 destructor TPreparedInstances.Destroy;
 begin
- Slots.Free;Templates.Free;
+ CopyReports.Free;Slots.Free;Templates.Free;
  if Handle<>THandle(-1) then FileClose(Handle);
  if OwnsRoot then RemoveTree(Root);
  BudgetLock.Acquire;try Dec(ReservedBytes,Budget);finally BudgetLock.Release;end;
@@ -580,7 +583,13 @@ begin
    except Slot.Free;raise;end;
   end;
  end;
- Status('Ready');
+ CheckCancel(Worker);
+ // A capacity increase can finish before the GUI reads the previous batch.
+ Lock.Acquire;
+ try
+  Detail:='Ready';WaitingForEngine:=False;
+  if Breakdown<>'' then CopyReports.Add('Engine instances prepared (estimated '+FormatMiB(Estimate)+'): '+Breakdown);
+ finally Lock.Release;end;
  finally if CopyLocked then CopyLock.Release;end;
 end;
 function TPreparedInstances.FindSlots(A,B,Judge:TExternalEngineDefinition;out Selected:array of TInstanceSlot):Boolean;
@@ -622,6 +631,14 @@ begin
  try for I:=0 to Templates.Count-1 do with TInstanceTemplate(Templates[I]) do Obj.Add(Key,Generation);
   Result:=Obj.AsJSON;
  finally Obj.Free;end;
+end;
+function TPreparedInstances.TakeCopyReport:string;
+begin
+ Lock.Acquire;
+ try
+  if CopyReports.Count=0 then Exit('');
+  Result:=CopyReports[0];CopyReports.Delete(0);
+ finally Lock.Release;end;
 end;
 function TPreparedInstances.Progress:TInstanceProgress;
 begin

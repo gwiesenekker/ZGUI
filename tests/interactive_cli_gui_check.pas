@@ -471,6 +471,21 @@ var Ballot:TStringList;FileName,Args,State,PairText,SprtText,SavedName:string;J,
  Fixture,MessageText:string;Stream:TFileStream;Analyzer:TAnalyzerRunnerThread;
  HumanSetup:TGameSetup;Runner:TGameRunnerThread;Observer:THumanGameObserver;Expected:string;Events:TSynEdit;Warnings:Integer;
  Setup:TGameSetup;Id,I,Active,BeforeGames:Integer;D:TTournamentDialog;Concurrency:TEdit;Grid:TStringGrid;Tick:QWord;
+ procedure CheckCopyReports(ExpectedCount:Integer);
+ var Index,Count:Integer;Line:string;
+ begin
+  Count:=0;
+  for Index:=0 to Events.Lines.Count-1 do begin
+   Line:=Events.Lines[Index];
+   if Pos('[INFO] Engine instances prepared',Line)=0 then Continue;
+   Inc(Count);
+   if Count=1 then Check((Pos(A+': 2 instances at ',Line)>0) and
+    (Pos(B+': 2 instances at ',Line)>0) and (Pos('MiB template',Line)>0),'Preparation breakdown: '+Line)
+   else Check((Pos(A+': 1 new instance at ',Line)>0) and
+    (Pos(B+': 1 new instance at ',Line)>0) and (Pos('MiB template',Line)=0),'Growth breakdown: '+Line);
+  end;
+  Check(Count=ExpectedCount,'One INFO per successful copy batch');
+ end;
  procedure CheckDepthLabels;
  var Bounds:TRect;K,Found:Integer;
  begin
@@ -523,6 +538,8 @@ begin
     (Pos(B+': 2 instances at ',State)>0),'Failure identifies both engines and the batch estimate');
    Check(Pos('[ERROR] Engine instance preparation failed: '+Copy(State,Pos('Engine instances need',State),MaxInt),
     TSynEdit(D.FindComponent('TournamentEventLog')).Text)>0,'Budget error logged with per-engine estimates');
+   Events:=TSynEdit(D.FindComponent('TournamentEventLog'));
+   CheckCopyReports(0);
    SetInstanceBudgetMiB(8);
    Analyzer:=nil;Runner:=nil;Observer:=THumanGameObserver.Create;
    try
@@ -562,7 +579,7 @@ begin
     if Runner<>nil then begin Runner.PostStop;Runner.WaitFor;Runner.Free;end;
     Observer.Free;
    end;
-   WaitActive(2);
+   WaitActive(2);CheckCopyReports(1);
    CheckDepthLabels;
   finally
    SetInstanceBudgetMiB(DefaultInstanceBudgetMiB);
@@ -573,6 +590,7 @@ begin
   Error('configure_engine engine="'+A+'" feature_flags=''[]''','BUSY');
   Concurrency:=TEdit(D.FindComponent('TournamentConcurrentGames'));Concurrency.Text:='3';WaitActive(3);
   Concurrency.Text:='1';for I:=1 to 5 do Pump;
+  CheckCopyReports(2);
   J:=Response('query_tournament id='+IntToStr(Id),'OK');
   try Check(J.Get('games_active',0)>=2,'Decreasing concurrency does not stop running games');finally J.Free;end;
   StopByCli(Id,D);

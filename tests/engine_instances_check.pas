@@ -139,6 +139,13 @@ begin
   Three:=Snapshot.AcquirePlan(A,B,A);Three:=nil;
   // Live growth leaves existing plans valid and prepares only additional capacity.
   Prep.Grow(3);Wait(Prep);Check(Snapshot.Generations=Generations,'Growth reuses the same immutable templates');
+  Line:=Snapshot.TakeCopyReport;
+  Check((Pos('Candidate: 4 instances at ',Line)>0) and (Pos('MiB template',Line)>0),
+   'Delayed reader gets first batch with template: '+Line);
+  Line:=Snapshot.TakeCopyReport;
+  Check((Pos('Candidate: 2 new instances at ',Line)>0) and (Pos('MiB template',Line)=0),
+   'Growth reports only new instances: '+Line);
+  Check(Snapshot.TakeCopyReport='','No duplicate reports');
   One:=Snapshot.AcquirePlan(A,B,A);Three:=Snapshot.AcquirePlan(A,B,A);
   Check(FileExists(ExtractFilePath(Three.DefinitionFor(0,A).ExePath)+'networks/eval file.nnue'),'New capacity includes declared data');
   Check(Two.DefinitionFor(0,A).ExePath=PrivateB,'Existing game binding survives growth');
@@ -172,6 +179,7 @@ begin
   Prep:=TEngineInstancePreparation.Create(List,[2,2]);Prep.Grow(2);
   Tick:=GetTickCount64;while not Prep.Ready and (GetTickCount64-Tick<5000) do Sleep(5);
   Check(Prep.Ready and (Pos('1024 MiB',Prep.Error)>0) and (Pos('MiB of additional space',Prep.Error)>0),'Copy-size preflight rejects oversized batch');
+  Check(Prep.Data.TakeCopyReport='','Budget rejection has no success report');
   Check((Pos('0 MiB already reserved',Prep.Error)>0) and (Pos(' bytes',Prep.Error)=0),
     'Amounts use MiB in budget errors');
   Check((Pos('Candidate: 2 instances at ',Prep.Error)>0) and (Pos('Baseline: 2 instances at ',Prep.Error)>0)

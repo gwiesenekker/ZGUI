@@ -3441,6 +3441,10 @@ begin
     ((FGrid.Cells[TournamentColReason,I]='') or TournamentReasonIsTransient(FGrid.Cells[TournamentColReason,I])) then FGrid.Cells[TournamentColReason,I]:=Reason;
   Exit;
  end;
+ repeat
+  Reason:=FInstances.Data.TakeCopyReport;
+  if Reason<>'' then LogEvent(Reason);
+ until Reason='';
  if FInstances.Error<>'' then raise EInOutError.Create(FInstances.Error);
  NewGenerations:=FInstances.Data.Generations;
  if (FInstanceGenerations<>NewGenerations) and HasStartedPlay then FInstanceEvidenceAmended:=True;

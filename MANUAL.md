@@ -1182,6 +1182,10 @@ and any new template. For example, four instances at 50.9 MiB each plus a
 new copies. If some instances need more fallback copies than others, ZGUI
 shows their average size. Totals are calculated before rounding.
 
+After each successful batch of copies, the tournament log shows the same
+breakdown in one **[INFO]** entry. If you increase concurrency, the next
+entry covers only the additional copies.
+
 To reduce copying, use
 **gui-readonly-data** to mark files and directories the engine never
 modifies, such as endgame tablebases (EGTBs).
