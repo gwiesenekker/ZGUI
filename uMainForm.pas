@@ -18,6 +18,16 @@ uses
 
 type
 
+  TGameClockDisplay=class(TLabel)
+  private
+    FPlayer,FRemaining,FUsed:string;
+  protected
+    procedure Paint;override;
+  public
+    constructor Create(AOwner:TComponent);override;
+    procedure Display(const Player,Remaining,Used:string);
+  end;
+
   TPvHintSource = (phsMain, phsAnalyzer, phsNone);
 
   TDisplayedBoardInfo = record
@@ -108,7 +118,7 @@ type
     FBoard: TGamePosition;
     FBoardControl: TGameBoardControl;
     FBoardFlipped: Boolean;
-    FBlackClockLabel: TLabel;
+    FBlackClockLabel: TGameClockDisplay;
     FClosing: Boolean;
     FDatabaseForm: TDatabaseForm;
     FEnginesDialog: TEnginesDialog;
@@ -227,7 +237,7 @@ type
     FViewedGameId: Integer;
 
     FDisplayBoardFailed: Boolean;
-    FWhiteClockLabel: TLabel;
+    FWhiteClockLabel: TGameClockDisplay;
     FWhitePlayerEdit: TEdit;
     function GameSupports(AFeature: TGuiGameFeature): Boolean;
     procedure ApplyFeature(AComponent: TComponent; AFeature: TGuiGameFeature);
@@ -1007,11 +1017,13 @@ begin
   LAnalyzerSplitter.ResizeAnchor := akBottom;
 
   FGameLogMemo := TMemo.Create(Self);
+  FGameLogMemo.Name:='GameLogMemo';
   FGameLogMemo.Parent := LBottomPanel;
   FGameLogMemo.Align := alClient;
   FGameLogMemo.ReadOnly := True;
   FGameLogMemo.ScrollBars := ssAutoBoth;
   FGameLogMemo.WordWrap := False;
+  AttachLogMenu(FGameLogMemo,'game-log.txt');
 
   LLogSplitter := TSplitter.Create(Self);
   LLogSplitter.Parent := Self;
@@ -1331,19 +1343,17 @@ begin
   LMainPanel.Constraints.MinWidth:=160;
   LMainPanel.Constraints.MinHeight:=180;
 
-  FBlackClockLabel := TLabel.Create(Self);
+  FBlackClockLabel := TGameClockDisplay.Create(Self);
+  FBlackClockLabel.Name:='BlackClock';
   FBlackClockLabel.Parent := LMainPanel;
   FBlackClockLabel.Align := alTop;
   FBlackClockLabel.Height := 28;
-  FBlackClockLabel.Alignment := taCenter;
-  FBlackClockLabel.Layout := tlCenter;
 
-  FWhiteClockLabel := TLabel.Create(Self);
+  FWhiteClockLabel := TGameClockDisplay.Create(Self);
+  FWhiteClockLabel.Name:='WhiteClock';
   FWhiteClockLabel.Parent := LMainPanel;
   FWhiteClockLabel.Align := alBottom;
   FWhiteClockLabel.Height := 28;
-  FWhiteClockLabel.Alignment := taCenter;
-  FWhiteClockLabel.Layout := tlCenter;
 
   FBoardControl := CreateGameBoardControl(Self, DefaultGameVariant);
   FBoardControl.Name := 'MainBoard';
@@ -1524,6 +1534,8 @@ var I,FieldWidth,LabelWidth,Preferred,Delta:Integer;Row,Side:TWinControl;
 begin
   inherited MeasureLayout;
   if (FFenEdit=nil) or (FGameMoveMemo=nil) then Exit;
+  if FBlackClockLabel<>nil then FBlackClockLabel.Height:=Max(28,MeasureGuiText('Ag',Font).cy+4);
+  if FWhiteClockLabel<>nil then FWhiteClockLabel.Height:=Max(28,MeasureGuiText('Ag',Font).cy+4);
   UpdateAnalyzerTextSizes(nil);
   FPvInfoLabel.Constraints.MinHeight:=MeasureGuiText('Ag',FPvInfoLabel.Font).cy;
   QueueResizePanes;
@@ -6744,57 +6756,100 @@ begin
   PlayHumanMove(LMove);
 end;
 
+constructor TGameClockDisplay.Create(AOwner:TComponent);
+begin
+  inherited Create(AOwner);
+  AutoSize:=False;
+  ShowAccelChar:=False;
+end;
+
+procedure TGameClockDisplay.Display(const Player,Remaining,Used:string);
+begin
+  if (Player=FPlayer) and (Remaining=FRemaining) and (Used=FUsed) then Exit;
+  FPlayer:=Player;FRemaining:=Remaining;FUsed:=Used;
+  if Remaining='' then Caption:=''
+  else if Used='' then Caption:=Player+'  '+Remaining
+  else Caption:=Player+'  '+Remaining+'   used '+Used+' s';
+end;
+
+procedure TGameClockDisplay.Paint;
+var Digit,Gap,X,Y,I,TimeWidth,UsedWidth,PlayerWidth,Total:Integer;
+    Style:TTextStyle;
+  // Right-align in reserved fields. Even proportional fonts get tabular digits.
+  procedure Number(const Value:string; FieldWidth:Integer);
+  var J,PosX,W:Integer;
+  begin
+    Inc(X,FieldWidth);
+    PosX:=X;
+    for J:=Length(Value) downto 1 do begin
+      W:=Canvas.TextWidth(Value[J]);
+      if Value[J] in ['0'..'9'] then begin
+        Dec(PosX,Digit);
+        Canvas.TextOut(PosX+(Digit-W) div 2,Y,Value[J]);
+      end else begin
+        Dec(PosX,W);
+        Canvas.TextOut(PosX,Y,Value[J]);
+      end;
+    end;
+  end;
+begin
+  if (FPlayer='') and (FRemaining='') then Exit;
+  Canvas.Font.Assign(Font);
+  Canvas.Brush.Style:=bsClear;
+  Y:=(Height-Canvas.TextHeight('Ag')) div 2;
+  Gap:=Canvas.TextWidth('  ');
+  Digit:=0;
+  for I:=0 to 9 do Digit:=Max(Digit,Canvas.TextWidth(IntToStr(I)));
+  UsedWidth:=0;
+  if FUsed='' then TimeWidth:=Canvas.TextWidth(FRemaining)
+  else begin
+    TimeWidth:=Max(5,Length(FRemaining)-1)*Digit+Canvas.TextWidth(':');
+    UsedWidth:=Max(8,Length(FUsed)-1)*Digit+Canvas.TextWidth(DefaultFormatSettings.DecimalSeparator);
+    Inc(UsedWidth,Canvas.TextWidth('  used ')+Canvas.TextWidth(' s'));
+  end;
+  Total:=TimeWidth+UsedWidth;
+  PlayerWidth:=Max(0,Min(Canvas.TextWidth(FPlayer),Width-Total-Gap));
+  X:=Max(0,(Width-Total-Gap-PlayerWidth) div 2);
+  if PlayerWidth>0 then begin
+    Style:=Canvas.TextStyle;
+    Style.SingleLine:=True;Style.EndEllipsis:=True;Style.ShowPrefix:=False;
+    Canvas.TextRect(Rect(X,Y,X+PlayerWidth,Height),X,Y,FPlayer,Style);
+    Inc(X,PlayerWidth+Gap);
+  end;
+  if FUsed='' then begin Canvas.TextOut(X,Y,FRemaining); Exit;end;
+  Number(FRemaining,TimeWidth);
+  Canvas.TextOut(X,Y,'  used ');
+  Inc(X,Canvas.TextWidth('  used '));
+  Number(FUsed,UsedWidth-Canvas.TextWidth('  used ')-Canvas.TextWidth(' s'));
+  Canvas.TextOut(X,Y,' s');
+end;
+
 procedure TMainForm.UpdateClockLabels(AGameTree: TGameTree; const AWhiteName,
   ABlackName: string);
 var
-  LBlackRemainingSeconds: Double;
-  LBlackCaption: string;
-  Game: TRunningGame;
-  LBlackUsedSeconds: Double;
-  LWhiteRemainingSeconds: Double;
-  LWhiteCaption: string;
-  LWhiteUsedSeconds: Double;
-begin
-  if not FGameActive then
+  WhiteRemaining,BlackRemaining,WhiteUsed,BlackUsed:Double;
+  Game:TRunningGame;
+  procedure ShowClock(LabelControl:TGameClockDisplay;const Player:string;Remaining,Used:Double);
   begin
-    if FBlackClockLabel <> nil then
-      FBlackClockLabel.Caption := '';
-    if FWhiteClockLabel <> nil then
-      FWhiteClockLabel.Caption := '';
+    if LabelControl=nil then Exit;
+    if (Game<>nil) and (Game.FixedDepth>0) then
+      LabelControl.Display(Player,'depth '+IntToStr(Game.FixedDepth),'')
+    else LabelControl.Display(Player,FormatClock(Remaining),FormatFloat('0.000',Used));
+  end;
+begin
+  if not FGameActive then begin
+    if FBlackClockLabel<>nil then FBlackClockLabel.Display('','','');
+    if FWhiteClockLabel<>nil then FWhiteClockLabel.Display('','','');
     Exit;
   end;
-
-  ClockValuesForTree(AGameTree, LWhiteRemainingSeconds,
-    LBlackRemainingSeconds, LWhiteUsedSeconds, LBlackUsedSeconds);
-
+  ClockValuesForTree(AGameTree,WhiteRemaining,BlackRemaining,WhiteUsed,BlackUsed);
   Game:=GameForTree(AGameTree);
-  if (Game<>nil) and (Game.FixedDepth>0) then begin
-    LBlackCaption:=ABlackName+'  depth '+IntToStr(Game.FixedDepth);
-    LWhiteCaption:=AWhiteName+'  depth '+IntToStr(Game.FixedDepth);
+  if FBoardFlipped then begin
+    ShowClock(FBlackClockLabel,AWhiteName,WhiteRemaining,WhiteUsed);
+    ShowClock(FWhiteClockLabel,ABlackName,BlackRemaining,BlackUsed);
   end else begin
-  LBlackCaption := ABlackName + '  ' + FormatClock(LBlackRemainingSeconds) +
-    '   used ' + FormatFloat('0.000', LBlackUsedSeconds) + ' s';
-  LWhiteCaption := AWhiteName + '  ' + FormatClock(LWhiteRemainingSeconds) +
-    '   used ' + FormatFloat('0.000', LWhiteUsedSeconds) + ' s';
-  end;
-
-  if FBoardFlipped then
-  begin
-    if (FBlackClockLabel <> nil) and
-      (FBlackClockLabel.Caption <> LWhiteCaption) then
-      FBlackClockLabel.Caption := LWhiteCaption;
-    if (FWhiteClockLabel <> nil) and
-      (FWhiteClockLabel.Caption <> LBlackCaption) then
-      FWhiteClockLabel.Caption := LBlackCaption;
-  end
-  else
-  begin
-    if (FBlackClockLabel <> nil) and
-      (FBlackClockLabel.Caption <> LBlackCaption) then
-      FBlackClockLabel.Caption := LBlackCaption;
-    if (FWhiteClockLabel <> nil) and
-      (FWhiteClockLabel.Caption <> LWhiteCaption) then
-      FWhiteClockLabel.Caption := LWhiteCaption;
+    ShowClock(FBlackClockLabel,ABlackName,BlackRemaining,BlackUsed);
+    ShowClock(FWhiteClockLabel,AWhiteName,WhiteRemaining,WhiteUsed);
   end;
 end;
 

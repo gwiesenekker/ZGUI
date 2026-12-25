@@ -4,6 +4,16 @@ ZGUI changes, newest first, starting from the GWDGUI 3.4 baseline.
 
 ## Unreleased
 
+### Tournament event log and stable game clocks — 2026-12-25
+
+- Chess and draughts tournament tabs show a resizable event log by default.
+  Each entry has a timestamp with milliseconds. The log records game starts,
+  results, errors and referee actions, even while collapsed.
+- Right-click either the main game log or a tournament log to copy selected
+  text, select all or save the complete displayed log as a text file.
+- Human and engine clock digits now occupy fixed positions. Player names stay
+  in place as the countdown and elapsed seconds change.
+
 ### Engine launch diagnostics — 2026-12-25
 
 - Failed Hub, UCI and local DXP launches identify the engine and startup stage.

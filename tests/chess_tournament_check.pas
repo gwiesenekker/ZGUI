@@ -2,7 +2,7 @@ program chess_tournament_check;
 {$mode objfpc}{$H+}
 {$IFNDEF GWDGUI_NONINTERACTIVE_TEST}{$FATAL Use the LPI}{$ENDIF}
 uses {$IFDEF UNIX}cthreads,{$ENDIF} uEngineInstallationFixture, Interfaces,Forms,Controls,Classes,SysUtils,StdCtrls,
- Menus,ExtCtrls,Grids,CheckLst,FPJSON,JSONParser,uChessPosition,uGamePosition,uGameGuiProfile,
+ Clipbrd,Menus,ExtCtrls,Grids,CheckLst,FPJSON,JSONParser,uChessPosition,uGamePosition,uGameGuiProfile,
  uEngineRegistry,uEngineParamsJson,uTournamentDialog,uTournamentGridModel,uTournamentResults,
  uTournamentStorage,uGameSetupTypes,uMainForm,uRunningGame,uGameOrchestrator,uChessUciEngine,
  uChessPgn,uGameFileReader,uGameTreePdn,uDraughtsPosition,uGuiDialogs;
@@ -249,9 +249,35 @@ begin
   Check(TStringGrid(Reloaded.FindComponent('TournamentPairings')).RowCount=7,'Swiss rounds survive JSON reload');
  finally Reloaded.Free;D.Free;end;
 end;
+procedure CheckLogMenu(Memo:TMemo;const Name:string);
+var Menu:TPopupMenu;Snapshot:string;Stream:TFileStream;Saved:string;
+begin
+ Memo.HandleNeeded;
+ Menu:=Memo.PopupMenu;
+ Check(Menu<>nil,'Log has a context menu');
+ Snapshot:=Memo.Text;
+ Check(Length(Snapshot)>4,'Log populated before exporting');
+ Memo.SelStart:=0;Memo.SelLength:=0;Menu.OnPopup(Menu);
+ Check(not Menu.Items[0].Enabled,'Copy disabled without selection');
+ Menu.Items[1].Click;
+ Check(Memo.SelText=Snapshot,'Select All selects the complete log');
+ Memo.SelStart:=0;Memo.SelLength:=4;Menu.OnPopup(Menu);
+ Menu.Items[0].Click;
+ Check(Clipboard.AsText=Copy(Snapshot,1,4),'Copy exports selection only '+Name);
+ GuiTestFileName:=Directory+'/'+Name+'.txt';
+ try
+  GuiTestFileDialogResult:=0;Menu.Items[3].Click;
+  Check(not FileExists(GuiTestFileName),'Cancel leaves no export');
+  GuiTestFileDialogResult:=1;Menu.Items[3].Click;
+  Stream:=TFileStream.Create(GuiTestFileName,fmOpenRead);
+  try SetLength(Saved,Stream.Size);Stream.ReadBuffer(Saved[1],Length(Saved));finally Stream.Free;end;
+  Check((Saved=Snapshot) and ((GuiTestFileExtension='txt') or (GuiTestFileExtension='.txt')),'Save As exports the entire displayed log');
+ finally GuiTestFileDialogResult:=-1;GuiTestFileName:='';end;
+end;
+
 procedure CheckStopAndFailure(const Mode:string);
 var H:THost;D:TTournamentDialog;Grid:TStringGrid;Tick:QWord;Keys:TStringList;I:Integer;
- FileName:string;Data,Rec:TJSONObject;Probe:TErrors;Reloaded:TTournamentDialog;Popup:TPopupMenu;
+ Events:TMemo;FileName:string;Data,Rec:TJSONObject;Probe:TErrors;Reloaded:TTournamentDialog;Popup:TPopupMenu;
 begin
  RegisterPeers(2,Mode);H:=THost.Create;H.Games:=TList.Create;H.Main:=TMainForm.Create(nil);
  D:=TTournamentDialog.Create(H.Main,DefaultGameVariant);Keys:=TStringList.Create;
@@ -280,6 +306,17 @@ begin
   else Check(Grid.Cells[TournamentColReason,1]='Referee stopped tournament','Stop during initialization retains the referee reason: '+Grid.Cells[TournamentColReason,1]);
   for I:=1 to 20 do Pump(H,D);Check(H.Starts=1,'Repeated timer ticks never retry a failed attempt');
   H.Main.CollectBusyEngineKeys(Keys);Check(Keys.Count=0,'Stopped/failed workers release reservations');
+  Events:=TMemo(D.FindComponent('TournamentEventLog'));
+  Check(Events.ReadOnly and (Pos('Game 1 started:',Events.Text)>0) and
+    (Pos('Game 1 result *',Events.Text)>0),'Start and unresolved result recorded: '+Events.Text);
+  if Mode='launch-crash' then begin
+   Check(Pos('exit code 42',Events.Text)>0,'Failure logged');
+   { GTK needs a visible window to own the clipboard. }
+   H.Main.Show;D.Show;Application.ProcessMessages;
+   CheckLogMenu(Events,'events');
+   CheckLogMenu(TMemo(H.Main.FindComponent('GameLogMemo')),'match');
+  end;
+  if Mode='silent' then Check(Pos('Referee stopped tournament',Events.Text)>0,'Stop logged');
   D.SetSelectedResult('1/2-1/2');D.SaveTournamentToFile(FileName);
   Data:=ReadTournamentDocument(FileName,gffPgn);
   try
@@ -298,6 +335,11 @@ begin
    Check(Rec.Get('manual_result','')='1/2-1/2','Manual result remains durable after failure');
   finally Data.Free;end;
   D.RescheduleSelectedGame(nil);Data:=ReadTournamentDocument(FileName,gffPgn);
+  Check((Pos('Referee set game 1 result to 1/2-1/2',Events.Text)>0) and
+    (Pos('Referee rescheduled game 1',Events.Text)>0),'Referee actions logged');
+  for I:=0 to Events.Lines.Count-1 do
+    Check((Copy(Events.Lines[I],5,1)='-') and (Copy(Events.Lines[I],20,1)='.') and
+      (Copy(Events.Lines[I],24,1)=' '),'Timestamp with milliseconds: '+Events.Lines[I]);
   try
    Rec:=TJSONObject(TJSONObject(TJSONArray(Data.Find('games'))[0]).Find('record'));
    if Mode='launch-crash' then Check((Rec.Find('launch_diagnostics')=nil) and

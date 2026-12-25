@@ -5,7 +5,7 @@ program tournament_preservation_check;
 {$ENDIF}
 uses
   {$IFDEF UNIX}cthreads,{$ENDIF} uEngineInstallationFixture,
-  Interfaces, Forms, Classes, SysUtils, StdCtrls, Grids, ExtCtrls, CheckLst, Controls, FPJSON, JSONParser, uGuiDialogs,
+  Interfaces, Forms, StrUtils, Classes, SysUtils, StdCtrls, Grids, ExtCtrls, CheckLst, Controls, FPJSON, JSONParser, uGuiDialogs,
   uEngineRegistry, uTournamentStorage, uTournamentDialog, uTournamentGridModel, uMainForm, uRunningGame, uGameSetupTypes,
   uGameOrchestrator, uGameTreeActor, uGameTreeBuilder, uDraughtsPdn, uDraughtsPosition, uDraughtsHubEngine, uDraughtsDxpEngine, uGamePosition;
 
@@ -105,6 +105,11 @@ begin
     Dialog.GameStopped(Game);
     Check(Grid.Cells[TournamentColResult, 1] = '1-1',
       'duplicate completion must not overwrite a manual override');
+    with TMemo(Dialog.FindComponent('TournamentEventLog')) do begin
+      Check(Pos('Game 1 result 2-0',Text)>0,'Draughts result logged');
+      Check(Pos('Referee cleared override for game 1',Text)>0,'Override removal logged');
+      Check(Pos('Game 1 result 2-0',Text)=RPos('Game 1 result 2-0',Text),'Completion logged only once');
+    end;
     Dialog.RescheduleSelectedGame(nil);
     Dialog.GameStopped(Game);
     Check((Grid.Cells[TournamentColResult, 1] = '*') and
@@ -131,6 +136,8 @@ begin
     Check(not Dialog.IsRunning and (Dialog.StorageError = '') and
       (Pos('Capture failed', TStringGrid(Dialog.FindComponent('TournamentPairings')).Cells[TournamentColReason, 1]) > 0),
       'capture failure must pause without leaving a finished row active');
+    Check(Pos('Capture failed',TMemo(Dialog.FindComponent('TournamentEventLog')).Text)>0,
+      'Capture errors must reach the event log');
     Dialog.SetSelectedResult('1-1'); // manual edit while the failed capture is pending
     Dialog.FailCapture := False;
     Dialog.GameStopped(Game);

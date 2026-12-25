@@ -5,7 +5,7 @@ unit uGuiDialogs;
 interface
 
 uses
-  Classes, Forms, Types, Dialogs, Graphics;
+  Classes, Forms, Types, Dialogs, Graphics, StdCtrls;
 
 {$IFDEF GWDGUI_NONINTERACTIVE_TEST}
 var GuiTestConfirmationResult: Integer = 0;
@@ -20,6 +20,7 @@ var GuiTestConfirmationResult: Integer = 0;
 // Measures explicit lines with the supplied font. CRLF, CR and LF are accepted;
 // a trailing newline contributes one empty line. No automatic wrapping is applied.
 function MeasureGuiText(const AText:string; AFont:TFont):TSize;
+procedure AttachLogMenu(Memo:TMemo; const SuggestedName:string);
 function ExecuteGuiFileDialog(Dialog: TOpenDialog): Boolean;
 function ShowGuiChoiceDialog(AOwner: TCustomForm; const ACaption,
   AText: string; AChoices: TStrings; const AAcceptCaption: string = 'OK'): Integer;
@@ -42,7 +43,73 @@ procedure ShowFormCenteredOnOwner(AForm, AOwner: TCustomForm);
 implementation
 
 uses
-  Controls, ExtCtrls, Math, Process, StdCtrls, SysUtils, uPlatformProcess;
+  Controls, ExtCtrls, Math, Process, Menus, Clipbrd, SysUtils, uPlatformProcess, uAtomicFile;
+
+type
+  TLogMenu=class(TPopupMenu)
+  private
+    FLog:TMemo;
+    FSuggestedName:string;
+    FCopyItem,FSelectItem,FSaveItem:TMenuItem;
+    procedure UpdateItems(Sender:TObject);
+    procedure CopySelection(Sender:TObject);
+    procedure SelectLog(Sender:TObject);
+    procedure SaveLog(Sender:TObject);
+  end;
+
+procedure AttachLogMenu(Memo:TMemo; const SuggestedName:string);
+var Menu:TLogMenu;
+begin
+  Menu:=TLogMenu.Create(Memo);
+  Menu.FLog:=Memo;
+  Menu.FSuggestedName:=SuggestedName;
+  Menu.FCopyItem:=NewItem('Copy',0,False,False,@Menu.CopySelection,0,'');
+  Menu.FSelectItem:=NewItem('Select All',0,False,False,@Menu.SelectLog,0,'');
+  Menu.FSaveItem:=NewItem('Save As...',0,False,False,@Menu.SaveLog,0,'');
+  Menu.Items.Add(Menu.FCopyItem);
+  Menu.Items.Add(Menu.FSelectItem);
+  Menu.Items.Add(NewLine);
+  Menu.Items.Add(Menu.FSaveItem);
+  Menu.OnPopup:=@Menu.UpdateItems;
+  Memo.PopupMenu:=Menu;
+end;
+
+procedure TLogMenu.UpdateItems(Sender:TObject);
+begin
+  FCopyItem.Enabled:=FLog.SelLength>0;
+  FSelectItem.Enabled:=FLog.GetTextLen>0;
+  FSaveItem.Enabled:=FSelectItem.Enabled;
+end;
+
+procedure TLogMenu.CopySelection(Sender:TObject);
+begin
+  if FLog.SelLength>0 then Clipboard.AsText:=FLog.SelText;
+end;
+
+procedure TLogMenu.SelectLog(Sender:TObject);
+begin
+  FLog.SelectAll;
+end;
+
+procedure TLogMenu.SaveLog(Sender:TObject);
+var Dialog:TSaveDialog;Snapshot:string;
+begin
+  Snapshot:=FLog.Text;
+  Dialog:=TSaveDialog.Create(nil);
+  try
+    Dialog.Title:='Save log as';
+    Dialog.FileName:=FSuggestedName;
+    Dialog.DefaultExt:='txt';
+    Dialog.Filter:='Text files (*.txt)|*.txt|All files (*.*)|*.*';
+    Dialog.Options:=Dialog.Options+[ofPathMustExist,ofOverwritePrompt,ofEnableSizing];
+    if not ExecuteGuiFileDialog(Dialog) then Exit;
+    try
+      WriteTextFileAtomically(Dialog.FileName,Snapshot);
+    except on E:Exception do
+      ShowGuiOkDialog(GetParentForm(FLog),Dialog.Title,'Could not save log: '+E.Message);
+    end;
+  finally Dialog.Free;end;
+end;
 
 function MeasureGuiText(const AText:string; AFont:TFont):TSize;
 var Bitmap:TBitmap;Text,Line:string;I,Start,LineHeight:Integer;Extent:TSize;

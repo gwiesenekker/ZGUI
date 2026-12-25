@@ -562,6 +562,11 @@ When ZGUI starts, the main window shows:
 - buttons for **Engines...**, **New game...**, **Tournament...**, analysis time,
   and **Auto Play**.
 
+Right-click the main game log or a tournament log to **Copy** selected text,
+**Select All**, or **Save As...**. Save As writes the entire displayed log to a
+UTF-8 text file, even if only part is selected. It includes entries present
+when you click Save As. Review engine output for sensitive details before sharing.
+
 The bottom status bar shows **Engines in use**, split into games and annotators,
 across both games and every tournament tab. Each engine player counts once,
 including idle opponents and pondering; humans and queued pairings add nothing.
@@ -1520,6 +1525,20 @@ pairings disables it again. Click **Play** to start pending games. ZGUI starts
 games up to the configured
 concurrency limit while respecting engine availability. Each simultaneous game
 needs its own available engine instances and non-conflicting DXP resources.
+
+#### Tournament log
+
+Each tab opens with a read-only event log at the bottom. Drag the divider
+above the log to change its height. Click **Tournament log** below the engine
+list to hide or reopen it. The log keeps collecting events while hidden.
+
+Entries start with the local date and time down to milliseconds, just like
+the main game log. They identify game starts, results and reasons, errors,
+and referee actions such as changing a result or rescheduling a game.
+
+The log holds up to 2,000 recent entries for the current session. Loading a
+tournament or replacing its pairings starts a fresh log. Saved tournament
+files retain game results, reasons and launch diagnostics separately.
 
 #### Automatic engine instances
 

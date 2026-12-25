@@ -79,6 +79,31 @@ begin
   if Child is TWinControl then Inspect(TWinControl(Child),Root);
  end;
 end;
+procedure CheckClocks;
+var F:TForm;Clock:TGameClockDisplay;First,Next:TBitmap;X,Y,LeftInk,RightChanges,LeftChanges:Integer;
+begin
+ F:=TForm.CreateNew(nil);
+ try
+  F.SetBounds(0,0,480,48);
+  Clock:=TGameClockDisplay.Create(F);Clock.Parent:=F;Clock.Align:=alClient;
+  Clock.Font.Name:='Inter';Clock.Font.Size:=10;
+  Clock.Display('Human','4:59','9.111');F.Show;Pump;
+  First:=F.GetFormImage;
+  try
+   Clock.Display('Human','4:59','10.888');Pump;
+   Next:=F.GetFormImage;
+   try
+    LeftInk:=0;LeftChanges:=0;RightChanges:=0;
+    for Y:=0 to First.Height-1 do for X:=0 to First.Width-1 do begin
+     if (X<First.Width div 2) and (First.Canvas.Pixels[X,Y]<>First.Canvas.Pixels[0,0]) then Inc(LeftInk);
+     if First.Canvas.Pixels[X,Y]<>Next.Canvas.Pixels[X,Y] then
+       if X<First.Width div 2 then Inc(LeftChanges) else Inc(RightChanges);
+    end;
+    Check((LeftInk>0) and (LeftChanges=0) and (RightChanges>0),'Clock name and remaining time stay fixed while used time changes');
+   finally Next.Free;end;
+  finally First.Free;end;
+ finally F.Free;end;
+end;
 procedure Test(F:TForm);
 var Size,I,Mode,Tab:Integer;Pages:TPageControl;Img:TBitmap;Png:TPortableNetworkGraphic;
 begin
@@ -88,6 +113,19 @@ begin
   WriteLn('Testing ',F.ClassName);Flush(Output);
   F.Show;for I:=1 to 10 do begin Pump;Sleep(5);end;
   if F is TTournamentDialog then begin
+   Inspect(F,F);
+   with TMemo(F.FindComponent('TournamentEventLog')) do begin
+     Check(Visible and (Height>0),'Tournament log visible by default');
+     Tab:=Parent.Height;
+     TSplitter(F.FindComponent('TournamentLogSplitter')).MoveSplitter(-20);Pump;
+     Check(Parent.Height>Tab,'Divider enlarges log');
+     Tab:=Parent.Height;
+     TButton(F.FindComponent('TournamentLogToggle')).Click;Pump;
+     Check(not Visible,'Collapse tournament log');
+     TButton(F.FindComponent('TournamentLogToggle')).Click;Pump;
+     Check(Visible and (Parent.Height=Tab),'Reopening restores resized log height');
+     Check(TSplitter(F.FindComponent('TournamentLogSplitter')).ResizeControl=Parent,'Divider remains attached to log');
+   end;
    Inspect(F,F);
    if ParamStr(2)='--images' then begin
     Img:=F.GetFormImage;Png:=TPortableNetworkGraphic.Create;
@@ -156,6 +194,7 @@ begin
  Chess:=TChessVariant.Create;Draughts:=TDraughtsVariant.Create;
  RegisterGame(Chess,ChessGuiProfile);RegisterGame(Draughts,DraughtsGuiProfile);RegisterDefaultGameVariant(Chess);
  try
+  CheckClocks;
   if ParamStr(1)='--main-only' then Test(TMainForm.Create(nil))
   else if ParamStr(1)='--tournament-only' then Test(TTournamentDialog.Create(nil,Chess)) else begin
   Test(TGameSetupForm.Create(nil,Chess));
