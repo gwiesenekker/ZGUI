@@ -10,30 +10,6 @@ type TErrors=class
 end;
 procedure TErrors.Report(Sender:TObject;E:Exception);
 begin WriteLn('FAIL: ',E.Message);DumpExceptionBackTrace(Output);Flush(Output);Halt(1);end;
-type THelpProbe=class
-  Seen:Integer;
-  procedure Show(Sender:TObject);
-  procedure Close(Data:PtrInt);
-end;
-procedure THelpProbe.Show(Sender:TObject);
-var D:TForm;Memo:TMemo;I,Buttons:Integer;
-begin
- D:=TForm(Sender);Memo:=nil;Buttons:=0;
- for I:=0 to D.ComponentCount-1 do begin
-  if D.Components[I] is TMemo then Memo:=TMemo(D.Components[I]);
-  if D.Components[I] is TButton then begin
-   Inc(Buttons);if TButton(D.Components[I]).Caption<>'OK' then raise Exception.Create('Help has only OK');
-  end;
- end;
- if (Memo=nil) or (Buttons<>1) then raise Exception.Create('Help uses one memo and one button');
- if TrimRight(Memo.Lines.Text)<>StartupCommandHelp then raise Exception.Create('Help preserves exact lines and blank lines');
- if not Memo.ReadOnly or (Memo.ScrollBars<>ssBoth) then raise Exception.Create('Help remains scrollable and read-only');
- if (Memo.Left<0) or (Memo.Top<0) or (Memo.Left+Memo.Width>D.ClientWidth) or
-  (Memo.Top+Memo.Height>D.ClientHeight) then raise Exception.Create('Help memo fits dialog');
- Inc(Seen);Application.QueueAsyncCall(@Close,PtrInt(D));
-end;
-procedure THelpProbe.Close(Data:PtrInt);
-begin TForm(Data).ModalResult:=mrOk;end;
 var Chess,Draughts:TGameVariant;Checks:Integer=0;Directory:string;
 procedure Check(B:Boolean;const S:string);
 begin Inc(Checks);if not B then raise Exception.Create(S);end;
@@ -198,17 +174,6 @@ begin
   Check(M.TournamentHost.Count=1,'Failed load adds no tab');
  finally M.Free;end;
 end;
-procedure HelpDialog;
-var M:TMainForm;Req:TStartupCommand;Probe:THelpProbe;Tick:QWord;
-begin
- M:=TMainForm.Create(nil);Probe:=THelpProbe.Create;
- try
-  GuiTestTextOnShow:=@Probe.Show;Req:=Default(TStartupCommand);Req.Kind:=sckHelp;
-  M.QueueStartupCommand(Req,'');Tick:=GetTickCount64;
-  while (Probe.Seen=0) and (GetTickCount64-Tick<5000) do begin Application.ProcessMessages;Sleep(10);end;
-  Check(Probe.Seen=1,'Queued CLI help shows existing text dialog with complete text');
- finally GuiTestTextOnShow:=nil;Probe.Free;M.Free;end;
-end;
 procedure ReadOnlyTournament(V:TGameVariant);
 var D:TTournamentDialog;M:TMainForm;Name,Folder,Before,MessageText,PubBefore:string;
  L:TStringList;Req:TStartupCommand;Raised:Boolean;P:TProcess;Grid:TStringGrid;
@@ -316,7 +281,6 @@ begin
  try
   try
    Locks;RegisterPeers;ForVariant(Chess);ForVariant(Draughts);
-   WriteLn('Checking queued help dialog');Flush(Output);HelpDialog;
    WriteLn('Checking read-only chess archive');Flush(Output);ReadOnlyTournament(Chess);
    WriteLn('Checking read-only draughts archive');Flush(Output);ReadOnlyTournament(Draughts);
   except on E:Exception do Errors.Report(nil,E);end;

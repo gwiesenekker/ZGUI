@@ -93,12 +93,12 @@ begin
 end;
 function CliProtocolOutputHandle:THandle;
 begin Result:=ProtocolHandle;end;
-procedure PrintVersionAndExit;
+procedure PrintStartupTextAndExit(const Text:string);
 var Handle:THandle;Line:string;Written,Offset:Integer;
  {$IFDEF MSWINDOWS}Opened:Boolean;{$ENDIF}
 begin
  try
-  Line:=AppBuildVersion+LineEnding;
+  Line:=Text+LineEnding;
   {$IFDEF MSWINDOWS}
   Opened:=False;Handle:=GetStdHandle(STD_OUTPUT_HANDLE);
   if (Handle=0) or (Handle=INVALID_HANDLE_VALUE) then begin
@@ -111,7 +111,7 @@ begin
    Offset:=1;
    while Offset<=Length(Line) do begin
     Written:=FileWrite(Handle,Line[Offset],Length(Line)-Offset+1);
-    if Written<=0 then raise EWriteError.Create('Cannot write version');Inc(Offset,Written);
+    if Written<=0 then raise EWriteError.Create('Cannot write startup output');Inc(Offset,Written);
    end;
   finally {$IFDEF MSWINDOWS}if Opened then FileClose(Handle);{$ENDIF}end;
  except Halt(1);end;
@@ -127,7 +127,9 @@ begin
   try
    // Flags are ASCII; full Unicode argument binding still happens in zgui.lpr.
    Request:=ParseStartupCommand(Args);
-   if Request.Kind=sckVersion then PrintVersionAndExit;
+   if Request.Kind=sckVersion then PrintStartupTextAndExit(AppBuildVersion);
+   if Request.Kind in [sckHelp,sckTournamentHelp] then
+     PrintStartupTextAndExit(StartupCommandHelp(Request.Kind));
    if Request.Kind=sckInteractive then PrepareCliProtocolOutput;
   except
    // Startup reports argument/I/O errors through its normal GUI error path.

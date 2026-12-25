@@ -3,29 +3,44 @@ unit uStartupCommand;
 interface
 uses Classes;
 type
-  TStartupCommandKind=(sckNone,sckHelp,sckRunTournament,sckInteractive,sckVersion);
+  TStartupCommandKind=(sckNone,sckHelp,sckTournamentHelp,sckRunTournament,sckInteractive,sckVersion);
   TStartupCommand=record
     Kind:TStartupCommandKind;
     FileName:string;
   end;
 function ParseStartupCommand(Arguments:TStrings):TStartupCommand;
-function StartupCommandHelp:string;
+function StartupCommandHelp(Kind:TStartupCommandKind):string;
 implementation
 uses SysUtils,uCliErrors,uCliBinder,uCliCommand,uCliDefinitions;
-function StartupCommandHelp:string;
+function StartupCommandHelp(Kind:TStartupCommandKind):string;
 begin
-  Result:='ZGUI command-line help'+LineEnding+LineEnding+
-    'zgui run_tournament file="tournament.json"'+LineEnding+
-    'zgui run_tournament --file "tournament.json"'+LineEnding+
-    'zgui run_tournament "tournament.json"'+LineEnding+
-    'zgui --cli'+LineEnding+'zgui --version'+LineEnding+
-    'zgui --help'+LineEnding+'zgui help run_tournament'+LineEnding+LineEnding+
-    'Open a saved chess or draughts tournament in a visible tab and press Play.'+LineEnding+
-    'Existing results are preserved. Use Reschedule in the GUI to replay a game.'+LineEnding+
-    'Relative paths use the launch directory. The GUI stays open after completion.'+LineEnding+
-    'Interactive --cli opens the GUI and accepts list_engines, configure_engine, run_tournament, query_tournament and stop_tournament.'+LineEnding+
-    'In --cli, run_tournament creates a two-engine match; file= is the separate startup form.'+LineEnding+
-    'Only one startup mode is accepted; there is no headless mode.';
+  if Kind=sckTournamentHelp then
+    Result:='ZGUI - run_tournament'+LineEnding+LineEnding+
+      'Start or resume a saved chess or draughts tournament in the GUI:'+LineEnding+
+      '  zgui run_tournament file="tournament.json"'+LineEnding+
+      '  zgui run_tournament --file "tournament.json"'+LineEnding+
+      '  zgui run_tournament "tournament.json"'+LineEnding+LineEnding+
+      'Relative paths use the launch directory. Play starts automatically.'+LineEnding+
+      'Completed results are preserved. Use Reschedule to replay a game.'+LineEnding+
+      'The GUI stays open after completion.'+LineEnding+LineEnding+
+      'To create a new match, start zgui --cli and enter, for example:'+LineEnding+
+      '  list_engines'+LineEnding+
+      '  run_tournament engine1_id=1 engine2_id=2 time=300 moves=0'+LineEnding+
+      'Use two engine IDs for the same game. Time is in seconds.'+LineEnding+
+      'Use the returned tournament ID to check progress or stop play:'+LineEnding+
+      '  query_tournament id=1 log=true'+LineEnding+
+      '  stop_tournament id=1'
+  else
+    Result:='ZGUI command-line help'+LineEnding+LineEnding+
+      '  zgui                           Open the chess and draughts GUI'+LineEnding+
+      '  zgui run_tournament FILE       Open and play a saved tournament'+LineEnding+
+      '  zgui --cli                     Open the GUI with terminal or pipe input'+LineEnding+
+      '  zgui --version                 Print the version and exit'+LineEnding+
+      '  zgui help, zgui --help         Print this help and exit'+LineEnding+
+      '  zgui help run_tournament       Print tournament usage and exit'+LineEnding+LineEnding+
+      'Commands in --cli mode (one JSON reply per command):'+LineEnding+
+      '  list_engines, configure_engine, run_tournament, query_tournament,'+LineEnding+
+      '  stop_tournament';
 end;
 function ToolkitOption(const Token:string;out NeedsValue:Boolean):Boolean;
 var Key:string;P:Integer;
@@ -77,7 +92,8 @@ begin
       if (Tokens.Count>2) or ((Token='--help') and (Tokens.Count<>1)) or
         ((Tokens.Count=2) and not SameText(Tokens[1],'run_tournament')) then
         raise ECliError.Create('Use zgui help run_tournament or zgui --help');
-      Result.Kind:=sckHelp;Exit;
+      if Tokens.Count=2 then Result.Kind:=sckTournamentHelp else Result.Kind:=sckHelp;
+      Exit;
     end;
     if Token<>'run_tournament' then raise ECliError.Create('Unknown command '+Tokens[0]+'. Use zgui --help');
     Spec:=TCommandDefinition.Create('run_tournament');

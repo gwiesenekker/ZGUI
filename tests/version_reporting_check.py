@@ -79,4 +79,12 @@ if len(sys.argv)>1:
     assert result.returncode==0,(result.returncode,result.stderr)
     assert re.fullmatch(rb'1\.3-[0-9a-f]{7}\r?\n',result.stdout),result.stdout
     assert not result.stderr,result.stderr
+    def help_text(*args):
+        reply=subprocess.run([sys.argv[1],*args],env=env,capture_output=True,timeout=5)
+        assert reply.returncode==0 and not reply.stderr,(args,reply.returncode,reply.stderr)
+        return reply.stdout.decode('utf-8')
+    general=help_text('help')
+    assert general==help_text('--help') and 'zgui --cli' in general and 'zgui help run_tournament' in general
+    tournament=help_text('help','run_tournament')
+    assert tournament!=general and 'file="tournament.json"' in tournament and 'engine1_id=' in tournament
 print('Version reporting checks passed (metadata, archives and optional display-free executable)')

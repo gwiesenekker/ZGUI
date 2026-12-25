@@ -1871,8 +1871,24 @@ commands return one JSON object per line, including when piped. The
 `status` field is `"OK"` on success or `"ERROR"` on failure.
 See **Example replies for all five interactive commands** below.
 
-Shell startup options behave differently. `zgui --version` prints a plain
-version string and exits. Help and saved-tournament startup use the GUI.
+### Getting help in a terminal
+
+Run these commands from your shell. Each writes plain text to standard
+output and exits without opening a window. No graphical display is needed.
+
+```text
+zgui help
+zgui --help
+zgui help run_tournament
+zgui --version
+```
+
+`help` and `--help` show the same overview. `help run_tournament` explains
+how to resume a saved tournament and how to create a match in `--cli` mode.
+To save the instructions, use `zgui help run_tournament > tournament-help.txt`.
+
+Running `zgui` alone opens the normal GUI. Playing a tournament and using
+`--cli` still require a graphical display.
 
 ### Starting a saved tournament
 
@@ -1884,8 +1900,6 @@ manual play. Both chess and draughts saved tournament JSON files are supported.
 zgui run_tournament file="GWD-Kingsrow.json"
 zgui.exe run_tournament --file "C:\Tournaments\GWD versus Kingsrow.json"
 zgui run_tournament "tournament.json"
-zgui --help
-zgui help run_tournament
 ```
 
 Relative filenames use the directory from which you launch ZGUI. The saved file
@@ -1902,7 +1916,7 @@ selected game was last in the list, fully finished and in live-follow mode.
 Browsing an earlier game or a clicked move preserves the current view. Select a
 game row to watch its board and moves.
 
-Help and startup errors are shown in the GUI, including on Windows. The GUI stays
+Tournament startup errors are shown in the GUI, including on Windows. The GUI stays
 open after completion, and its Stop and Save/Discard/Cancel controls keep their
 normal behavior. Launching another command starts another ZGUI process; engine
 reservations coordinate tournaments and annotators within one process.
@@ -2270,8 +2284,8 @@ the interactive prompt, are:
 | `zgui.exe --version` | Print the version as plain text and exit. |
 | `zgui.exe --cli` | Open the GUI and interactive terminal/pipe input. |
 | `zgui.exe run_tournament file="C:\Matches\tournament.json"` | Open and start a saved tournament. Also accepts `--file "path"` or a positional filename. |
-| `zgui.exe --help` | Show command-line help in the GUI. |
-| `zgui.exe help run_tournament` | Show help for saved-tournament startup. |
+| `zgui.exe help` or `zgui.exe --help` | Print general help and exit. |
+| `zgui.exe help run_tournament` | Print tournament usage and examples, then exit. |
 
 Use `./zgui` instead of `zgui.exe` on Linux. Do not combine startup modes. The
 interactive run_tournament command creates a match; its startup namesake takes
@@ -2683,8 +2697,8 @@ without opening the GUI, using SCU's release-number–short-commit format, for
 example `1.3-abc1234`. It also works with redirected output. Unidentified source
 builds print `1.3-unknown`. The release number is maintained in `uAppInfo.pas`.
 
-When using `zgui --version` from a Windows command prompt, cmd can display its
-prompt before the version output arrives. This can make it look as though ZGUI is
+When using `zgui --version` or a help command from a Windows command prompt,
+cmd can display its prompt before the output arrives. This can make it look as though ZGUI is
 hanging, even though it has already exited normally. Pressing **Enter** redraws
 the prompt.
 

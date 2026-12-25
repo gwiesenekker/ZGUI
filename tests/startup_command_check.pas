@@ -44,7 +44,8 @@ begin
  CaseOf(['--unknown','--cli'],sckNone,'',True);
  CaseOf([],sckNone);CaseOf(['--debug-log=x'],sckNone);
  CaseOf(['--disableaccurateframe'],sckNone);CaseOf(['--some-widget-option'],sckNone);
- CaseOf(['--help'],sckHelp);CaseOf(['help','run_tournament'],sckHelp);
+ CaseOf(['help'],sckHelp);CaseOf(['--help'],sckHelp);
+ CaseOf(['help','run_tournament'],sckTournamentHelp);
  CaseOf(['run_tournament','a.json'],sckRunTournament,'a.json');
  CaseOf(['run_tournament','file=a b.json'],sckRunTournament,'a b.json');
  CaseOf(['run_tournament','--file=a.json'],sckRunTournament,'a.json');

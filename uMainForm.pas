@@ -6376,9 +6376,8 @@ var D:TTournamentDialog;StartResult:TTournamentStartResult;
 begin
   Result:=False;MessageText:='';
   if FClosing then begin MessageText:='ZGUI is closing';Exit;end;
-  if Request.Kind=sckNone then Exit(True);
-  if Request.Kind=sckHelp then begin MessageText:=StartupCommandHelp;Exit(True);end;
-  if Request.Kind=sckVersion then begin MessageText:=AppBuildVersion;Exit(True);end;
+  { Console-only requests are handled before LCL initialization. }
+  if Request.Kind in [sckNone,sckHelp,sckTournamentHelp,sckVersion] then Exit(True);
   if Request.Kind=sckInteractive then Exit(StartInteractiveTerminal(MessageText));
   try
     EnsureTournamentHost;
@@ -6399,10 +6398,7 @@ begin
   Request:=FStartupCommand;FStartupCommand:=Default(TStartupCommand);
   MessageText:=FStartupError;FStartupError:='';
   if MessageText='' then ExecuteStartupCommand(Request,MessageText);
-  if MessageText<>'' then
-    if (Request.Kind=sckHelp) and (MessageText=StartupCommandHelp) then
-      ShowGuiTextDialog(Self,'ZGUI command-line help',MessageText)
-    else ShowGuiOkDialog(Self,'ZGUI command line',MessageText);
+  if MessageText<>'' then ShowGuiOkDialog(Self,'ZGUI command line',MessageText);
 end;
 
 procedure TMainForm.DrainTournamentClose;

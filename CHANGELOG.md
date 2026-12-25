@@ -4,6 +4,13 @@ ZGUI changes, newest first, starting from the GWDGUI 3.4 baseline.
 
 ## Unreleased
 
+### Terminal help — 2026-12-25
+
+- `zgui help` and `zgui --help` print general usage and exit without opening
+  the GUI. `zgui help run_tournament` prints examples for starting a saved
+  tournament and creating a match through `--cli`. Help works without a
+  graphical display and can be redirected to a file.
+
 ### CLI response format and tournament log — 2026-12-25
 
 - **Breaking change for scripts.** Each interactive or piped CLI reply is now
