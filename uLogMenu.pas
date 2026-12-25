@@ -1,12 +1,28 @@
 unit uLogMenu;
 {$mode objfpc}{$H+}
 interface
-uses Controls;
+uses Classes,Controls,SynEdit,SynEditMiscClasses,Menus,uPreferences;
 type TLogNameProvider=function:string of object;
+  TFilteredLog=class(TSynEdit)
+  private
+    FFilters:array[TLogColor] of TMenuItem;
+    FLevels:array of TLogColor;
+    FPalette:TLogColors;
+    procedure MarkLine(Sender:TObject;Line:Integer;var Special:Boolean;AMarkup:TSynSelectedColor);
+  public
+    procedure Configure(const SuggestedName:string;NameProvider:TLogNameProvider;
+      First,Last:TLogColor;OnFilter:TNotifyEvent);
+    procedure ApplyAppearance(const Prefs:TGuiPreferences;Kind:TLogKind);
+    procedure ResetLines;
+    procedure AppendEvent(Role:TLogColor;const TextLine:string);
+    procedure AppendGameLine(const TextLine:string);
+    procedure FollowTail;
+  end;
+
 procedure AttachLogMenu(Memo:TWinControl; const SuggestedName:string;
   NameProvider:TLogNameProvider=nil);
 implementation
-uses Classes, StdCtrls, SynEdit, Forms, Dialogs, Menus, Clipbrd, SysUtils,
+uses uLogHighlighter, Graphics, Math, uNotationStyles, StdCtrls, Forms, Dialogs, Clipbrd, SysUtils,
   uGuiDialogs, uAtomicFile;
 
 type
@@ -42,6 +58,76 @@ begin
   Menu.Items.Add(Menu.FSaveItem);
   Menu.OnPopup:=@Menu.UpdateItems;
   Memo.PopupMenu:=Menu;
+end;
+
+procedure TFilteredLog.Configure(const SuggestedName:string;NameProvider:TLogNameProvider;
+  First,Last:TLogColor;OnFilter:TNotifyEvent);
+const Labels:array[TLogColor] of string=('Orchestrator','Runner','Engine','INFO','WARNING','ERROR');
+var Role:TLogColor;
+begin
+  ResetLines;
+  Align:=alClient;ReadOnly:=True;ScrollBars:=ssAutoBoth;
+  Gutter.Visible:=False;RightGutter.Visible:=False;RightEdge:=0;WantTabs:=False;
+  Color:=clWhite;ParentFont:=False;Font.Name:=DefaultNotationFontName;
+  Font.Size:=DefaultNotationFontSize;Font.Quality:=fqDefault;Font.Color:=clBlack;
+  Highlighter:=TLogHighlighter.Create(Self);
+  OnSpecialLineMarkup:=@MarkLine;
+  AttachLogMenu(Self,SuggestedName,NameProvider);
+  PopupMenu.Items.Add(NewLine);
+  for Role:=First to Last do begin
+    FFilters[Role]:=NewItem(Labels[Role],0,True,True,OnFilter,0,'');
+    FFilters[Role].AutoCheck:=True;
+    PopupMenu.Items.Add(FFilters[Role]);
+  end;
+end;
+
+procedure TFilteredLog.MarkLine(Sender:TObject;Line:Integer;var Special:Boolean;AMarkup:TSynSelectedColor);
+begin
+  if (Line<1) or (Line>Length(FLevels)) then Exit;
+  Special:=True;
+  AMarkup.Background:=clNone;
+  AMarkup.Foreground:=FPalette[FLevels[Line-1]];
+end;
+
+procedure TFilteredLog.ApplyAppearance(const Prefs:TGuiPreferences;Kind:TLogKind);
+begin
+  FPalette:=Prefs.LogColors;
+  Font.Name:=Prefs.LogFonts[Kind].Name;
+  Font.Size:=Prefs.LogFonts[Kind].Size;
+  Invalidate;
+end;
+
+procedure TFilteredLog.ResetLines;
+begin
+  FLevels:=nil;
+  Clear;
+end;
+
+procedure TFilteredLog.AppendEvent(Role:TLogColor;const TextLine:string);
+var N:Integer;
+begin
+  if not FFilters[Role].Checked then Exit;
+  N:=Length(FLevels);
+  SetLength(FLevels,N+1);FLevels[N]:=Role;
+  if N=0 then Lines[0]:=TextLine else Lines.Add(TextLine);
+end;
+
+procedure TFilteredLog.AppendGameLine(const TextLine:string);
+var P:Integer;TagText:string;
+begin
+  // Only inspect the source tag, never tags in an engine's output.
+  P:=Pos('[',TextLine);
+  TagText:=Copy(TextLine,P,Pos(']',TextLine)-P+1);
+  if TagText='[orchestrator]' then AppendEvent(lcOrchestrator,TextLine)
+  else if (TagText='[runner]') or (TagText='[gui]') or (TagText='') then AppendEvent(lcRunner,TextLine)
+  else if TagText='[engine]' then AppendEvent(lcEngine,TextLine)
+  else AppendEvent(lcEngine,Copy(TextLine,1,P-1)+'[engine] '+Copy(TextLine,P,MaxInt));
+end;
+
+procedure TFilteredLog.FollowTail;
+begin
+  ClearUndo;
+  if not SelAvail then TopLine:=Max(1,Lines.Count-LinesInWindow+1);
 end;
 
 function TLogMenu.LogText:string;

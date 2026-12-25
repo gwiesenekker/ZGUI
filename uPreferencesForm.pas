@@ -9,6 +9,8 @@ uses
   uPreferences, uNotationStyles;
 
 const ScoreColorBase = 9 + Ord(High(TNotationStyle));
+      LogColorBase=ScoreColorBase+Ord(High(TScoreHistoryColor))+1;
+      LogColorCaption:array[TLogColor] of string=('Orchestrator','Runner','Engine','Info','Warning','Error');
 type
   TPreferencesAcceptedEvent = procedure(Sender: TObject;
     const APreferences: TGuiPreferences) of object;
@@ -28,17 +30,19 @@ type
     FColorDialog: TColorDialog;
     FFontDialog: TFontDialog;
     FNotationFontLabel: TLabel;
+    FLogFontLabels:array[TLogKind] of TLabel;
     FEvaluationMaxEdit: TEdit;
     FEvaluationScaleGroup: TRadioGroup;
     FOnAccepted: TPreferencesAcceptedEvent;
     FPreferences: TGuiPreferences;
-    FSwatches: array[0..ScoreColorBase+Ord(High(TScoreHistoryColor))] of TPanel;
+    FSwatches: array[0..LogColorBase+Ord(High(TLogColor))] of TPanel;
     FNotationBold, FNotationItalic: array[TNotationStyle] of TCheckBox;
     FNotationSamples: array[TNotationStyle] of TLabel;
     procedure CaptureDraft;
     procedure GameChanged(Sender:TObject);
     procedure CloseQueryHandler(Sender:TObject;var CanClose:Boolean);
     function HasUnsavedChanges:Boolean;
+    procedure ChooseLogFontClick(Sender:TObject);
     procedure ChooseNotationFontClick(Sender: TObject);
     procedure UpdateNotationFontLabel;
     procedure AddNotationRow(AParent: TWinControl; AStyle: TNotationStyle; ATop: Integer);
@@ -111,7 +115,7 @@ var
   LFontButton: TButton;
   LDescription:TLabel;LMaxLabel:TLabel;FontRow:TPanel;
   S: TNotationStyle;
-  C: TScoreHistoryColor;
+  C: TScoreHistoryColor;Role:TLogColor;Kind:TLogKind;
 begin
   inherited Create(AOwner);
   Caption := 'Preferences';
@@ -234,6 +238,29 @@ begin
     AddColorRow(LGroup,ScoreColorCaption(C),ScoreColorBase+Ord(C),30+36*(Ord(C) mod 4));
   end;
 
+  LTab:=TTabSheet.Create(Self);LTab.PageControl:=LPageControl;
+  LTab.Caption:='Logs';LTab.Name:='LogColorsTab';
+  for Role:=Low(Role) to High(Role) do begin
+    if Role in [lcOrchestrator,lcInfo] then begin
+      LGroup:=TGroupBox.Create(Self);LGroup.Parent:=LTab;LGroup.Align:=alTop;
+      LGroup.Top:=Ord(Role)*100;LGroup.BorderSpacing.Around:=8;
+      if Role=lcOrchestrator then begin LGroup.Caption:='Game log';Kind:=lkGame;end
+      else begin LGroup.Caption:='Tournament log';Kind:=lkTournament;end;
+      FLogFontLabels[Kind]:=TLabel.Create(Self);
+      FLogFontLabels[Kind].Parent:=LGroup;
+      FLogFontLabels[Kind].AutoSize:=False;
+      FLogFontLabels[Kind].SetBounds(12,10,250,30);
+      FLogFontLabels[Kind].WordWrap:=True;
+      LFontButton:=TButton.Create(Self);LFontButton.Parent:=LGroup;
+      LFontButton.Name:='LogFontChoose'+IntToStr(Ord(Kind));
+      LFontButton.Caption:='Font...';LFontButton.Tag:=Ord(Kind);
+      LFontButton.OnClick:=@ChooseLogFontClick;
+      FontRow:=LayoutRow(LGroup,[FLogFontLabels[Kind],LFontButton],0);
+      FontRow.Top:=10;
+    end;
+    AddColorRow(LGroup,LogColorCaption[Role],LogColorBase+Ord(Role),50+36*(Ord(Role) mod 3));
+  end;
+
   LTab:=TTabSheet.Create(Self);
   LTab.PageControl:=LPageControl;
   LTab.Caption:='Engines';
@@ -299,6 +326,22 @@ begin
   Result := FFontDialog.Execute;
   if Result then AFont.Assign(FFontDialog.Font);
 end;
+procedure TPreferencesForm.ChooseLogFontClick(Sender:TObject);
+var K:TLogKind;Selected:TFont;
+begin
+  K:=TLogKind(TButton(Sender).Tag);
+  Selected:=TFont.Create;
+  try
+    Selected.Name:=FPreferences.LogFonts[K].Name;
+    Selected.Size:=FPreferences.LogFonts[K].Size;
+    if SelectNotationFont(Selected) and (Trim(Selected.Name)<>'') and (Selected.Size>0) then begin
+      FPreferences.LogFonts[K].Name:=Selected.Name;
+      FPreferences.LogFonts[K].Size:=Selected.Size;
+      UpdateNotationFontLabel;
+    end;
+  finally Selected.Free;end;
+end;
+
 procedure TPreferencesForm.ChooseNotationFontClick(Sender: TObject);
 var Selected: TFont;
 begin
@@ -313,7 +356,10 @@ begin
   finally Selected.Free; end;
 end;
 procedure TPreferencesForm.UpdateNotationFontLabel;
+var K:TLogKind;
 begin
+  for K:=Low(K) to High(K) do
+    FLogFontLabels[K].Caption:=Format('Font: %s, %d pt',[FPreferences.LogFonts[K].Name,FPreferences.LogFonts[K].Size]);
   FNotationFontLabel.Caption := Format('Font: %s, %d pt',
     [FPreferences.NotationFontName, FPreferences.NotationFontSize]);
 end;
@@ -385,7 +431,11 @@ begin
   LButton.Parent := AParent;
   LButton.SetBounds(294, ATop, 110, 24);
   LButton.Caption := 'Choose...';
-  if AIndex>=ScoreColorBase then begin
+  if AIndex>=LogColorBase then begin
+    LButton.Name:='LogColorChoose'+IntToStr(AIndex-LogColorBase);
+    FSwatches[AIndex].Name:='LogColorSwatch'+IntToStr(AIndex-LogColorBase);
+    FSwatches[AIndex].Caption:='';
+  end else if AIndex>=ScoreColorBase then begin
     LButton.Name:='ScoreColorChoose'+IntToStr(AIndex-ScoreColorBase);
     FSwatches[AIndex].Name:='ScoreColorSwatch'+IntToStr(AIndex-ScoreColorBase);
     FSwatches[AIndex].Caption:='';
@@ -410,6 +460,8 @@ begin
     8..8+Ord(High(TNotationStyle)): Result := FPreferences.NotationStyles[TNotationStyle(AIndex-8)].Color;
     ScoreColorBase..ScoreColorBase+Ord(High(TScoreHistoryColor)):
       Result:=FPreferences.ScoreHistoryColors[TScoreHistoryColor(AIndex-ScoreColorBase)];
+    LogColorBase..LogColorBase+Ord(High(TLogColor)):
+      Result:=FPreferences.LogColors[TLogColor(AIndex-LogColorBase)];
   else
     Result := clBlack;
   end;
@@ -429,6 +481,8 @@ begin
     8..8+Ord(High(TNotationStyle)): FPreferences.NotationStyles[TNotationStyle(AIndex-8)].Color := AColor;
     ScoreColorBase..ScoreColorBase+Ord(High(TScoreHistoryColor)):
       FPreferences.ScoreHistoryColors[TScoreHistoryColor(AIndex-ScoreColorBase)]:=AColor;
+    LogColorBase..LogColorBase+Ord(High(TLogColor)):
+      FPreferences.LogColors[TLogColor(AIndex-LogColorBase)]:=AColor;
   end;
 end;
 

@@ -36,6 +36,7 @@ begin
     LoadGuiPreferences(Legacy);
     A:=Legacy;A.NotationFontSize:=19;A.MainBoardLightColor:=clRed;
     A.ScoreHistoryColors[shcSelectedPly]:=clGreen;A.EvaluationMaxScore:=7;
+    A.LogColors[lcOrchestrator]:=clPurple;A.LogColors[lcWarning]:=clOlive;
     SaveGuiPreferences(A,'chess');LoadGuiPreferences(B,'draughts');
     Check(LoadInstanceBudgetMiB=1536,'Game preferences preserve the shared copy budget');
     Check(SameGuiPreferences(B,Legacy),'Root-only fallback remains unchanged for draughts');

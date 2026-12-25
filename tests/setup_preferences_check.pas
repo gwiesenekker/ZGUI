@@ -8,7 +8,8 @@ uses {$IFDEF UNIX}cthreads,{$ENDIF} Interfaces,Forms,Controls,StdCtrls,ExtCtrls,
  uPvBrowser,uMainForm,uGuiDialogs,Grids,uEngineEditForm,uEnginesDialog,uEngineRegistry,uEngineParamsJson;
 type
  TChooser=class(TPreferencesForm)
- public Chosen:TColor;AcceptChoice:Boolean;
+ public Chosen:TColor;AcceptChoice:Boolean;PointSize:Integer;
+ protected function SelectNotationFont(AFont:TFont):Boolean;override;
  protected function SelectColor(var AColor:TColor):Boolean; override;
  end;
  TReceiver=class
@@ -19,6 +20,8 @@ type
 var Checks:Integer=0;V:TChessVariant;SavedPrefs:TMemoryStream;HadPrefs:Boolean;
 procedure Check(Value:Boolean;const Msg:string);
 begin Inc(Checks);if not Value then raise Exception.Create(Msg);end;
+function TChooser.SelectNotationFont(AFont:TFont):Boolean;
+begin AFont.Name:='Monospace';AFont.Size:=PointSize;Result:=AcceptChoice;end;
 function TChooser.SelectColor(var AColor:TColor):Boolean;
 begin AColor:=Chosen;Result:=AcceptChoice;end;
 procedure TReceiver.Setup(Sender:TObject;const AFen:string;var Accepted:Boolean);
@@ -129,12 +132,16 @@ begin
  finally D.Free;R.Free;end;
 end;
 procedure PreferenceEditor;
-var D:TChooser;R:TReceiver;P,Q:TGuiPreferences;C:TScoreHistoryColor;L:TStringList;
+var D:TChooser;R:TReceiver;P,Q:TGuiPreferences;C:TScoreHistoryColor;L:TStringList;Role:TLogColor;
  I:Integer;
 begin
  P:=DefaultGuiPreferences;
  for C:=Low(C) to High(C) do P.ScoreHistoryColors[C]:=RGBToColor(10+Ord(C),40,70);
+ for Role:=Low(Role) to High(Role) do P.LogColors[Role]:=RGBToColor(10+Ord(Role),20,50);
+ P.LogFonts[lkGame].Size:=13;P.LogFonts[lkTournament].Name:='Monospace';
  SaveGuiPreferences(P);LoadGuiPreferences(Q);
+ Check((Q.LogFonts[lkGame].Size=13) and (Q.LogFonts[lkTournament].Name='Monospace'),'Log fonts persist');
+ for Role:=Low(Role) to High(Role) do Check(P.LogColors[Role]=Q.LogColors[Role],'Log colours persist');
  for C:=Low(C) to High(C) do Check(P.ScoreHistoryColors[C]=Q.ScoreHistoryColors[C],'Palette persistence');
  L:=TStringList.Create;
  try
@@ -154,9 +161,18 @@ begin
    D.Chosen:=RGBToColor(100+Ord(C),80,90);D.AcceptChoice:=True;
    TButton(D.FindComponent('ScoreColorChoose'+IntToStr(Ord(C)))).Click;
   end;
+  for Role:=Low(Role) to High(Role) do begin
+    D.Chosen:=RGBToColor(7,80+Ord(Role),11);
+    TButton(D.FindComponent('LogColorChoose'+IntToStr(Ord(Role)))).Click;
+  end;
+  D.PointSize:=14;TButton(D.FindComponent('LogFontChoose0')).Click;
+  D.PointSize:=16;TButton(D.FindComponent('LogFontChoose1')).Click;
+  D.AcceptChoice:=False;D.PointSize:=18;TButton(D.FindComponent('LogFontChoose0')).Click;
   D.AcceptChoice:=False;D.Chosen:=clYellow;
   TButton(D.FindComponent('ScoreColorChoose0')).Click;
   Button(D,'Save').Click;
+  Check((R.Prefs.LogFonts[lkGame].Size=14) and (R.Prefs.LogFonts[lkTournament].Size=16),'Independent log font choices and cancellation');
+  for Role:=Low(Role) to High(Role) do Check(R.Prefs.LogColors[Role]=RGBToColor(7,80+Ord(Role),11),'Independent log picker');
   for C:=Low(C) to High(C) do Check(R.Prefs.ScoreHistoryColors[C]=RGBToColor(100+Ord(C),80,90),'Picker maps to independent score role');
   D.StartEdit(P);D.AcceptChoice:=True;D.Chosen:=clYellow;TButton(D.FindComponent('ScoreColorChoose0')).Click;
   I:=R.Called;Button(D,'Close').Click;Check(R.Called=I,'Cancel does not publish draft');

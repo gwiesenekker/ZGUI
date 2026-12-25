@@ -4,6 +4,15 @@ ZGUI changes, newest first, starting from the GWDGUI 3.4 baseline.
 
 ## Unreleased
 
+### Game log and log colours — 2026-12-25
+
+- Both logs show bold timestamps and italic source or severity names.
+- The main game log now uses SynEdit. Right-click to filter Orchestrator,
+  Runner and Engine messages. Engine lines retain the engine name.
+- Preferences > Logs has independent font and size settings for each log and
+  six colour pickers for game sources and tournament severities. Chess and
+  draughts each keep their own settings.
+
 ### Tournament log filters — 2026-12-25
 
 - Chess and draughts tournament logs label messages [INFO], [WARNING] and

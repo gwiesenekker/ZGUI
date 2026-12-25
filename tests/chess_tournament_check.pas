@@ -307,11 +307,26 @@ begin
   Markup:=TSynSelectedColor.Create;
   try
    Special:=False;Log.OnSpecialLineMarkup(Log,I+1,Special,Markup);
-   Check(Special and (Markup.Foreground=Colour),'Colour of '+Part);
+   Check(Special and (Markup.Background=clNone) and (Markup.Foreground=Colour),'Colour of '+Part);
   finally Markup.Free;end;
   Exit;
  end;
  Check(False,'Missing log line '+Part+' in '+Log.Text);
+end;
+
+procedure CheckLogStyles(Log:TSynEdit;const ExpectedTag:string);
+const Stamp='2026-12-25 01:02:03.004';
+begin
+ with Log.Highlighter do begin
+   SetLine(Stamp+' ['+ExpectedTag+'] payload [more]',0);
+   Check((GetToken=Stamp) and (GetTokenAttribute.Style=[fsBold]),'Bold timestamp');
+   Next;
+   Check((GetToken=' [') and (GetTokenAttribute.Style=[]),'Upright opening bracket');
+   Next;
+   Check((GetToken=ExpectedTag) and (GetTokenAttribute.Style=[fsItalic]),'Italic source or severity');
+   Next;
+   Check((GetToken='] payload [more]') and (GetTokenAttribute.Style=[]),'Closing bracket and payload stay plain');
+ end;
 end;
 
 procedure CheckLogFilters(Log:TSynEdit);
@@ -340,6 +355,8 @@ begin
  RegisterPeers(2,Mode);H:=THost.Create;H.Games:=TList.Create;H.Main:=TMainForm.Create(nil);
  D:=TTournamentDialog.Create(H.Main,DefaultGameVariant);Keys:=TStringList.Create;
  try
+  Check(TSynEdit(D.FindComponent('TournamentEventLog')).Text='','Empty tournament log on startup');
+  Check(TSynEdit(H.Main.FindComponent('GameLogMemo')).Text='','Empty game log on startup');
   D.OnStartGame:=@H.Start;
   if Mode='launch-once' then begin
    for I:=0 to D.ComponentCount-1 do
@@ -431,10 +448,25 @@ begin
    { GTK needs a visible window to own the clipboard. }
    H.Main.Show;D.Show;Application.ProcessMessages;
    D.TournamentName:='GWD: Trial/2';
+   CheckLogStyles(Events,'ERROR');
    CheckLogFilters(Events);
    CheckLogMenu(Events,'events');
    Check(GuiTestFileSuggestedName='GWD_ Trial_2.txt','Tournament log uses current safe name');
-   CheckLogMenu(TMemo(H.Main.FindComponent('GameLogMemo')),'match');
+   Events:=TSynEdit(H.Main.FindComponent('GameLogMemo'));
+   CheckLogStyles(Events,'engine');
+   CheckLogMenu(Events,'match');
+   for I:=5 to 7 do begin
+     Check(Events.PopupMenu.Items[I].Checked,'All main sources shown by default');
+     Events.PopupMenu.Items[I].Click;
+   end;
+   Check(Trim(Events.Text)='','All game log sources hidden');
+   Events.PopupMenu.Items[7].Click;
+   CheckLogColour(Events,'[engine] [Peer ',clBlack);
+   Events.PopupMenu.Items[6].Click;
+   CheckLogColour(Events,'[runner]',clBlue);
+   Events.PopupMenu.Items[5].Click;
+   CheckLogColour(Events,'[orchestrator]',clGreen);
+   Events:=TSynEdit(D.FindComponent('TournamentEventLog'));
    Check(GuiTestFileSuggestedName='game-log.txt','Main log retains its filename');
   end;
   if (Mode='silent') or (Mode='init-stop') then

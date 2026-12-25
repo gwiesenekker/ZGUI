@@ -5,7 +5,7 @@ unit uTournamentDialog;
 interface
 
 uses
-  uTournamentEvents, uGameInterruption, SynEdit, SynEditMiscClasses, FPJSON,uEngineInstances,uTimeForfeit, uTournamentFileLocks,uSprt,uSprtPanel,uTournamentPairResults,
+  uTournamentEvents, uGameInterruption, uLogMenu, uPreferences, FPJSON,uEngineInstances,uTimeForfeit, uTournamentFileLocks,uSprt,uSprtPanel,uTournamentPairResults,
   CheckLst, uGuiLayout, Classes, Contnrs, Controls, ExtCtrls, Forms, Grids, StdCtrls, SysUtils,
   Menus, SyncObjs, Types, uEngineRegistry, uGameSetupTypes, uTournamentGameRecord,
   uGameGuiProfile,uGamePosition,uGameOrchestrator;
@@ -104,10 +104,8 @@ type
     FConcurrentGamesEdit: TEdit;
     FIncrementEdit: TEdit;
     FIncrementModeCombo: TComboBox;
-    FEventLog:TSynEdit;
+    FEventLog:TFilteredLog;
     FLogEntries:TLogEvents;
-    FLogFilters:array[TLogSeverity] of TMenuItem;
-    FVisibleLevels:array of TLogSeverity;
     FLogTimer:TTimer;
     FLogDirty:Boolean;
     FRetryPass:Boolean;
@@ -213,13 +211,11 @@ type
     procedure FlushLog;
     procedure LogTimerTick(Sender:TObject);
     procedure FinishRefereeStop;
-    procedure CreateLogFilters;
     procedure ToggleLogFilter(Sender:TObject);
     procedure AppendVisibleEvent(const Entry:TLogEvent);
     procedure RefreshLog;
     procedure LogEvent(const AText:string;Severity:TLogSeverity=lsNormal);
     procedure LogResult(Row:Integer);
-    procedure MarkLogLine(Sender:TObject;Line:Integer;var Special:Boolean;Markup:TSynSelectedColor);
     procedure RescheduleRow(Row:Integer);
     function LaunchRetryPending(Row:Integer):Boolean;
     function ScheduleLaunchRetries(LatestRound:Integer):Boolean;
@@ -258,6 +254,7 @@ type
     property SaveFileName: string read FFileName;
     property StorageError: string read FStorageError;
     property ReadOnly:Boolean read FReadOnly;
+    procedure ReloadLogAppearance;
     procedure BeginShutdown;
     constructor Create(AOwner:TComponent;AVariant:TGameVariant); reintroduce;
     property Variant:TGameVariant read FVariant;
@@ -289,7 +286,7 @@ implementation
 
 uses uEngineInstallation,
   uGameDocumentContext, Dialogs, SHA1, Graphics, JSONParser, Math, LazFileUtils,
-  uGuiDialogs, uLogMenu, uNotationStyles, uMainForm, uRunningGame, uTournamentGridModel, uTournamentModel,
+  uGuiDialogs, uMainForm, uRunningGame, uTournamentGridModel, uTournamentModel,
   uTournamentPairing, uTournamentResults, uTournamentTypes, uTournamentStorage,
   uAtomicFile, uTournamentBallot, uGameTreePdn, uDraughtsPdn, LazLoggerBase, uTournamentEngineQueue;
 
@@ -684,26 +681,11 @@ begin
   EnginePanel.BevelOuter := bvNone;
   EnginePanel.BorderSpacing.Around := 8;
 
-  FEventLog:=TSynEdit.Create(Self);
+  FEventLog:=TFilteredLog.Create(Self);
   FEventLog.Name:='TournamentEventLog';
   FEventLog.Parent:=FLogPanel;
-  FEventLog.Align:=alClient;
-  FEventLog.ReadOnly:=True;
-  FEventLog.ScrollBars:=ssAutoBoth;
-  FEventLog.Gutter.Visible:=False;
-  FEventLog.RightGutter.Visible:=False;
-  FEventLog.RightEdge:=0;
-  FEventLog.WantTabs:=False;
-  FEventLog.Color:=clWhite;
-  FEventLog.ParentFont:=False;
-  FEventLog.Font.Name:=DefaultNotationFontName;
-  FEventLog.Font.Size:=DefaultNotationFontSize;
-  FEventLog.Font.Quality:=fqDefault;
-  FEventLog.Font.Color:=clGreen;
-  FEventLog.OnSpecialLineMarkup:=@MarkLogLine;
-  AttachLogMenu(FEventLog,'',@LogFileName);
-  CreateLogFilters;
-  SizeLog;
+  FEventLog.Configure('',@LogFileName,lcInfo,lcError,@ToggleLogFilter);
+  ReloadLogAppearance;
 
   FEngineCheckList := TCheckListBox.Create(Self);
   FEngineCheckList.Name := 'TournamentEngines';
@@ -1008,6 +990,7 @@ begin
     FPdnPublishedHash:='';FVerifiedPdnFingerprint:='';FLegacyPdnFileName:='';
     FStorageNotice:='';FStorageError:='';FTournamentId:=GUIDToString(Id);
     FVariant:=AVariant;FProfile:=Profile;
+    ReloadLogAppearance;
     FDepthEdit.Clear;FDepthTimeoutEdit.Text:='0';
     FBallotPositions.Clear;FBallotFileName:='';FShuffleOpeningPairs.Checked:=False;
     FStartingFENEdit.Text:=FVariant.DefaultStartingFEN;
@@ -1174,8 +1157,8 @@ begin
   FreeAndNil(FInstances);FInstanceGenerations:='';FInstanceError:='';FInstanceEvidenceAmended:=False;
   FGameRecords.Clear;
   FLogTimer.Enabled:=False;FLogDirty:=False;
-  FLogEntries:=nil;FVisibleLevels:=nil;
-  FEventLog.Clear;
+  FLogEntries:=nil;
+  FEventLog.ResetLines;
   if FRunningGames = nil then
     Exit;
   while FRunningGames.Count > 0 do
@@ -3248,12 +3231,12 @@ begin
   FLogPanel.Constraints.MinHeight:=3*H;
 end;
 
-procedure TTournamentDialog.MarkLogLine(Sender:TObject;Line:Integer;var Special:Boolean;Markup:TSynSelectedColor);
-const Colours:array[TLogSeverity] of TColor=(clGreen,clBlue,clRed);
+procedure TTournamentDialog.ReloadLogAppearance;
+var Prefs:TGuiPreferences;
 begin
-  if (Line<1) or (Line>Length(FVisibleLevels)) then Exit;
-  Special:=True;
-  Markup.Foreground:=Colours[FVisibleLevels[Line-1]];
+  LoadGuiPreferences(Prefs,GameVariantId(FVariant));
+  FEventLog.ApplyAppearance(Prefs,lkTournament);
+  SizeLog;
 end;
 
 // Only patch the last committed document. Pending edits in the controls must
@@ -3290,32 +3273,16 @@ begin
   end;
 end;
 
-procedure TTournamentDialog.CreateLogFilters;
-var Level:TLogSeverity;LogPopup:TPopupMenu;
-begin
-  LogPopup:=FEventLog.PopupMenu;
-  LogPopup.Items.Add(NewLine);
-  for Level in TLogSeverity do begin
-    FLogFilters[Level]:=NewItem(LogLabels[Level],0,True,True,@ToggleLogFilter,0,'');
-    FLogFilters[Level].AutoCheck:=True;
-    LogPopup.Items.Add(FLogFilters[Level]);
-  end;
-end;
-
 procedure TTournamentDialog.ToggleLogFilter(Sender:TObject);
 begin
   RefreshLog;
 end;
 
 procedure TTournamentDialog.AppendVisibleEvent(const Entry:TLogEvent);
-var N:Integer;Line:string;
+const Roles:array[TLogSeverity] of TLogColor=(lcInfo,lcWarning,lcError);
 begin
-  if not FLogFilters[Entry.Severity].Checked then Exit;
-  N:=Length(FVisibleLevels);
-  SetLength(FVisibleLevels,N+1);
-  FVisibleLevels[N]:=Entry.Severity;
-  Line:=Entry.Timestamp+' ['+LogLabels[Entry.Severity]+'] '+Entry.MessageText;
-  if N=0 then FEventLog.Lines[0]:=Line else FEventLog.Lines.Add(Line);
+  FEventLog.AppendEvent(Roles[Entry.Severity],
+    Entry.Timestamp+' ['+LogLabels[Entry.Severity]+'] '+Entry.MessageText);
 end;
 
 procedure TTournamentDialog.RefreshLog;
@@ -3323,12 +3290,10 @@ var Entry:TLogEvent;
 begin
   FEventLog.Lines.BeginUpdate;
   try
-    FVisibleLevels:=nil;
-    FEventLog.Clear;
+    FEventLog.ResetLines;
     for Entry in FLogEntries do AppendVisibleEvent(Entry);
   finally FEventLog.Lines.EndUpdate;end;
-  FEventLog.ClearUndo;
-  FEventLog.TopLine:=Max(1,FEventLog.Lines.Count-FEventLog.LinesInWindow+1);
+  FEventLog.FollowTail;
 end;
 
 procedure TTournamentDialog.LogEvent(const AText:string;Severity:TLogSeverity);
@@ -3344,11 +3309,8 @@ begin
     FLogDirty:=True;
     if not FClosing then FLogTimer.Enabled:=True;
   end;
-  if not FLogFilters[Severity].Checked then Exit;
   AppendVisibleEvent(FLogEntries[N]);
-  FEventLog.ClearUndo;
-  if not FEventLog.SelAvail then
-    FEventLog.TopLine:=Max(1,FEventLog.Lines.Count-FEventLog.LinesInWindow+1);
+  FEventLog.FollowTail;
 end;
 
 function TTournamentDialog.EventLogSnapshot:TJSONArray;

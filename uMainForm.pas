@@ -130,7 +130,7 @@ type
     FGameLogMemoGameId: Integer;
     FGameLogMemoLineCount: Integer;
     FGameLogMemoShowStdout: Boolean;
-    FGameLogMemo: TMemo;
+    FGameLogMemo:TFilteredLog;
     FDisplayedPosition: TDisplayedPosition;
     FPreviewAnalysisSource: TNotationAnalysisSource;
     // Reused displayed-position scratch for the active tree's game (main thread).
@@ -545,6 +545,7 @@ type
     procedure UpdateScoreHistory(AGameTree: TGameTree);
     procedure UpdateGameListItem(AGame: TRunningGame);
     procedure UpdateLegalMovesFromTree(AGameTree: TGameTree);
+    procedure MainLogFilterChanged(Sender:TObject);
     procedure UpdateGameLogMemo;
     procedure RefreshVisibleGameTreeView(AGameTree: TGameTree);
     procedure RefreshDisplayedGameTreeViews(AGameTree: TGameTree;
@@ -1017,14 +1018,11 @@ begin
   LAnalyzerSplitter.Height := 8;
   LAnalyzerSplitter.ResizeAnchor := akBottom;
 
-  FGameLogMemo := TMemo.Create(Self);
+  FGameLogMemo:=TFilteredLog.Create(Self);
   FGameLogMemo.Name:='GameLogMemo';
-  FGameLogMemo.Parent := LBottomPanel;
-  FGameLogMemo.Align := alClient;
-  FGameLogMemo.ReadOnly := True;
-  FGameLogMemo.ScrollBars := ssAutoBoth;
-  FGameLogMemo.WordWrap := False;
-  AttachLogMenu(FGameLogMemo,'game-log.txt');
+  FGameLogMemo.Parent:=LBottomPanel;
+  FGameLogMemo.Configure('game-log.txt',nil,lcOrchestrator,lcEngine,@MainLogFilterChanged);
+  FGameLogMemo.ApplyAppearance(FPreferences,lkGame);
 
   LLogSplitter := TSplitter.Create(Self);
   LLogSplitter.Parent := Self;
@@ -1966,6 +1964,7 @@ begin
     FSetupForm.ApplyPreferences(FPreferences);
   if FDatabaseForm <> nil then
     FDatabaseForm.ApplyPreferences(FPreferences);
+  if FGameLogMemo<>nil then FGameLogMemo.ApplyAppearance(FPreferences,lkGame);
   if FScoreHistoryControl<>nil then FScoreHistoryControl.ScoreColors:=FPreferences.ScoreHistoryColors;
   if FScoreHistoryForm<>nil then FScoreHistoryForm.ApplyScoreColors(FPreferences.ScoreHistoryColors);
   UpdateScoreHistory(ActiveGameTree);
@@ -3561,6 +3560,8 @@ procedure TMainForm.GamePreferencesAccepted(Sender:TObject;const Edits:TGamePref
 var I,J:Integer;C:TGameUiContext;
 begin
   SaveGamePreferences(Edits,TPreferencesForm(Sender).BufferKiB);
+  if FTournamentHost<>nil then
+    for I:=0 to FTournamentHost.Count-1 do FTournamentHost.Dialogs[I].ReloadLogAppearance;
   for I:=0 to High(Edits) do
     for J:=0 to FGameContexts.Count-1 do begin
       C:=TGameUiContext(FGameContexts[J]);
@@ -5866,7 +5867,7 @@ begin
     ClearHumanMoveSelection;
     SetDisplayedTreeTracking('', '', '', 0, -1);
     FDisplayedPosition.Cursor.Follow;
-    FGameLogMemo.Clear;
+    FGameLogMemo.ResetLines;
     FGameLogMemoGameId := -1;
     FGameLogMemoLineCount := -1;
     UseDocument(Result.GameTree);
@@ -7239,6 +7240,12 @@ begin
   end;
 end;
 
+procedure TMainForm.MainLogFilterChanged(Sender:TObject);
+begin
+  FGameLogMemoLineCount:=-1;
+  UpdateGameLogMemo;
+end;
+
 procedure TMainForm.UpdateGameLogMemo;
 var
   I: Integer;
@@ -7266,8 +7273,7 @@ begin
   LCanAppend := (FGameLogMemoGameId = LGameId) and
     (FGameLogMemoShowStdout = LShowStdout) and
     (FGameLogMemoLineCount >= 0) and
-    (FGameLogMemoLineCount <= FGameLog.Count) and
-    (FGameLogMemo.Lines.Count = FGameLogMemoLineCount);
+    (FGameLogMemoLineCount <= FGameLog.Count);
   LChanged := (not LCanAppend) or (FGameLogMemoLineCount < FGameLog.Count);
 
   if not LChanged then
@@ -7275,13 +7281,12 @@ begin
 
   FGameLogMemo.Lines.BeginUpdate;
   try
-    if LCanAppend then
-    begin
-      for I := FGameLogMemoLineCount to FGameLog.Count - 1 do
-        FGameLogMemo.Lines.Add(FGameLog[I]);
-    end
-    else
-      FGameLogMemo.Lines.Assign(FGameLog);
+    if not LCanAppend then begin
+      FGameLogMemo.ResetLines;
+      FGameLogMemoLineCount:=0;
+    end;
+    for I:=FGameLogMemoLineCount to FGameLog.Count-1 do
+      FGameLogMemo.AppendGameLine(FGameLog[I]);
   finally
     FGameLogMemo.Lines.EndUpdate;
   end;
@@ -7290,8 +7295,7 @@ begin
   FGameLogMemoShowStdout := LShowStdout;
   FGameLogMemoLineCount := FGameLog.Count;
 
-  if FGameLogMemo.Lines.Count > 0 then
-    FGameLogMemo.SelStart := Length(FGameLogMemo.Text);
+  FGameLogMemo.FollowTail;
 end;
 
 

@@ -8,6 +8,13 @@ uses
   Graphics, uNotationStyles;
 
 type
+  TLogKind=(lkGame,lkTournament);
+  TLogFont=record
+    Name:string;
+    Size:Integer;
+  end;
+  TLogColor = (lcOrchestrator,lcRunner,lcEngine,lcInfo,lcWarning,lcError);
+  TLogColors = array[TLogColor] of TColor;
   TScoreScale = (ssLinear, ssLogarithmic);
 
   TScoreHistoryColor = (shcEngineNonnegative, shcEngineNegative,
@@ -16,6 +23,8 @@ type
   TScoreHistoryColors = array[TScoreHistoryColor] of TColor;
 
   TGuiPreferences = record
+    LogColors:TLogColors;
+    LogFonts:array[TLogKind] of TLogFont;
     ScoreHistoryColors: TScoreHistoryColors;
     NotationStyles: TNotationStyles;
     NotationFontName: string;
@@ -56,7 +65,11 @@ implementation
 uses
   Classes, FPJSON, JSONParser, SysUtils, uAtomicFile, uEngineInstances,uPlatformProcess;
 
-const ScoreColorKeys: array[TScoreHistoryColor] of string = (
+const LogFontKeys:array[TLogKind] of string=('game_log_font','tournament_log_font');
+  LogColorKeys:array[TLogColor] of string=(
+  'log_orchestrator','log_runner','log_engine','log_info','log_warning','log_error');
+  DefaultLogColors:TLogColors=(clGreen,clBlue,clBlack,clGreen,clBlue,clRed);
+  ScoreColorKeys: array[TScoreHistoryColor] of string = (
   'score_history_engine_nonnegative', 'score_history_engine_negative',
   'score_history_annotator_nonnegative', 'score_history_annotator_negative',
   'score_history_engine_missing', 'score_history_annotator_missing',
@@ -81,6 +94,10 @@ end;
 
 function DefaultGuiPreferences: TGuiPreferences;
 begin
+  Result.LogColors:=DefaultLogColors;
+  Result.LogFonts[lkGame].Name:=DefaultNotationFontName;
+  Result.LogFonts[lkGame].Size:=DefaultNotationFontSize;
+  Result.LogFonts[lkTournament]:=Result.LogFonts[lkGame];
   Result.ScoreHistoryColors:=DefaultScoreHistoryColors;
   Result.NotationStyles := DefaultNotationStyles;
   Result.NotationFontName := DefaultNotationFontName;
@@ -216,6 +233,19 @@ var
   C: TScoreHistoryColor;
   S: TNotationStyle; Key: string; Defaults: TNotationStyles;
   Value: TJSONData; FontSize: Integer;Layer:TJSONObject;
+  procedure LoadLogs(Obj:TJSONObject);
+  var K:TLogKind;L:TLogColor;Field:TJSONData;Pt:Integer;
+  begin
+    for L:=Low(L) to High(L) do LoadColor(Obj,LogColorKeys[L],APrefs.LogColors[L]);
+    for K:=Low(K) to High(K) do begin
+      Field:=Obj.Find(LogFontKeys[K]+'_name');
+      if (Field<>nil) and (Field.JSONType=jtString) and (Trim(Field.AsString)<>'') then
+        APrefs.LogFonts[K].Name:=Trim(Field.AsString);
+      Field:=Obj.Find(LogFontKeys[K]+'_size');
+      if (Field<>nil) and (Field.JSONType=jtNumber) and TryStrToInt(Field.AsJSON,Pt) and (Pt>0) then
+        APrefs.LogFonts[K].Size:=Pt;
+    end;
+  end;
 begin
   APrefs := DefaultGuiPreferences;
   Defaults := DefaultNotationStyles;
@@ -253,6 +283,7 @@ begin
         LoadBoolean(TJSONObject(Data), Key+'_bold', APrefs.NotationStyles[S].Bold);
         LoadBoolean(TJSONObject(Data), Key+'_italic', APrefs.NotationStyles[S].Italic);
       end;
+      LoadLogs(TJSONObject(Data));
       for C:=Low(C) to High(C) do
         LoadColor(TJSONObject(Data),ScoreColorKeys[C],APrefs.ScoreHistoryColors[C]);
       LoadColor(TJSONObject(Data), 'main_board_light', APrefs.MainBoardLightColor);
@@ -290,6 +321,7 @@ begin
               LoadBoolean(Layer,Key+'_bold',APrefs.NotationStyles[S].Bold);
               LoadBoolean(Layer,Key+'_italic',APrefs.NotationStyles[S].Italic);
             end;
+            LoadLogs(Layer);
             for C:=Low(C) to High(C) do
               LoadColor(Layer,ScoreColorKeys[C],APrefs.ScoreHistoryColors[C]);
             LoadColor(Layer,'main_board_light',APrefs.MainBoardLightColor);
@@ -315,7 +347,7 @@ begin
 end;
 
 function PreferencesObject(const P:TGuiPreferences):TJSONObject;
-var S:TNotationStyle;C:TScoreHistoryColor;Key:string;
+var S:TNotationStyle;C:TScoreHistoryColor;L:TLogColor;K:TLogKind;Key:string;
 begin
   Result:=TJSONObject.Create;
   for S:=Low(S) to High(S) do begin
@@ -326,6 +358,11 @@ begin
   end;
   Result.Add('notation_font_name',P.NotationFontName);
   Result.Add('notation_font_size',P.NotationFontSize);
+  for K:=Low(K) to High(K) do begin
+    Result.Add(LogFontKeys[K]+'_name',P.LogFonts[K].Name);
+    Result.Add(LogFontKeys[K]+'_size',P.LogFonts[K].Size);
+  end;
+  for L:=Low(L) to High(L) do Result.Add(LogColorKeys[L],ColorToJsonText(P.LogColors[L]));
   for C:=Low(C) to High(C) do Result.Add(ScoreColorKeys[C],ColorToJsonText(P.ScoreHistoryColors[C]));
   Result.Add('main_board_light',ColorToJsonText(P.MainBoardLightColor));
   Result.Add('main_board_dark',ColorToJsonText(P.MainBoardDarkColor));

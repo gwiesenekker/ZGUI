@@ -55,10 +55,19 @@ When ZGUI starts, the main window shows:
 - buttons for **Engines...**, **New game...**, **Tournament...**, analysis time,
   and **Auto Play**.
 
+Both logs show the timestamp in bold and the text inside the first pair of
+brackets in italics. Text exports keep the labels without formatting.
+
 Right-click the main game log or a tournament log to **Copy** selected text,
 **Select All**, or **Save As...**. Save As writes the entire displayed log to a
 UTF-8 text file, even if only part is selected. It includes entries present
 when you click Save As. Review engine output for sensitive details before sharing.
+
+Right-click the main game log to show or hide **Orchestrator**, **Runner**
+and **Engine** messages. All three are visible by default. Engine lines
+keep the engine name after `[engine]`. Runner includes GUI stop and shutdown
+notices. The game's existing stdout setting still controls raw engine output.
+Filters affect the display and text export only.
 
 The bottom status bar shows **Engines in use**, split into games and annotators,
 across both games and every tournament tab. Each engine player counts once,
@@ -1027,7 +1036,7 @@ select all displayed entries or save them. **Save As...** suggests the current
 tournament name with a `.txt` extension. For example, a tournament named
 **GWD Trial** suggests `GWD Trial.txt`.
 
-Each entry has a severity label. **[INFO]** is green, **[WARNING]** is blue
+By default, **[INFO]** is green, **[WARNING]** is blue
 and **[ERROR]** is red. Right-click the log and uncheck **INFO**, **WARNING**
 or **ERROR** to hide that type in this tab. All three are checked by default.
 Check a type again to restore its entries in their original order.
@@ -1849,6 +1858,15 @@ Choose **File > Preferences**. Select **Chess** or **Draughts** at the top to ed
 that game's appearance. The existing pages are reused for each game; switching
 sections keeps both drafts and does not change the main board's selected game.
 The dialog initially selects the game currently shown in the main window.
+
+On **Logs**, use **Font...** to choose a separate typeface and size for
+each log. Both default to 11 pt Consolas on Windows and 11 pt DejaVu Sans
+Mono on Linux. A fixed-width font gives the most even spacing in SynEdit.
+Click **Choose...** beside a colour sample to change it.
+**Game log** has separate colours for Orchestrator (green), Runner (blue)
+and Engine (black). **Tournament log** has Info (green), Warning (blue)
+and Error (red). Saving applies the new colours to existing log entries
+as well as new ones.
 
 Windows and dialogs adapt their rows, labels and minimum sizes to the active font.
 Resize or maximize them to give boards, lists and text areas more room. Toolbars
