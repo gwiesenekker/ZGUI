@@ -74,6 +74,7 @@ begin
     if Mode='crash' then Break;
     if Mode='silent' then Continue;
     if Mode='slow' then Sleep(1800);
+    if Mode='launch-once' then Sleep(600);
     Move:=P.LegalMove(0);if P.IsLegal('g6g7') then Move:='g6g7';
     WriteLn('info depth 8 score cp 37 time 10 pv '+Move);
     Q:=TChessPosition(P.Clone);
@@ -301,6 +302,7 @@ end;
 
 procedure CheckStopAndFailure(const Mode:string);
 var H:THost;D:TTournamentDialog;Grid:TStringGrid;Tick:QWord;Keys:TStringList;I:Integer;
+ Setup:TGameSetup;SawLiveRetry:Boolean;WhiteKey,BlackKey:string;
  Events:TSynEdit;FileName:string;Data,Rec:TJSONObject;Probe:TErrors;Reloaded:TTournamentDialog;Popup:TPopupMenu;
 begin
  RegisterPeers(2,Mode);H:=THost.Create;H.Games:=TList.Create;H.Main:=TMainForm.Create(nil);
@@ -326,10 +328,26 @@ begin
    until GetTickCount64-Tick>5000;
    Check(Keys.Count=2,'Both engines reserved before Stop');Button(D,'Stop').Click;
   end;
-  Tick:=GetTickCount64;repeat Pump(H,D);until not D.IsRunning or (GetTickCount64-Tick>8000);
+  SawLiveRetry:=False;
+  if Mode='launch-once' then begin
+   Check(D.GameSetupForRow(1,Setup),'Get retry participants');
+   WhiteKey:=EngineIdentityKey(Setup.WhiteEngine);BlackKey:=EngineIdentityKey(Setup.BlackEngine);
+  end;
+  Tick:=GetTickCount64;
+  repeat
+   Pump(H,D);
+   if (Mode='launch-once') and (H.Starts=3) and not SawLiveRetry then begin
+    Data:=D.MatchSnapshot(WhiteKey,BlackKey);
+    try
+     SawLiveRetry:=(Data.Get('launch_retries_succeeded',-1)=1) and
+       (Data.Get('games_active',-1)=1) and (Data.Get('launch_retries_failed',-1)=0);
+    finally Data.Free;end;
+   end;
+  until not D.IsRunning or (GetTickCount64-Tick>12000);
   Events:=TSynEdit(D.FindComponent('TournamentEventLog'));
   Check(not D.IsRunning and (H.Starts=1+Ord(Mode='launch-crash')+2*Ord(Mode='launch-once')),'Launch failures alone retry once: '+Mode+' '+Events.Text);
   if Mode='launch-once' then begin
+   Check(SawLiveRetry,'Both engines initialized before the replay finished');
    Check((Grid.RowCount=3) and (Grid.Cells[TournamentColResult,1]='1-0') and
      (Grid.Cells[TournamentColResult,2]='1-0'),'Both games completed in original slots');
    Check((Pos('Game 2 result 1-0',Events.Text)>0) and
@@ -344,6 +362,11 @@ begin
     Check(Data.Arrays['games'].Objects[1].Objects['record'].Get('attempt',0)=1,'Only failed row retried');
    finally Data.Free;end;
    CheckLogColour(Events,'Warning: Game 1 launched after rescheduling',clBlue);
+   D.LoadTournamentFromFile(FileName);
+   Data:=D.MatchSnapshot(WhiteKey,BlackKey);
+   try Check((Data.Get('launch_retries_succeeded',-1)=1) and
+     (Data.Get('launch_retries_failed',-1)=0),'Successful launch survives reload');
+   finally Data.Free;end;
    Exit;
   end;
   Check(Grid.Cells[TournamentColResult,1]='*','Stop/error does not fabricate a forfeit');
@@ -365,8 +388,11 @@ begin
    CheckLogColour(Events,'Error: Game 1 failed to launch after rescheduling',clRed);
    { GTK needs a visible window to own the clipboard. }
    H.Main.Show;D.Show;Application.ProcessMessages;
+   D.TournamentName:='GWD: Trial/2';
    CheckLogMenu(Events,'events');
+   Check(GuiTestFileSuggestedName='GWD_ Trial_2.txt','Tournament log uses current safe name');
    CheckLogMenu(TMemo(H.Main.FindComponent('GameLogMemo')),'match');
+   Check(GuiTestFileSuggestedName='game-log.txt','Main log retains its filename');
   end;
   if (Mode='silent') or (Mode='init-stop') then
    CheckLogColour(Events,'Warning: Game 1 stopped by the referee',clBlue);

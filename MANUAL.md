@@ -1023,7 +1023,11 @@ needs its own available engine instances and non-conflicting DXP resources.
 
 Each tab has a read-only event log at the bottom. It stays visible. Drag
 the divider above the log to change its height. Right-click to copy text,
-select all entries or save the log. Ordinary events are green, warnings
+select all entries or save the log. **Save As...** suggests the current
+tournament name with a `.txt` extension. For example, a tournament named
+**GWD Trial** suggests `GWD Trial.txt`.
+
+Ordinary events are green, warnings
 are blue and errors are red. Warnings and errors also have text labels
 that appear in exported logs and CLI replies.
 
@@ -2014,11 +2018,20 @@ Referee overrides count; archived replay attempts do not. Rescheduling or correc
 results can reduce these counts. IDs are valid for the current session; closed,
 replaced or structurally changed events are reported explicitly.
 
-Every successful query includes `launch_retries_pending`. It counts the
-unresolved games waiting for automatic rescheduling. It drops to zero when
-the retry pass begins. Games already rescheduled appear in the usual pending
-or active counts. A referee decision removes a game from the retry count.
-A second launch failure remains unresolved and does not count as pending retry.
+Every successful query reports three automatic launch retry counts. A game
+waiting for the retry pass counts toward `launch_retries_pending`. Once
+rescheduled, it moves into the ordinary pending or active game counts.
+During initialization it contributes to neither outcome yet.
+
+When both engines initialize, `launch_retries_succeeded` increases immediately,
+even if the game later crashes or the referee stops it. If an engine fails to
+launch again, `launch_retries_failed` increases instead. Stopping during
+initialization counts as neither outcome.
+
+The two outcome counts survive saving and reloading the same tournament.
+Manual reschedules and result edits do not change them. Older files without
+retry markers contribute zero because their attempt histories cannot distinguish
+manual from automatic rescheduling.
 
 Use `log=true` to read the tournament tab's event log, including retry summaries:
 
@@ -2298,6 +2311,8 @@ Query response fields are:
 | `state`, `reason` | Current state and its explanation. |
 | `games_total`, `games_completed`, `games_active`, `games_pending`, `unresolved_games` | Counts of all games, known effective results, active games, pending games and unresolved stopped/failed games. |
 | `launch_retries_pending` | Games awaiting automatic rescheduling after an engine launch failure. |
+| `launch_retries_succeeded` | Automatically retried games in which both engines initialized. |
+| `launch_retries_failed` | Automatically retried games in which an engine failed to launch again. |
 | `pairs_total`, `pairs_completed` | Total opening pairs and pairs with both results known. |
 | `wins`, `draws`, `losses` | Results from engine1's perspective, regardless of colour. |
 | `referee_results` | Number of games with an effective referee result override. |
@@ -2386,7 +2401,7 @@ Add `sprt=true` to include the `sprt` object described above.
 
 ```text
 query_tournament id=1 pairs=true log=true
-{"status":"OK","state":"running","reason":"","games_total":2,"games_completed":0,"games_active":1,"games_pending":1,"launch_retries_pending":0,"unresolved_games":0,"wins":0,"draws":0,"losses":0,"referee_results":0,"pairs_total":1,"pairs_completed":0,"pairs":[{"pair":1,"fen":"W:W31-50:B1-20","games":[1,2],"results":[null,null]}],"log":["2026-12-25 10:00:00.010 Pairing created. Games scheduled: 2","2026-12-25 10:00:00.020 Play started - Trial","2026-12-25 10:00:00.050 Game 1 started: GWD candidate vs GWD baseline"],"command":"query_tournament","tournament":1}
+{"status":"OK","state":"running","reason":"","games_total":2,"games_completed":0,"games_active":1,"games_pending":1,"launch_retries_pending":0,"launch_retries_succeeded":0,"launch_retries_failed":0,"unresolved_games":0,"wins":0,"draws":0,"losses":0,"referee_results":0,"pairs_total":1,"pairs_completed":0,"pairs":[{"pair":1,"fen":"W:W31-50:B1-20","games":[1,2],"results":[null,null]}],"log":["2026-12-25 10:00:00.010 Pairing created. Games scheduled: 2","2026-12-25 10:00:00.020 Play started - Trial","2026-12-25 10:00:00.050 Game 1 started: GWD candidate vs GWD baseline"],"command":"query_tournament","tournament":1}
 ```
 
 **Request a stop.** The reply acknowledges the request. Query again until

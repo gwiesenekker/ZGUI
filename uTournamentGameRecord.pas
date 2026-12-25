@@ -3,9 +3,11 @@ unit uTournamentGameRecord;
 interface
 uses FPJSON,uGameTreePdn;
 type
+  TLaunchRetry = (lrNone,lrScheduled,lrSucceeded,lrFailed);
   TTournamentGameRecord = class
   private
     FAttempt: Integer;
+    FLaunchRetry:TLaunchRetry;
     FWhiteEngineKey, FBlackEngineKey: string;
     FPdn: string;
     FCaptureError, FLaunchDiagnostics: string;
@@ -36,6 +38,7 @@ type
     property BlackEngineKey: string read FBlackEngineKey write FBlackEngineKey;
     property LaunchDiagnostics:string read FLaunchDiagnostics write FLaunchDiagnostics;
     property CaptureError: string read FCaptureError;
+    property LaunchRetry:TLaunchRetry read FLaunchRetry write FLaunchRetry;
     property Attempt: Integer read FAttempt;
     property ManualResult: string read FManualResult;
     property PlayedResult: string read FPlayedResult;
@@ -60,6 +63,11 @@ function TTournamentGameRecord.CurrentJson: TJSONObject;
 begin
   Result := TJSONObject.Create;
   Result.Add('attempt', FAttempt);
+  case FLaunchRetry of
+    lrScheduled: Result.Add('launch_retry','scheduled');
+    lrSucceeded: Result.Add('launch_retry','succeeded');
+    lrFailed: Result.Add('launch_retry','failed');
+  end;
   Result.Add('white_engine_key', FWhiteEngineKey);
   Result.Add('black_engine_key', FBlackEngineKey);
   Result.Add('pdn', FPdn);
@@ -101,6 +109,12 @@ begin
   FWhiteEngineKey := Data.Get('white_engine_key', FWhiteEngineKey);
   FBlackEngineKey := Data.Get('black_engine_key', FBlackEngineKey);
   FAttempt := Data.Get('attempt', 1);
+  case Data.Get('launch_retry','') of
+    'scheduled': FLaunchRetry:=lrScheduled;
+    'succeeded': FLaunchRetry:=lrSucceeded;
+    'failed': FLaunchRetry:=lrFailed;
+    else FLaunchRetry:=lrNone;
+  end;
   FPdn := Data.Get('pdn', '');FStartDate:=Data.Get('start_date','');
   FStartingFEN:=Data.Get('starting_fen',FStartingFEN);
   FLaunchDiagnostics:=Data.Get('launch_diagnostics','');
@@ -140,6 +154,8 @@ begin
   if HasRecord then
     FHistory.Add(CurrentJson);
   Inc(FAttempt);
+  { A manual replay must neither count as a retry nor erase a past outcome. }
+  if FLaunchRetry=lrScheduled then FLaunchRetry:=lrNone;
   FLaunchDiagnostics:='';
   FCaptureError := '';FStartDate:='';
   FPdn := '';

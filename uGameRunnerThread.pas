@@ -24,6 +24,7 @@ type
     FEngineEndReason: string;
     FGameEndReason, FEngineEndActor, FEngineEndCode: string;
     FLastError, FLaunchDiagnostics: string;
+    FEnginesReady:Boolean;
     FLogLines: TStringList;
     FLogRevision: QWord;
     FMoveAnnotationsText: string;
@@ -65,6 +66,7 @@ type
     property EngineEndActor: string read FEngineEndActor;
     property EngineEndCode: string read FEngineEndCode;
     property LaunchDiagnostics:string read FLaunchDiagnostics;
+    property EnginesReady:Boolean read FEnginesReady;
     property LastError: string read FLastError;
     property LogLines: TStringList read FLogLines;
     property LogRevision: QWord read FLogRevision;
@@ -103,6 +105,7 @@ type
     FVariant: TGameVariant;
     FPvBasePly: Integer;
     FRunnerError, FLaunchDiagnostics: string;
+    FEnginesReady:Boolean;
     FRunnerFailed: Boolean;
     FRuntimePlan:IEngineLaunchPlan;
     FSetup: TGameSetup;
@@ -267,6 +270,7 @@ begin
   FEngineEndCode := ASource.FEngineEndCode;
   FLastError := ASource.FLastError;
   FLaunchDiagnostics:=ASource.FLaunchDiagnostics;
+  FEnginesReady:=ASource.FEnginesReady;
   if (FLogRevision <> ASource.FLogRevision) or
     (FLogLines.Count <> ASource.FLogLines.Count) then
   begin
@@ -662,6 +666,7 @@ var
 begin
   Result := TGameRunnerSnapshot.Create;
   Result.FLaunchDiagnostics:=FLaunchDiagnostics;
+  Result.FEnginesReady:=FEnginesReady;
   if FOrchestrator = nil then
   begin
     Result.FState := gosError;
@@ -878,6 +883,8 @@ begin
       FOrchestrator.DepthTimeoutSeconds := FSetup.DepthTimeoutSeconds;
       if FSetup.TimeForfeit.EngineKey<>'' then FOrchestrator.OnTimeForfeit:=@AdjudicateTimeForfeit;
       CreateEngines;
+      { Retain successful initialization even if the game stops or fails later. }
+      FEnginesReady:=(FOrchestrator.Engine[gsWhite]<>nil) and (FOrchestrator.Engine[gsBlack]<>nil);
       if FStopToken.IsCancelled then
       begin
         // A cancelled initialization must not send new-game commands to a

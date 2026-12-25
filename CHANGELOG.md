@@ -4,6 +4,15 @@ ZGUI changes, newest first, starting from the GWDGUI 3.4 baseline.
 
 ## Unreleased
 
+### Tournament log filenames and retry outcomes — 2026-12-25
+
+- **Save As...** in the tournament log suggests the current tournament name
+  with a `.txt` extension.
+- `query_tournament` now returns `launch_retries_succeeded` and
+  `launch_retries_failed` for chess and draughts. Successful launches count
+  once both engines initialize. Saved tournaments retain these outcomes
+  independently of game results and manual rescheduling.
+
 ### Tournament launch retries and log colours — 2026-12-25
 
 - Chess and draughts tournaments retry first-attempt engine launch failures

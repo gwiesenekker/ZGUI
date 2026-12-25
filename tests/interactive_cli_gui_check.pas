@@ -132,11 +132,18 @@ begin
   J:=Response(Query,'OK');
   try
    Check(J.Get('launch_retries_pending',-1)=0,'Second launch failure is final');
+   Check((J.Get('launch_retries_succeeded',-1)=0) and (J.Get('launch_retries_failed',-1)=1),
+     'Only the automatic failure counts');
    Check((J.Get('state','')='attention') and (J.Get('referee_results',0)=1) and
     (J.Get('unresolved_games',0)=1) and (J.Get('pairs_completed',-1)=0),'Hub retry preserves referee score');
    Check((Pos('Error: Game 2 failed to launch after rescheduling',J.Arrays['log'].AsJSON)>0) and
      (Pos('Rescheduled game 1',J.Arrays['log'].AsJSON)=0),'Only unresolved Hub failure retried');
   finally J.Free;end;
+  D.LoadTournamentFromFile(D.SaveFileName);
+  Grid.Row:=2;D.RescheduleSelectedGame(nil);
+  J:=Response(Query,'OK');
+  try Check((J.Get('launch_retries_succeeded',-1)=0) and (J.Get('launch_retries_failed',-1)=1),
+    'Reload and manual reschedule preserve the original retry outcome');finally J.Free;end;
  finally DeleteFile(Fixture);end;
 end;
 
@@ -332,7 +339,9 @@ begin
  Plain:=Response('query_tournament id='+IntToStr(Id),'OK');
  Disabled:=Response('query_tournament id='+IntToStr(Id)+' pairs=false sprt=false log=false','OK');
  try
-  Check(Plain.Get('launch_retries_pending',-1)=0,'Plain query includes retry count');
+  Check((Plain.Get('launch_retries_pending',-1)=0) and
+    (Plain.Get('launch_retries_succeeded',-1)=0) and (Plain.Get('launch_retries_failed',-1)=0),
+    'Plain query includes all three retry counts');
   Check((Plain.Find('sprt')=nil) and (Plain.Find('pairs')=nil) and (Plain.Find('log')=nil) and (Plain.AsJSON=Disabled.AsJSON),'Omitted/false options preserve the existing response');
  finally Disabled.Free;Plain.Free;end;
  Error('query_tournament id='+IntToStr(Id)+' log=1','BAD_ARGUMENT');

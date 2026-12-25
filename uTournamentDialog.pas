@@ -78,6 +78,7 @@ type
     procedure ForfeitChanged(Sender:TObject);
     procedure NameChanged(Sender:TObject);
     function GetTournamentName:string;
+    function LogFileName:string;
     procedure SetTournamentName(const Value:string);
     procedure GameContextChanged(Sender:TObject);
     procedure StartingFENChanged(Sender:TObject);
@@ -687,7 +688,7 @@ begin
   FEventLog.Font.Quality:=fqDefault;
   FEventLog.Font.Color:=clGreen;
   FEventLog.OnSpecialLineMarkup:=@MarkLogLine;
-  AttachLogMenu(FEventLog,'tournament-log.txt');
+  AttachLogMenu(FEventLog,'',@LogFileName);
   SizeLog;
 
   FEngineCheckList := TCheckListBox.Create(Self);
@@ -1013,6 +1014,9 @@ begin
   RefreshSprt;RefreshLayout;UpdateButtons;
   if Assigned(FOnTitleChanged) then FOnTitleChanged(Self);
 end;
+
+function TTournamentDialog.LogFileName:string;
+begin Result:=SafeFileNameText(TournamentName)+'.txt';end;
 
 function TTournamentDialog.GetTournamentName:string;
 begin Result:=FTournamentNameEdit.Text;end;
@@ -1518,10 +1522,17 @@ end;
 
 procedure TTournamentDialog.CaptureTournamentGame(
   ARunningGame: TTournamentRunningGame; AGame: TObject);
+var R:TTournamentGameRecord;
 begin
   if (ARunningGame = nil) or not (AGame is TRunningGame) then Exit;
   try
-    GameRecord(ARunningGame.Row).LaunchDiagnostics:=TRunningGame(AGame).LaunchDiagnostics;
+    R:=GameRecord(ARunningGame.Row);
+    R.LaunchDiagnostics:=TRunningGame(AGame).LaunchDiagnostics;
+    if R.LaunchRetry=lrScheduled then begin
+      if TRunningGame(AGame).EnginesReady then R.LaunchRetry:=lrSucceeded
+      else if R.LaunchDiagnostics<>'' then R.LaunchRetry:=lrFailed
+      else R.LaunchRetry:=lrNone;
+    end;
     if FProfile.FileFormat=gffPgn then GameRecord(ARunningGame.Row).StartDate:=FormatDateTime('yyyy.mm.dd',TRunningGame(AGame).StartedAt);
     GameRecord(ARunningGame.Row).RecordPlayedGame(CaptureGamePdn(AGame),
       TRunningGame(AGame).ResultText);
@@ -1938,7 +1949,7 @@ begin
  SetLength(Result,N);
 end;
 function TTournamentDialog.MatchSnapshot(const Engine1Key,Engine2Key:string;IncludePairs:Boolean):TJSONObject;
-var Row,Total,Done,ActiveCount,Pending,Unresolved,Retries,Wins,Draws,Losses,Manual,Pairs,I,N:Integer;
+var Row,Total,Done,ActiveCount,Pending,Unresolved,Retries,Recovered,Failed,Wins,Draws,Losses,Manual,Pairs,I,N:Integer;
  R:TTournamentGameRecord;FirstReason,AttentionReason,Reason,State,Err:string;
  Rows:TComparisonRows;OpeningPairs:TSprtPairs;Score:Double;Known:Boolean;
 begin
@@ -1946,11 +1957,15 @@ begin
  if (Engine1Key=Engine2Key) or (Total<>2*N) or (FGameRecords.Count<Total) then raise EInvalidOperation.Create('MATCH_CHANGED');
  Rows:=ComparisonRows;
  OpeningPairs:=CollectComparisonPairs(Rows,Engine1Key,Engine2Key,FBallotPositions,True);
- Done:=0;ActiveCount:=0;Pending:=0;Unresolved:=0;Retries:=0;Wins:=0;Draws:=0;Losses:=0;Manual:=0;Pairs:=0;
+ Done:=0;ActiveCount:=0;Pending:=0;Unresolved:=0;Retries:=0;Recovered:=0;Failed:=0;Wins:=0;Draws:=0;Losses:=0;Manual:=0;Pairs:=0;
  FirstReason:='';AttentionReason:='';Err:=FStorageError;
  for Row:=1 to Total do begin
   R:=TTournamentGameRecord(FGameRecords[Row-1]);
   if LaunchRetryPending(Row) then Inc(Retries);
+  case R.LaunchRetry of
+    lrSucceeded: Inc(Recovered);
+    lrFailed: Inc(Failed);
+  end;
   Score:=CandidateScore(Rows[Row-1].Outcome,Rows[Row-1].WhiteKey=Engine1Key);Known:=Score>=0;
   Reason:=Trim(FGrid.Cells[TournamentColReason,Row]);
   if (FirstReason='') and (Reason<>'') then FirstReason:=Reason;
@@ -1975,6 +1990,8 @@ begin
  Result:=TJSONObject.Create;Result.Add('state',State);Result.Add('reason',Reason);Result.Add('games_total',Total);
  Result.Add('games_completed',Done);Result.Add('games_active',ActiveCount);Result.Add('games_pending',Pending);
  Result.Add('launch_retries_pending',Retries);
+ Result.Add('launch_retries_succeeded',Recovered);
+ Result.Add('launch_retries_failed',Failed);
  Result.Add('unresolved_games',Unresolved);Result.Add('wins',Wins);Result.Add('draws',Draws);Result.Add('losses',Losses);
  Result.Add('referee_results',Manual);Result.Add('pairs_total',N);Result.Add('pairs_completed',Pairs);
  if FInstances<>nil then Result.Add('instance_preparation',FInstances.Status);
@@ -3160,6 +3177,8 @@ begin
   TRunningGame(AGame).TournamentRecordKey:=HistoryKey(ARow);
   if FProfile.FileFormat=gffPgn then GameRecord(ARow).StartDate:=FormatDateTime('yyyy.mm.dd',TRunningGame(AGame).StartedAt);
   FRunningGames.Add(RunningGame);
+  if (GameRecord(ARow).LaunchRetry=lrScheduled) and (ARow<Length(FPlayEvents)) then
+    FPlayEvents[ARow]:=peRetryPending;
   FGrid.Cells[TournamentColReason, ARow] := 'Running';
   LogEvent('Game '+IntToStr(ARow)+' started: '+FGrid.Cells[TournamentColWhite,ARow]+
     ' vs '+FGrid.Cells[TournamentColBlack,ARow]);
@@ -3346,6 +3365,7 @@ begin
       Continue;
     end;
     RescheduleRow(Row);
+    GameRecord(Row).LaunchRetry:=lrScheduled;
     FPlayEvents[Row]:=peRetryPending;
     LogEvent('Warning: Rescheduled game '+IntToStr(Row)+' after engine launch failure');
     Result:=True;
@@ -3373,7 +3393,10 @@ var Row:Integer;Recovered,Failed,Stopped,Unretried:string;
   end;
 begin
   Recovered:='';Failed:='';Stopped:='';Unretried:='';
-  for Row:=1 to High(FPlayEvents) do
+  for Row:=1 to High(FPlayEvents) do begin
+    if (FPlayEvents[Row] in [peRefereeStop,pePlayError]) and
+       (GameRecord(Row).Attempt=2) and (GameRecord(Row).LaunchRetry=lrSucceeded) then
+      AppendNumber(Recovered);
     case FPlayEvents[Row] of
       peLaunchFailed: AppendNumber(Unretried);
       peRecovered: AppendNumber(Recovered);
@@ -3382,6 +3405,7 @@ begin
       pePlayError: LogEvent('Error: Game '+IntToStr(Row)+' ended without a result - '+
         FGrid.Cells[TournamentColReason,Row]);
     end;
+  end;
   Report('Warning',Recovered,' launched after rescheduling');
   Report('Warning',Stopped,' stopped by the referee');
   Report('Error',Unretried,' failed to launch');
@@ -3522,8 +3546,13 @@ begin
       RunningGame.Active := False;
       Continue;
     end;
-    if Game.Lifecycle <> rglFinished then
+    if Game.Lifecycle <> rglFinished then begin
+      if (GameRecord(RunningGame.Row).LaunchRetry=lrScheduled) and Game.EnginesReady then begin
+        GameRecord(RunningGame.Row).LaunchRetry:=lrSucceeded;
+        AutoSaveTournament;
+      end;
       Continue;
+    end;
 
     CaptureTournamentGame(RunningGame, Game);
     if Game.State in [gosGameOver, gosError] then

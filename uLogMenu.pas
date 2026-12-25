@@ -2,7 +2,9 @@ unit uLogMenu;
 {$mode objfpc}{$H+}
 interface
 uses Controls;
-procedure AttachLogMenu(Memo:TWinControl; const SuggestedName:string);
+type TLogNameProvider=function:string of object;
+procedure AttachLogMenu(Memo:TWinControl; const SuggestedName:string;
+  NameProvider:TLogNameProvider=nil);
 implementation
 uses Classes, StdCtrls, SynEdit, Forms, Dialogs, Menus, Clipbrd, SysUtils,
   uGuiDialogs, uAtomicFile;
@@ -12,6 +14,7 @@ type
   private
     FLog:TWinControl;
     FSuggestedName:string;
+    FNameProvider:TLogNameProvider;
     FCopyItem,FSelectItem,FSaveItem:TMenuItem;
     function LogText:string;
     function Selection:string;
@@ -21,7 +24,7 @@ type
     procedure SaveLog(Sender:TObject);
   end;
 
-procedure AttachLogMenu(Memo:TWinControl; const SuggestedName:string);
+procedure AttachLogMenu(Memo:TWinControl; const SuggestedName:string; NameProvider:TLogNameProvider);
 var Menu:TLogMenu;
 begin
   if not ((Memo is TMemo) or (Memo is TSynEdit)) then
@@ -29,6 +32,7 @@ begin
   Menu:=TLogMenu.Create(Memo);
   Menu.FLog:=Memo;
   Menu.FSuggestedName:=SuggestedName;
+  Menu.FNameProvider:=NameProvider;
   Menu.FCopyItem:=NewItem('Copy',0,False,False,@Menu.CopySelection,0,'');
   Menu.FSelectItem:=NewItem('Select All',0,False,False,@Menu.SelectLog,0,'');
   Menu.FSaveItem:=NewItem('Save As...',0,False,False,@Menu.SaveLog,0,'');
@@ -76,7 +80,8 @@ begin
   Dialog:=TSaveDialog.Create(nil);
   try
     Dialog.Title:='Save log as';
-    Dialog.FileName:=FSuggestedName;
+    if Assigned(FNameProvider) then Dialog.FileName:=FNameProvider()
+    else Dialog.FileName:=FSuggestedName;
     Dialog.DefaultExt:='txt';
     Dialog.Filter:='Text files (*.txt)|*.txt|All files (*.*)|*.*';
     Dialog.Options:=Dialog.Options+[ofPathMustExist,ofOverwritePrompt,ofEnableSizing];

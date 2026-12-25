@@ -14,7 +14,7 @@ var GuiTestConfirmationResult: Integer = 0;
     GuiTestConfirmationOnShow: TNotifyEvent = nil;
     GuiTestLastConfirmationText: string = '';
     GuiTestFileDialogResult: Integer = -1;
-    GuiTestFileName, GuiTestFileTitle, GuiTestFileFilter, GuiTestFileExtension: string;
+    GuiTestFileName, GuiTestFileSuggestedName, GuiTestFileTitle, GuiTestFileFilter, GuiTestFileExtension: string;
 {$ENDIF}
 
 // Measures explicit lines with the supplied font. CRLF, CR and LF are accepted;
@@ -72,6 +72,7 @@ end;
 function ExecuteGuiFileDialog(Dialog: TOpenDialog): Boolean;
 begin
   {$IFDEF GWDGUI_NONINTERACTIVE_TEST}
+  GuiTestFileSuggestedName:=Dialog.FileName;
   GuiTestFileTitle:=Dialog.Title; GuiTestFileFilter:=Dialog.Filter; GuiTestFileExtension:=Dialog.DefaultExt;
   if GuiTestFileDialogResult<0 then raise EInvalidOperation.Create('Unexpected file dialog: '+Dialog.Title);
   Result:=GuiTestFileDialogResult=1;
