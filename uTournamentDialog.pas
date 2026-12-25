@@ -106,6 +106,7 @@ type
     FIncrementEdit: TEdit;
     FIncrementModeCombo: TComboBox;
     FEventLog:TFilteredLog;
+    FOnEditEngines: TNotifyEvent;
     FLogEntries:TLogEvents;
     FLogTimer:TTimer;
     FLogDirty:Boolean;
@@ -213,6 +214,7 @@ type
     procedure FlushLog;
     procedure LogTimerTick(Sender:TObject);
     procedure FinishRefereeStop;
+    procedure EditEnginesClick(Sender: TObject);
     procedure ToggleLogFilter(Sender:TObject);
     procedure AppendVisibleEvent(const Entry:TLogEvent);
     procedure RefreshLog;
@@ -259,6 +261,7 @@ type
     procedure ReloadLogAppearance;
     procedure BeginShutdown;
     constructor Create(AOwner:TComponent;AVariant:TGameVariant); reintroduce;
+    procedure AddEditEnginesAction(Handler: TNotifyEvent);
     property Variant:TGameVariant read FVariant;
     destructor Destroy; override;
     {$IFDEF GWDGUI_NONINTERACTIVE_TEST}property TestSnapshotWrites:Integer read FTestSnapshotWrites;{$ENDIF}
@@ -3279,6 +3282,20 @@ begin
         FLogTimer.Enabled:=False;
       end;
   end;
+end;
+
+procedure TTournamentDialog.AddEditEnginesAction(Handler: TNotifyEvent);
+begin
+  if not Assigned(Handler) then Exit;
+  FOnEditEngines := Handler;
+  FEventLog.PopupMenu.Items.Add(NewLine);
+  FEventLog.PopupMenu.Items.Add(NewItem('Edit engines...', 0, False, True,
+    @EditEnginesClick, 0, ''));
+end;
+
+procedure TTournamentDialog.EditEnginesClick(Sender: TObject);
+begin
+  FOnEditEngines(Self);
 end;
 
 procedure TTournamentDialog.ToggleLogFilter(Sender:TObject);

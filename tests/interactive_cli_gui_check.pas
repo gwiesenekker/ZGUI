@@ -619,6 +619,7 @@ end;
 procedure Match(V:TGameVariant;const A,B:string);
 var J,Listed,Obj,Doc:TJSONObject;D:TTournamentDialog;Args,FenFile,Text,Before,Name,PairText:string;
  L:TStringList;I,Id,Count:Integer;Setup:TGameSetup;Grid:TStringGrid;Fens:TStringList;
+ Menu:TPopupMenu;Editor:TEnginesDialog;
 begin
  Fens:=TStringList.Create;
  try
@@ -638,6 +639,16 @@ begin
     (Abs(Setup.TimeControl.IncrementSeconds-0.25)<0.00001),'Typed settings use existing clock validator and locale conversion');
   Check(Main.TournamentHost.Visible,'CLI creates visible ordinary tournament tab');
   for I:=1 to 30 do Pump;StopByCli(Id,D);Grid:=TStringGrid(D.FindComponent('TournamentPairings'));
+  Menu:=TSynEdit(D.FindComponent('TournamentEventLog')).PopupMenu;
+  Check(Menu.Items[Menu.Items.Count-1].Caption='Edit engines...','Engine settings action on tournament log');
+  Menu.Items[Menu.Items.Count-1].Click;
+  Editor:=nil;
+  for I:=0 to Main.ComponentCount-1 do if Main.Components[I] is TEnginesDialog then begin
+    Check(Editor=nil,'Reuse the existing engine dialog');
+    Editor:=TEnginesDialog(Main.Components[I]);
+  end;
+  Check((Editor<>nil) and Editor.Visible and (Editor.TargetVariant=V),'Open engine settings for tournament game');
+  Editor.Hide;
   for I:=1 to 25 do begin
     Grid.Row:=I;D.GameSetupForRow(I,Setup);
     if I<=2 then begin

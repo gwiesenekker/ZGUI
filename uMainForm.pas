@@ -5566,12 +5566,19 @@ begin
 end;
 
 procedure TMainForm.EnginesClick(Sender: TObject);
+var
+  Target: TGameVariant;
 begin
-  if not GameSupports(gfEngines) then Exit;
+  if Sender is TTournamentDialog then
+    Target := TTournamentDialog(Sender).Variant
+  else begin
+    if not GameSupports(gfEngines) then Exit;
+    Target := CurrentVariant;
+  end;
   if FEnginesDialog = nil then
-    FEnginesDialog := TEnginesDialog.Create(Self,CurrentVariant);
+    FEnginesDialog := TEnginesDialog.Create(Self,Target);
   FEnginesDialog.OnEngineBusyCheck:=@EngineConfigurationInUse;
-  FEnginesDialog.TargetVariant:=CurrentVariant;
+  FEnginesDialog.TargetVariant:=Target;
   ShowFormCenteredOnOwner(FEnginesDialog, Self);
 end;
 
@@ -6316,6 +6323,7 @@ procedure TMainForm.EnsureTournamentHost;
 begin
   if FTournamentHost=nil then begin
     FTournamentHost:=TTournamentHostForm.Create(Self);
+    FTournamentHost.OnEditEngines:=@EnginesClick;
     FTournamentHost.OnStartGame:=@TournamentStartGame;
     FTournamentHost.OnSelectGame:=@TournamentSelectGame;
     FTournamentHost.OnOpenRecord:=@TournamentOpenRecord;

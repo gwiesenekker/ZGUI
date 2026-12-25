@@ -1074,6 +1074,9 @@ select all displayed entries or save them. **Save As...** suggests the current
 tournament name with a `.txt` extension. For example, a tournament named
 **GWD Trial** suggests `GWD Trial.txt`.
 
+Right-click the tournament log and choose **Edit engines...** to open the
+Engines dialog for that tab’s game. Double-click a registration to edit it.
+
 By default, **[INFO]** is green, **[WARNING]** is blue
 and **[ERROR]** is red. Right-click the log and uncheck **INFO**, **WARNING**
 or **ERROR** to hide that type in this tab. All three are checked by default.

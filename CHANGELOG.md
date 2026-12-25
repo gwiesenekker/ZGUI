@@ -4,6 +4,11 @@ ZGUI changes, newest first, starting from the GWDGUI 3.4 baseline.
 
 ## Unreleased
 
+### Tournament log menu — 2026-12-25
+
+- Right-click the chess or draughts tournament log and choose **Edit engines...**
+  to open the Engines dialog for that tab’s game.
+
 ### Engine names — 2026-12-25
 
 - Adding or renaming an engine now requires a unique name across UCI, Hub and
