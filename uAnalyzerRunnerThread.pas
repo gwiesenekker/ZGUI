@@ -380,7 +380,7 @@ begin
       FEngine.OnLog := @RuntimeLog;
       if Assigned(FOnLog) then
         FOnLog(Self, 'Opening ' + DisplayName + ': ' +
-          EnginePickerDisplayName(FEngineDefinition, 0));
+          EngineRegistrationName(FEngineDefinition));
       if not FEngine.LaunchAndInit then
       begin
         FFailureText := Trim(FEngine.LastError);

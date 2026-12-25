@@ -553,12 +553,9 @@ end;
 
 constructor TDxpEngine.Create(AEngine: TExternalEngineDefinition);
 begin
-  inherited Create(EnginePickerDisplayName(AEngine, 0));
+  inherited Create(EngineRegistrationName(AEngine));
   FEngine := BindLaunchDefinition(AEngine);
   LoadEngineParamsFromJson(EngineParamsFileName(FEngine.ExePath), 'dxp', FParams);
-  EngineName := FEngine.IdText;
-  if EngineName = '' then
-    EngineName := ChangeFileExt(FEngine.ExecutableName, '');
   FExchangedMoves := TStringList.Create;
   FBoard := TDraughtsBoard.Create;
   FStdoutLock:=TCriticalSection.Create;

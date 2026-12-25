@@ -95,7 +95,8 @@ function EngineExecutableProblem(AEngine: TExternalEngineDefinition): string;
 function EngineIdentityKey(AEngine: TExternalEngineDefinition): string;
 function FindEngineByIdentityKey(AEngines: TExternalEngineList; const Key: string): TExternalEngineDefinition;
 function EngineRegistrationName(AEngine: TExternalEngineDefinition): string;
-function EnginePickerDisplayName(AEngine: TExternalEngineDefinition;
+// Only for matching old tournament files without engine keys.
+function LegacyTournamentEngineLabel(AEngine: TExternalEngineDefinition;
   ASlotIndex: Integer): string;
 function EngineSelectionName(Engine: TExternalEngineDefinition; Engines: TExternalEngineList): string;
 function EngineNameConflict(Engine:TExternalEngineDefinition; Engines:TExternalEngineList; IgnoreIndex:Integer):string;
@@ -411,7 +412,7 @@ begin
     Exit;
   LPath := Trim(AEngine.ExePath);
   if LPath = '' then
-    Exit('no executable is configured for ' + EnginePickerDisplayName(AEngine, 0));
+    Exit('no executable is configured for ' + EngineRegistrationName(AEngine));
   if FileExists(LPath) then begin
     Result:=AEngine.RegistrationProblem;Exit;
   end;
@@ -421,7 +422,7 @@ begin
   LForeign := ((Length(LPath) >= 3) and (UpCase(LPath[1]) in ['A'..'Z']) and
     (LPath[2] = ':') and (LPath[3] in ['\', '/'])) or (Copy(LPath, 1, 2) = '\\');
   {$ENDIF}
-  Result := 'the executable of ' + EnginePickerDisplayName(AEngine, 0) +
+  Result := 'the executable of ' + EngineRegistrationName(AEngine) +
     ' was not found: ' + LPath;
   if LForeign then
     Result := Result + LineEnding + LineEnding +
@@ -508,7 +509,7 @@ begin
   if Result = '' then Result := 'Engine';
 end;
 
-function EnginePickerDisplayName(AEngine: TExternalEngineDefinition;
+function LegacyTournamentEngineLabel(AEngine: TExternalEngineDefinition;
   ASlotIndex: Integer): string;
 begin
   if AEngine = nil then Exit('');

@@ -999,8 +999,8 @@ begin
     WriteEngines(False, False);
     Dialog := TTournamentDialog.Create(nil,DefaultGameVariant);
     Grid := TStringGrid(Dialog.FindComponent('TournamentPairings'));
-    AddTournamentPairingRow(Grid, EnginePickerDisplayName(Engines[0], 1),
-      EnginePickerDisplayName(Engines[1], 2), 1);
+    AddTournamentPairingRow(Grid, LegacyTournamentEngineLabel(Engines[0], 1),
+      LegacyTournamentEngineLabel(Engines[1], 2), 1);
     Dialog.SaveTournamentToFile(Fixture);
     WriteEngines(True, False);
     Reloaded := TTournamentDialog.Create(nil,DefaultGameVariant);
@@ -1195,7 +1195,7 @@ begin
     SaveExternalEngines(Config, Engines);
     Dialog := TTournamentDialog.Create(nil,DefaultGameVariant);
     Grid := TStringGrid(Dialog.FindComponent('TournamentPairings'));
-    AddTournamentPairingRow(Grid, EnginePickerDisplayName(Fast, 1), EnginePickerDisplayName(Slow, 2), 1);
+    AddTournamentPairingRow(Grid, LegacyTournamentEngineLabel(Fast, 1), LegacyTournamentEngineLabel(Slow, 2), 1);
     Check(Dialog.GameSetupForRow(1, Setup), 'argument variants resolve in game setup');
     Check((Setup.WhiteEngine.Arguments = '--level fast') and (Setup.BlackEngine.Arguments = '--level slow'),
       'separate installed configurations retain their argument values');
@@ -1319,7 +1319,7 @@ begin
   end;
   SaveExternalEngines(EnginesJsonFileName,Engines);Dialog:=TTournamentDialog.Create(nil,DefaultGameVariant);
   Grid:=TStringGrid(Dialog.FindComponent('TournamentPairings'));
-  for I:=0 to 3 do AddTournamentPairingRow(Grid,EnginePickerDisplayName(Engines[I],I+1),EnginePickerDisplayName(Engines[4],5),1);
+  for I:=0 to 3 do AddTournamentPairingRow(Grid,LegacyTournamentEngineLabel(Engines[I],I+1),LegacyTournamentEngineLabel(Engines[4],5),1);
   Dialog.SaveTournamentToFile(Fixture);Probe.Game:=NewGame(901);Dialog.OnStartGame:=@Probe.Start;
   Button:=nil;Timer:=nil;
   for I:=0 to Dialog.ComponentCount-1 do begin

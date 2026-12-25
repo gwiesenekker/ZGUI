@@ -1662,7 +1662,7 @@ begin
   // Legacy tournament files without identity keys used the full picker label.
   Result := nil;
   for I := 0 to FEngines.Count - 1 do
-    if SameText(EnginePickerDisplayName(FEngines[I], I + 1), AName) then
+    if SameText(LegacyTournamentEngineLabel(FEngines[I], I + 1), AName) then
       Exit(FEngines[I]);
 end;
 

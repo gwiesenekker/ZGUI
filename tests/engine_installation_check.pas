@@ -55,9 +55,26 @@ begin
   Check(Text.Text=Before,'Loading invalid legacy registry does not rewrite or delete it');
   Check((R.Count=2) and (EngineExecutableProblem(R[0])<>''),'Legacy conflict remains visible and unavailable');
   Clone.Assign(R[0]);Check(Clone.RegistrationProblem<>'','Launch definition clone retains conflict');
-  U:=TUciEngine.Create(R[0]);try Check(not U.LaunchAndInit,'UCI refuses conflicted registration');finally U.Free;end;
-  H:=THubEngine.Create(R[1]);try Check(not H.LaunchAndInit,'Hub refuses conflicted registration');finally H.Free;end;
-  Clone.Kind:=eekDxp;D:=TDxpEngine.Create(Clone);try Check(not D.LaunchAndInit,'DXP refuses conflicted registration');finally D.Free;end;
+  U:=TUciEngine.Create(R[0]);
+  try
+   Check(Pos('[One] current_state=',U.StateLog[0])>0,'UCI creation log uses registered name');
+   Check(not U.LaunchAndInit,'UCI refuses conflicted registration');
+   Check(Pos(' (Engine ',U.StateLog.Text)=0,'UCI launch log omits slot and protocol suffix');
+  finally U.Free;end;
+  H:=THubEngine.Create(R[1]);
+  try
+   Check(Pos('[Two] current_state=',H.StateLog[0])>0,'Hub creation log uses registered name');
+   Check(not H.LaunchAndInit,'Hub refuses conflicted registration');
+  finally H.Free;end;
+  Clone.Kind:=eekDxp;Clone.DxpId:='DXP peer';D:=TDxpEngine.Create(Clone);
+  try
+   Check(Pos('[DXP peer] current_state=',D.StateLog[0])>0,'DXP creation log uses registered name');
+   Check(not D.LaunchAndInit,'DXP refuses conflicted registration');
+  finally D.Free;end;
+  Clone.ExePath:=Marker;
+  Check(Pos('the executable of DXP peer was not found:',EngineExecutableProblem(Clone))=1,'Missing executable uses plain name');
+  Clone.ExePath:='';
+  Check(EngineExecutableProblem(Clone)='no executable is configured for DXP peer','Unset executable uses plain name');
   Check(not FileExists(Marker),'Blocked adapters never launched executable');
   R.Delete(1);RefreshEngineRegistrationProblems(R);
   Check(EngineExecutableProblem(R[0])='','Removing duplicate clears conflict');

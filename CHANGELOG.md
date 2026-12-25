@@ -4,6 +4,11 @@ ZGUI changes, newest first, starting from the GWDGUI 3.4 baseline.
 
 ## Unreleased
 
+### Engine names in logs — 2026-12-25
+
+- Chess and draughts engine logs, annotator startup messages and missing
+  executable errors now use the registered name without a slot or protocol suffix.
+
 ### Engine selection — 2026-12-25
 
 - New Game and the annotator menus now show just the registered engine name

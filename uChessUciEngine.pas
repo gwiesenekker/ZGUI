@@ -91,7 +91,7 @@ destructor TUciCommand.Destroy;
 begin Moves.Free; inherited; end;
 constructor TUciEngine.Create(Definition: TExternalEngineDefinition);
 begin
-  inherited Create(EnginePickerDisplayName(Definition,0));
+  inherited Create(EngineRegistrationName(Definition));
   FDefinition:=BindLaunchDefinition(Definition);
   FPendingMoves:=TStringList.Create; FPosition:=TChessPosition.Create; FDurationMs:=1000; FStopMs:=1500;
   LoadEngineDefinitionParams(Definition,'uci',FParams);

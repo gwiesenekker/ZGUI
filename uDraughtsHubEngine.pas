@@ -191,11 +191,8 @@ end;
 
 constructor THubEngine.Create(AEngine: TExternalEngineDefinition);
 begin
-  inherited Create(EnginePickerDisplayName(AEngine, 0));
+  inherited Create(EngineRegistrationName(AEngine));
   FEngine := BindLaunchDefinition(AEngine);
-  EngineName := FEngine.IdText;
-  if EngineName = '' then
-    EngineName := ChangeFileExt(FEngine.ExecutableName, '');
   FPendingMoves:=TStringList.Create;
   FWorker:=TProcessEngineWorker.Create(@ExecuteWorkerCommand,@Log,@WorkerStopping,'Hub',@Idle);
   FProcess:=FWorker.Process;
