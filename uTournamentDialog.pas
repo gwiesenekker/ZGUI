@@ -1383,18 +1383,8 @@ end;
 
 function TTournamentDialog.DisplayNameForEngine(
   AEngine: TExternalEngineDefinition): string;
-var
-  I: Integer;
 begin
-  Result := '';
-  if AEngine = nil then
-    Exit;
-
-  for I := 0 to FEngines.Count - 1 do
-    if FEngines[I] = AEngine then
-      Exit(EnginePickerDisplayName(AEngine, I + 1));
-
-  Result := EnginePickerDisplayName(AEngine, 0);
+  Result := TournamentEngineName(AEngine, FEngines);
 end;
 
 function TTournamentDialog.StartNewTournamentStorage: Boolean;
@@ -1664,6 +1654,9 @@ function TTournamentDialog.EngineByDisplayName(
 var
   I: Integer;
 begin
+  I := FEngineCheckList.Items.IndexOf(AName);
+  if I >= 0 then Exit(TExternalEngineDefinition(FEngineCheckList.Items.Objects[I]));
+  // Legacy tournament files without identity keys used the full picker label.
   Result := nil;
   for I := 0 to FEngines.Count - 1 do
     if SameText(EnginePickerDisplayName(FEngines[I], I + 1), AName) then
@@ -2745,7 +2738,7 @@ begin
       for I := 0 to TJSONArray(Engines).Count - 1 do
       begin
         EngineName := TJSONArray(Engines).Strings[I];
-        Row := FEngineCheckList.Items.IndexOf(EngineName);
+        Row := FEngineCheckList.Items.IndexOfObject(EngineByDisplayName(EngineName));
         if Row >= 0 then FEngineCheckList.Checked[Row] := True;
       end;
 

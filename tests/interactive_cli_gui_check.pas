@@ -522,6 +522,8 @@ begin
   Grid:=TStringGrid(D.FindComponent('TournamentPairings'));
   for I:=1 to Grid.RowCount-1 do Check(Copy(Grid.Cells[TournamentColReason,I],1,26)<>'Preparing engine instances','Stopped preparation does not leave a preparing label');
   Check(D.GameSetupForRow(1,Setup),'Stopped match retains its engine definitions');
+  Check((Grid.Cells[TournamentColWhite,1]=Setup.WhiteEngine.IdText) and
+    (Grid.Cells[TournamentColBlack,1]=Setup.BlackEngine.IdText),'Tournament shows just the registered names');
   Check((Setup.FixedDepth=7) and (Setup.DepthTimeoutSeconds=60) and
     (TEdit(D.FindComponent('TournamentFixedDepth')).Text='7'),'CLI depth reaches the dialog and game setup');
   Fixture:=ExtractFilePath(Setup.WhiteEngine.ExePath)+'budget-test.bin';

@@ -115,8 +115,11 @@ Right-click the list to:
 - **Add engine**;
 - **Delete engine**.
 
-Double-click an existing entry to edit it. Engine identities must be unique
-within the same protocol. DXP engines must not be configured to use the same
+Double-click an existing entry to edit it. Engine names must be unique
+across UCI, Hub and DXP. Capitalization and surrounding spaces do not distinguish
+names. Tournament tabs show the registered name alone. Older registrations with
+matching names remain usable and show a number such as **GWD #9** in tournaments
+until you give them distinct names. DXP engines must not be configured to use the same
 local port at the same time.
 
 Engine executables may live outside the ZGUI directory. ZGUI launches the
@@ -896,10 +899,9 @@ The Game choice changes the settings in the current tab. Save / Discard / Cancel
 protects existing data and running games before replacing incompatible settings.
 Other tabs and the main board's selected game remain unchanged.
 
-An engine label such as **Name (Engine 11 dxp engine)** uses its one-based
-position in the complete engine registry, followed by its protocol. It is not
-an engine-directory number or a participant count. Filtering by game can leave
-gaps, and adding/removing registrations can change these display numbers.
+The tournament lists engines by name. If older registrations share a name,
+the number in **GWD #9** is its position in the complete engine registry.
+Adding or removing registrations can change this number.
 Tournament records identify engines using their saved configuration identity.
 
 Tournament settings use six rows:

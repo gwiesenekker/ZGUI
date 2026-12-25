@@ -4,6 +4,12 @@ ZGUI changes, newest first, starting from the GWDGUI 3.4 baseline.
 
 ## Unreleased
 
+### Engine names — 2026-12-25
+
+- Adding or renaming an engine now requires a unique name across UCI, Hub and
+  DXP. Chess and draughts tournaments show the name alone, with a number only
+  to distinguish existing duplicates. Older tournament labels still load.
+
 ### Successful engine preparation — 2026-12-25
 
 - Chess and draughts tournaments now log an INFO entry after each successful

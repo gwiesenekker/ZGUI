@@ -94,8 +94,11 @@ function EnginesJsonFileName: string;
 function EngineExecutableProblem(AEngine: TExternalEngineDefinition): string;
 function EngineIdentityKey(AEngine: TExternalEngineDefinition): string;
 function FindEngineByIdentityKey(AEngines: TExternalEngineList; const Key: string): TExternalEngineDefinition;
+function EngineRegistrationName(AEngine: TExternalEngineDefinition): string;
 function EnginePickerDisplayName(AEngine: TExternalEngineDefinition;
   ASlotIndex: Integer): string;
+function TournamentEngineName(Engine: TExternalEngineDefinition; Engines: TExternalEngineList): string;
+function EngineNameConflict(Engine:TExternalEngineDefinition; Engines:TExternalEngineList; IgnoreIndex:Integer):string;
 function EngineRegistrationConflict(AEngine:TExternalEngineDefinition;AEngines:TExternalEngineList;IgnoreIndex:Integer=-1):string;
 procedure RefreshEngineRegistrationProblems(AEngines:TExternalEngineList);
 procedure LoadExternalEngines(const AFileName: string; AEngines: TExternalEngineList);
@@ -334,6 +337,40 @@ begin
  Result+=Other.IdText+' ('+Other.ExePath+'): '+ExtractFilePath(ExpandFileName(Engine.ExePath))+
   '. Keep one registration per installed directory and executable; use separate installed copies for comparisons.';
 end;
+function TournamentEngineName(Engine: TExternalEngineDefinition; Engines: TExternalEngineList): string;
+var
+  I, Slot: Integer;
+  function Taken(const Name: string): Boolean;
+  var J: Integer;
+  begin
+    for J := 0 to Engines.Count - 1 do
+      if (Engines[J] <> Engine) and SameText(Name, EngineRegistrationName(Engines[J])) then Exit(True);
+    Result := False;
+  end;
+begin
+  Result := EngineRegistrationName(Engine);
+  // Keep old registrations distinct even if a literal name already ends in #N.
+  if not Taken(Result) then Exit;
+  Slot := 0;
+  for I := 0 to Engines.Count - 1 do
+    if Engines[I] = Engine then begin Slot := I + 1; Break; end;
+  Result := Result + ' #' + IntToStr(Slot);
+  while Taken(Result) do Result := Result + '#';
+end;
+
+function EngineNameConflict(Engine:TExternalEngineDefinition; Engines:TExternalEngineList; IgnoreIndex:Integer):string;
+var I: Integer;
+    Name: string;
+begin
+  Result := '';
+  Name := EngineRegistrationName(Engine);
+  for I := 0 to Engines.Count - 1 do
+    if (I <> IgnoreIndex) and SameText(Name, EngineRegistrationName(Engines[I])) then
+      Exit('Engine name "' + Name + '" is already used by ' +
+        UpperCase(Engines[I].KindText) + ' engine ' + Engines[I].ExePath +
+        '. Choose a unique name across Hub, DXP and UCI.');
+end;
+
 function EngineRegistrationConflict(AEngine:TExternalEngineDefinition;AEngines:TExternalEngineList;IgnoreIndex:Integer):string;
 var I:Integer;DirectoryKey,ExecutableKey,OtherDirectory,OtherExecutable:string;
 begin
@@ -462,23 +499,20 @@ begin
   end;
 end;
 
+function EngineRegistrationName(AEngine: TExternalEngineDefinition): string;
+begin
+  if AEngine = nil then Exit('');
+  Result := Trim(AEngine.IdText);
+  if Result = '' then Result := ChangeFileExt(AEngine.ExecutableName, '');
+  if Result = '' then Result := ChangeFileExt(ExtractFileName(AEngine.ExePath), '');
+  if Result = '' then Result := 'Engine';
+end;
+
 function EnginePickerDisplayName(AEngine: TExternalEngineDefinition;
   ASlotIndex: Integer): string;
-var
-  DisplayName: string;
 begin
-  if AEngine = nil then
-    Exit('');
-
-  DisplayName := Trim(AEngine.IdText);
-  if DisplayName = '' then
-    DisplayName := ChangeFileExt(AEngine.ExecutableName, '');
-  if DisplayName = '' then
-    DisplayName := ChangeFileExt(ExtractFileName(AEngine.ExePath), '');
-  if DisplayName = '' then
-    DisplayName := 'Engine';
-
-  Result := DisplayName + ' (Engine ' + IntToStr(ASlotIndex) + ' ' +
+  if AEngine = nil then Exit('');
+  Result := EngineRegistrationName(AEngine) + ' (Engine ' + IntToStr(ASlotIndex) + ' ' +
     AEngine.KindText + ' engine)';
 end;
 

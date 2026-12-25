@@ -25,8 +25,6 @@ type
     procedure DeleteEngineClick(Sender: TObject);
     function DxpPortConflict(AEngine: TExternalEngineDefinition;
       out AOtherEngineName: string): Boolean;
-    function ProtocolIdConflict(AEngine: TExternalEngineDefinition;
-      out AOtherEngineName: string): Boolean;
     procedure EditEngineClick(Sender: TObject);
     procedure EngineAccepted(Sender: TObject; AEngine: TExternalEngineDefinition;
       var AAccepted: Boolean);
@@ -218,37 +216,6 @@ begin
   end;
 end;
 
-function TEnginesDialog.ProtocolIdConflict(AEngine: TExternalEngineDefinition;
-  out AOtherEngineName: string): Boolean;
-var
-  I: Integer;
-  IdText: string;
-begin
-  Result := False;
-  AOtherEngineName := '';
-  if AEngine = nil then
-    Exit;
-
-  IdText := Trim(AEngine.IdText);
-  if IdText = '' then
-    Exit;
-
-  for I := 0 to FEngines.Count - 1 do
-  begin
-    if I = FEditingIndex then
-      Continue;
-    if FEngines[I].Kind <> AEngine.Kind then
-      Continue;
-    if not SameText(Trim(FEngines[I].IdText), IdText) then
-      Continue;
-
-    AOtherEngineName := FEngines[I].ExecutableName;
-    if AOtherEngineName = '' then
-      AOtherEngineName := FEngines[I].ExePath;
-    Exit(True);
-  end;
-end;
-
 function TEnginesDialog.CheckRegistration(AEngine:TExternalEngineDefinition):string;
 begin
  Result:=EngineRegistrationConflict(AEngine,FEngines,FEditingIndex);
@@ -267,11 +234,10 @@ begin
     Exit;
   OtherEngineName:=CheckRegistration(AEngine);
   if OtherEngineName<>'' then begin ShowGuiOkDialog(Self,'Engines',OtherEngineName);Exit;end;
-  if ProtocolIdConflict(AEngine, OtherEngineName) then
+  OtherEngineName := EngineNameConflict(AEngine, FEngines, FEditingIndex);
+  if OtherEngineName <> '' then
   begin
-    ShowGuiOkDialog(Self, 'Engines',
-      UpperCase(AEngine.KindText) + ' ID "' + AEngine.IdText +
-      '" is already used by ' + OtherEngineName + '.');
+    ShowGuiOkDialog(Self, 'Engines', OtherEngineName);
     Exit;
   end;
   if DxpPortConflict(AEngine, OtherEngineName) then
