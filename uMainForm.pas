@@ -1346,13 +1346,13 @@ begin
   FBlackClockLabel.Name:='BlackClock';
   FBlackClockLabel.Parent := LMainPanel;
   FBlackClockLabel.Align := alTop;
-  FBlackClockLabel.Height := 28;
+  FBlackClockLabel.Height := 2*MeasureGuiText('Ag',Font).cy+4;
 
   FWhiteClockLabel := TGameClockDisplay.Create(Self);
   FWhiteClockLabel.Name:='WhiteClock';
   FWhiteClockLabel.Parent := LMainPanel;
   FWhiteClockLabel.Align := alBottom;
-  FWhiteClockLabel.Height := 28;
+  FWhiteClockLabel.Height := 2*MeasureGuiText('Ag',Font).cy+4;
 
   FBoardControl := CreateGameBoardControl(Self, DefaultGameVariant);
   FBoardControl.Name := 'MainBoard';
@@ -1533,8 +1533,8 @@ var I,FieldWidth,LabelWidth,Preferred,Delta:Integer;Row,Side:TWinControl;
 begin
   inherited MeasureLayout;
   if (FFenEdit=nil) or (FGameMoveMemo=nil) then Exit;
-  if FBlackClockLabel<>nil then FBlackClockLabel.Height:=Max(28,MeasureGuiText('Ag',Font).cy+4);
-  if FWhiteClockLabel<>nil then FWhiteClockLabel.Height:=Max(28,MeasureGuiText('Ag',Font).cy+4);
+  if FBlackClockLabel<>nil then FBlackClockLabel.Height:=2*MeasureGuiText('Ag',Font).cy+4;
+  if FWhiteClockLabel<>nil then FWhiteClockLabel.Height:=2*MeasureGuiText('Ag',Font).cy+4;
   UpdateAnalyzerTextSizes(nil);
   FPvInfoLabel.Constraints.MinHeight:=MeasureGuiText('Ag',FPvInfoLabel.Font).cy;
   QueueResizePanes;
@@ -5079,13 +5079,12 @@ end;
 
 function TMainForm.FormatClock(ASeconds: Double): string;
 var
-  LMinutes, LSeconds: Integer;
+  Seconds:Int64;
 begin
   if ASeconds < 0 then
     ASeconds := 0;
-  LMinutes := Trunc(ASeconds) div 60;
-  LSeconds := Trunc(ASeconds) mod 60;
-  Result := Format('%d:%.2d', [LMinutes, LSeconds]);
+  Seconds:=Trunc(ASeconds);
+  Result:=Format('%.2d:%.2d:%.2d',[Seconds div 3600,(Seconds div 60) mod 60,Seconds mod 60]);
 end;
 
 function TMainForm.CurrentFilteredGameTreePdnOptions: TGameTreePdnRenderOptions;
@@ -6767,11 +6766,12 @@ begin
   FPlayer:=Player;FRemaining:=Remaining;FUsed:=Used;
   if Remaining='' then Caption:=''
   else if Used='' then Caption:=Player+'  '+Remaining
-  else Caption:=Player+'  '+Remaining+'   used '+Used+' s';
+  else Caption:=Player+': '+Remaining+LineEnding+'Used: '+Used;
 end;
 
 procedure TGameClockDisplay.Paint;
-var Digit,Gap,X,Y,I,TimeWidth,UsedWidth,PlayerWidth,Total:Integer;
+var Digit,Gap,X,Y,I,TimeWidth,PlayerWidth,RowHeight,LeftX:Integer;
+    PlayerLabel:string;
     Style:TTextStyle;
   // Right-align in reserved fields. Even proportional fonts get tabular digits.
   procedure Number(const Value:string; FieldWidth:Integer);
@@ -6794,32 +6794,35 @@ begin
   if (FPlayer='') and (FRemaining='') then Exit;
   Canvas.Font.Assign(Font);
   Canvas.Brush.Style:=bsClear;
-  Y:=(Height-Canvas.TextHeight('Ag')) div 2;
+  RowHeight:=Canvas.TextHeight('Ag');
   Gap:=Canvas.TextWidth('  ');
+  PlayerLabel:=FPlayer;
   Digit:=0;
-  for I:=0 to 9 do Digit:=Max(Digit,Canvas.TextWidth(IntToStr(I)));
-  UsedWidth:=0;
-  if FUsed='' then TimeWidth:=Canvas.TextWidth(FRemaining)
-  else begin
-    TimeWidth:=Max(5,Length(FRemaining)-1)*Digit+Canvas.TextWidth(':');
-    UsedWidth:=Max(8,Length(FUsed)-1)*Digit+Canvas.TextWidth(DefaultFormatSettings.DecimalSeparator);
-    Inc(UsedWidth,Canvas.TextWidth('  used ')+Canvas.TextWidth(' s'));
+  if FUsed='' then begin
+    TimeWidth:=Canvas.TextWidth(FRemaining);
+    Y:=(Height-RowHeight) div 2;
+  end else begin
+    for I:=0 to 9 do Digit:=Max(Digit,Canvas.TextWidth(IntToStr(I)));
+    TimeWidth:=(Max(Length(FRemaining),Length(FUsed))-2)*Digit+2*Canvas.TextWidth(':');
+    PlayerLabel:=FPlayer+':';
+    Y:=(Height-2*RowHeight) div 2;
   end;
-  Total:=TimeWidth+UsedWidth;
-  PlayerWidth:=Max(0,Min(Canvas.TextWidth(FPlayer),Width-Total-Gap));
-  X:=Max(0,(Width-Total-Gap-PlayerWidth) div 2);
-  if PlayerWidth>0 then begin
-    Style:=Canvas.TextStyle;
-    Style.SingleLine:=True;Style.EndEllipsis:=True;Style.ShowPrefix:=False;
-    Canvas.TextRect(Rect(X,Y,X+PlayerWidth,Height),X,Y,FPlayer,Style);
-    Inc(X,PlayerWidth+Gap);
-  end;
+  PlayerWidth:=Canvas.TextWidth(PlayerLabel);
+  if FUsed<>'' then PlayerWidth:=Max(PlayerWidth,Canvas.TextWidth('Used:'));
+  PlayerWidth:=Max(0,Min(PlayerWidth,Width-TimeWidth-Gap));
+  LeftX:=Max(0,(Width-TimeWidth-Gap-PlayerWidth) div 2);
+  Style:=Canvas.TextStyle;
+  Style.SingleLine:=True;Style.EndEllipsis:=True;Style.ShowPrefix:=False;
+  if PlayerWidth>0 then
+    Canvas.TextRect(Rect(LeftX,Y,LeftX+PlayerWidth,Y+RowHeight),LeftX,Y,PlayerLabel,Style);
+  X:=LeftX+PlayerWidth+Gap;
   if FUsed='' then begin Canvas.TextOut(X,Y,FRemaining); Exit;end;
   Number(FRemaining,TimeWidth);
-  Canvas.TextOut(X,Y,'  used ');
-  Inc(X,Canvas.TextWidth('  used '));
-  Number(FUsed,UsedWidth-Canvas.TextWidth('  used ')-Canvas.TextWidth(' s'));
-  Canvas.TextOut(X,Y,' s');
+  Inc(Y,RowHeight);
+  if PlayerWidth>0 then
+    Canvas.TextRect(Rect(LeftX,Y,LeftX+PlayerWidth,Y+RowHeight),LeftX,Y,'Used:',Style);
+  X:=LeftX+PlayerWidth+Gap;
+  Number(FUsed,TimeWidth);
 end;
 
 procedure TMainForm.UpdateClockLabels(AGameTree: TGameTree; const AWhiteName,
@@ -6832,7 +6835,7 @@ var
     if LabelControl=nil then Exit;
     if (Game<>nil) and (Game.FixedDepth>0) then
       LabelControl.Display(Player,'depth '+IntToStr(Game.FixedDepth),'')
-    else LabelControl.Display(Player,FormatClock(Remaining),FormatFloat('0.000',Used));
+    else LabelControl.Display(Player,FormatClock(Remaining),FormatClock(Used));
   end;
 begin
   if not FGameActive then begin

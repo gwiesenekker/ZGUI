@@ -87,17 +87,18 @@ begin
   F.SetBounds(0,0,480,48);
   Clock:=TGameClockDisplay.Create(F);Clock.Parent:=F;Clock.Align:=alClient;
   Clock.Font.Name:='Inter';Clock.Font.Size:=10;
-  Clock.Display('Human','4:59','9.111');F.Show;Pump;
+  Clock.Display('Human','00:04:59','00:00:09');F.Show;Pump;
+  Check(Clock.Caption='Human: 00:04:59'+LineEnding+'Used: 00:00:09','Two-line game clock');
   First:=F.GetFormImage;
   try
-   Clock.Display('Human','4:59','10.888');Pump;
+   Clock.Display('Human','00:04:59','00:00:10');Pump;
    Next:=F.GetFormImage;
    try
     LeftInk:=0;LeftChanges:=0;RightChanges:=0;
     for Y:=0 to First.Height-1 do for X:=0 to First.Width-1 do begin
      if (X<First.Width div 2) and (First.Canvas.Pixels[X,Y]<>First.Canvas.Pixels[0,0]) then Inc(LeftInk);
      if First.Canvas.Pixels[X,Y]<>Next.Canvas.Pixels[X,Y] then
-       if X<First.Width div 2 then Inc(LeftChanges) else Inc(RightChanges);
+       if (X<First.Width div 2) or (Y<First.Height div 2) then Inc(LeftChanges) else Inc(RightChanges);
     end;
     Check((LeftInk>0) and (LeftChanges=0) and (RightChanges>0),'Clock name and remaining time stay fixed while used time changes');
    finally Next.Free;end;

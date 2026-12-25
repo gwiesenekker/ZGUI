@@ -4,6 +4,11 @@ ZGUI changes, newest first, starting from the GWDGUI 3.4 baseline.
 
 ## Unreleased
 
+### Two-line clocks — 2026-12-25
+
+- Chess and draughts clocks show remaining and used time on separate lines
+  with aligned HH:MM:SS values. Fixed-depth games retain the depth display.
+
 ### Game log and log colours — 2026-12-25
 
 - Both logs show bold timestamps and italic source or severity names.

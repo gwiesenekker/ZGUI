@@ -55,6 +55,10 @@ When ZGUI starts, the main window shows:
 - buttons for **Engines...**, **New game...**, **Tournament...**, analysis time,
   and **Auto Play**.
 
+In a timed game the clock beside each player’s name shows the time remaining.
+The **Used** line below shows time spent. Both use `HH:MM:SS`. In a fixed-depth
+game the clock area shows the requested depth.
+
 Both logs show the timestamp in bold and the text inside the first pair of
 brackets in italics. Text exports keep the labels without formatting.
 
