@@ -46,7 +46,7 @@ begin
       Text:=ReadPacket(Stream);Check((Text<>'') and (Text[1]='E'),'PV match ends through DXP');
       Text:='E00'+#0;Stream.WriteBuffer(Text[1],Length(Text));Exit;
     end;
-    if Reason = 'C' then
+    if Reason in ['C','D'] then
       Exit; // Crash/disconnect immediately after accepting the game.
     if Reason = 'O' then
     begin
@@ -74,6 +74,7 @@ begin
     Check((Text <> '') and (Text[1] = 'E'), 'GUI should acknowledge GAMEEND');
   finally
     Stream.Free;
+    if Reason='D' then Sleep(3000); // Socket closed, engine process still alive.
   end;
 end;
 
@@ -246,7 +247,7 @@ begin
   end;
 end;
 
-procedure CheckDisconnectedPeerFailsPromptly;
+procedure CheckDisconnectedPeerFailsPromptly(Mode:Char);
 var
   Definition: TExternalEngineDefinition;
   Game: TGameOrchestrator;
@@ -265,7 +266,7 @@ begin
     Definition.DxpHost := '127.0.0.1';
     Definition.DxpPort := Port;
     Definition.ExePath := ExpandFileName(ParamStr(0));
-    Definition.Arguments := '--peer ' + IntToStr(Port) + ' C';
+    Definition.Arguments := '--peer ' + IntToStr(Port) + ' '+Mode;
     Engine := TDxpEngine.Create(Definition);
     Game.Engine[gsWhite] := Engine;
     Check(Engine.LaunchAndInit, 'disconnecting peer should initialize');
@@ -279,6 +280,7 @@ begin
         Raised := Pos('disconnected', E.Message) > 0;
     end;
     Check(Raised, 'EOF must report a disconnected engine instead of no data');
+    if Mode='D' then Check(not Engine.UnexpectedExit,'Disconnect alone is not a crash');
     Check(GetTickCount64 - Tick < 2000, 'EOF detection must not wait a move timeout');
     Check((Game.State = gosError) and (Game.MoveHistory.Count = 0),
       'disconnect must report an error without accepting a move');
@@ -393,7 +395,8 @@ begin
   CheckRegistrationPeerRestriction;
   CheckGameEndClaim('1', gsWhite, '0-2', 'Resigned');
   CheckGameEndClaim('1', gsBlack, '2-0', 'Resigned');
-  CheckDisconnectedPeerFailsPromptly;
+  CheckDisconnectedPeerFailsPromptly('C');
+  CheckDisconnectedPeerFailsPromptly('D');
   CheckUnorderedCaptureHistory;
   CheckSilentPeerLosesOnTime;
   CheckStdoutPv(False,gsWhite);CheckStdoutPv(True,gsWhite);CheckStdoutPv(True,gsBlack);

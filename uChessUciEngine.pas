@@ -120,7 +120,10 @@ end;
 procedure TUciEngine.RequireReady;
 begin
   if FFaulted then raise EInvalidOperation.Create(FFaultText);
-  if WorkerStopping or not FWorker.Process.IsRunning then raise EInvalidOperation.Create('UCI session is not synchronized; reopen the engine');
+  if WorkerStopping or not FWorker.Process.IsRunning then begin
+    if not WorkerStopping and FWorker.Process.HasProcess then MarkUnexpectedExit;
+    raise EInvalidOperation.Create('UCI session is not synchronized; reopen the engine');
+  end;
 end;
 procedure TUciEngine.Ready(Launching:Boolean);
 var Line: string;
@@ -306,7 +309,7 @@ begin
       FSearching:=False; ClearPonder; FWorker.StopProcess; Exit;
     end;
     if FWorker.Process.NeedsPolling then FWorker.Process.ReadAvailable;
-    if not FWorker.Process.IsRunning then Fault('UCI process exited while pondering');
+    if not FWorker.Process.IsRunning then begin MarkUnexpectedExit; Fault('UCI process exited while pondering'); end;
   except on E:Exception do Fault('UCI ponder idle service: '+E.Message); end;
 end;
 procedure TUciEngine.Accepted(const Root: string; Moves: TStrings; const Clock: TEngineGameClockState);
@@ -414,6 +417,7 @@ begin
       if (WaitLimitMs>=0) and (WaitLimitMs<=FStopMs) and
         (FWorker.LastWaitFailure='timeout') and not StopRequested and not FFaulted then
         MarkMoveTimedOut;
+      if FWorker.LastWaitFailure='process exited' then MarkUnexpectedExit;
       Fault('UCI stop acknowledgement missing: '+FWorker.LastWaitFailure); FWorker.StopProcess;
       raise EInvalidOperation.Create(LastError);
     end;
@@ -426,7 +430,7 @@ begin
   if FWorker.Process.NeedsPolling then FWorker.Process.ReadAvailable;
   if FFaulted then raise EInvalidOperation.Create(LastError);
   if not WorkerStopping then begin
-    if not FWorker.Process.IsRunning then begin Fault('UCI process exited'); raise EInvalidOperation.Create(LastError); end;
+    if not FWorker.Process.IsRunning then begin MarkUnexpectedExit; Fault('UCI process exited'); raise EInvalidOperation.Create(LastError); end;
     if FFaulted then raise EInvalidOperation.Create(LastError);
     if FSearching and not FPonderActive and not FixedDepthSearch and (GetTickCount64-FStartedTick>QWord(SearchWaitMs)) then begin
       Fault('UCI search exceeded its finite budget'); FWorker.StopProcess; raise EInvalidOperation.Create(LastError);
@@ -492,7 +496,8 @@ begin
     if StopRequested then Exit('');
     if FFaulted then raise EInvalidOperation.Create(LastError);
     if FWorker.LastWaitFailure='stopping' then Exit('');
-    if (WaitMs=0) or (FWorker.LastWaitFailure='timeout') then MarkMoveTimedOut;
+    if (WaitMs=0) or (FWorker.LastWaitFailure='timeout') then MarkMoveTimedOut
+    else if FWorker.LastWaitFailure='process exited' then MarkUnexpectedExit;
     Line:='UCI bestmove not received: '+FWorker.LastWaitFailure;
     Fault(Line); FWorker.StopProcess;
     if MoveTimedOut then Exit('');

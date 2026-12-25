@@ -426,6 +426,8 @@ begin
       (Copy(Events.Lines[I],24,1)=' '),'Timestamp with milliseconds: '+Events.Lines[I]);
   try
    Rec:=TJSONObject(TJSONObject(TJSONArray(Data.Find('games'))[0]).Find('record'));
+   Check(Rec.Get('crashed',False)=(Mode='crash'),'Only an unexpected UCI exit counts as a crash: '+Mode);
+   Check(Rec.Get('stopped_by_referee',False)=((Mode='silent') or (Mode='init-stop')),'Stop survives reschedule: '+Mode);
    if Mode='launch-crash' then Check((Rec.Find('launch_diagnostics')=nil) and
     (Pos('fixture initialization failed',Rec.Arrays['history'].AsJSON)>0),'Reschedule archives diagnostic');
    Check((Rec.Get('attempt',0)=2+Ord(Mode='launch-crash')) and (TJSONArray(Rec.Find('history')).Count=1+Ord(Mode='launch-crash')),'Reschedule keeps failed attempt history');

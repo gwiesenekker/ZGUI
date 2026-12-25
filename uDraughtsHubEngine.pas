@@ -699,6 +699,7 @@ begin
   if FGameMode and (FClock.FixedDepth>0) then Budget:=FClock.DepthWaitMs;
   if not WaitForDoneMove(Budget,Result) then begin
     Failure:=FLastWaitFailure;
+    if Failure='process exited' then MarkUnexpectedExit;
     if Failure='timeout' then begin
       MarkMoveTimedOut;
       if FGameMode and (FClock.FixedDepth>0) then FWorker.StopProcess

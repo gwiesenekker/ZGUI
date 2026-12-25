@@ -40,6 +40,7 @@ type
     FLaunchLease: TEngineLaunchLease;
     FEngineName: string;
     FMoveTimeLimitMs: Integer;
+    FUnexpectedExit: Boolean;
     FMoveTimedOut: Boolean;
     FGameResult: string;
     FGameEndReason: string;
@@ -92,6 +93,7 @@ type
     procedure ChangeState(ANewState: TEngineState; const AReason: string);
     function DoStartThinking: string; virtual; abstract;
     procedure Log(const AMessage: string);
+    procedure MarkUnexpectedExit;
     procedure MarkMoveTimedOut;
     // An engine termination reason is descriptive metadata, not adjudication.
     // Existing result resets also clear the optional reason.
@@ -136,6 +138,7 @@ type
     procedure SetMoveTimeLimit(ATimeoutMs: Integer);
 
     property MoveTimeLimitMs: Integer read FMoveTimeLimitMs;
+    property UnexpectedExit:Boolean read FUnexpectedExit;
     property MoveTimedOut: Boolean read FMoveTimedOut;
     property EngineName: string read FEngineName write FEngineName;
     property CurrentState: TEngineState read GetCurrentState;
@@ -796,6 +799,11 @@ begin
     ATimeoutMs := 1;
   FMoveTimeLimitMs := ATimeoutMs;
   FMoveTimedOut := False;
+end;
+
+procedure TGameEngine.MarkUnexpectedExit;
+begin
+  FUnexpectedExit:=True;
 end;
 
 procedure TGameEngine.MarkMoveTimedOut;

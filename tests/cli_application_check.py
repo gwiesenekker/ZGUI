@@ -96,6 +96,7 @@ with tempfile.TemporaryDirectory(prefix='zgui-cli-application-') as tmp:
   ack=c.command('stop_tournament id='+str(queued));check(ack['tournament']==queued,'stop acknowledges queued tournament')
   q=c.command('query_tournament id='+str(queued)+' pairs=true')
   check(q['pairs'][0]['results']==[None,None],'unplayed results are explicit nulls')
+  check(q['games_stopped_by_referee']==q['games_crashed']==0,'no games stopped before launch')
   check(q['state']=='stopped' and q['games_active']==0 and q['games_pending']==2,'queued stop releases waiting request without starting games')
   for match in [a,b]:
    ack=c.command('stop_tournament id='+str(match['tournament']))
@@ -112,6 +113,7 @@ with tempfile.TemporaryDirectory(prefix='zgui-cli-application-') as tmp:
     if time.monotonic()>end:raise AssertionError('Stop not reflected by query')
     time.sleep(.1)
    check(q['games_active']==0,'CLI Stop drains games')
+   check(q['games_stopped_by_referee']==1 and q['games_crashed']==0,'only active game counted as stopped')
    check('Referee stopped tournament' in q['reason'],'CLI Stop uses existing referee reason')
    c.command('stop_tournament id='+str(match['tournament']))
   check(report(state,lambda x:True)['tabs']==5,'stopping keeps all tabs visible')

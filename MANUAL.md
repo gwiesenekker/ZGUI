@@ -2033,6 +2033,17 @@ Manual reschedules and result edits do not change them. Older files without
 retry markers contribute zero because their attempt histories cannot distinguish
 manual from automatic rescheduling.
 
+Every query also reports two counts of interrupted games. A confirmed engine
+process exit during play increments `games_crashed`. Launch failures, timeouts
+and lost connections without a confirmed exit are excluded. Stopping a running
+game with **Stop** or `stop_tournament` increments `games_stopped_by_referee`
+once the game stops. Games still waiting to start are excluded.
+
+Each scheduled game counts at most once in each category, even after a replay,
+a result edit or a reload. A game that crashes and is then stopped by the
+referee on replay counts in both. Older saves without these markers start
+at zero.
+
 Use `log=true` to read the tournament tab's event log, including retry summaries:
 
 ```text
@@ -2313,6 +2324,8 @@ Query response fields are:
 | `launch_retries_pending` | Games awaiting automatic rescheduling after an engine launch failure. |
 | `launch_retries_succeeded` | Automatically retried games in which both engines initialized. |
 | `launch_retries_failed` | Automatically retried games in which an engine failed to launch again. |
+| `games_crashed` | Games with a confirmed unexpected engine process exit during play. |
+| `games_stopped_by_referee` | Games interrupted by Stop or stop_tournament. |
 | `pairs_total`, `pairs_completed` | Total opening pairs and pairs with both results known. |
 | `wins`, `draws`, `losses` | Results from engine1's perspective, regardless of colour. |
 | `referee_results` | Number of games with an effective referee result override. |
@@ -2401,7 +2414,7 @@ Add `sprt=true` to include the `sprt` object described above.
 
 ```text
 query_tournament id=1 pairs=true log=true
-{"status":"OK","state":"running","reason":"","games_total":2,"games_completed":0,"games_active":1,"games_pending":1,"launch_retries_pending":0,"launch_retries_succeeded":0,"launch_retries_failed":0,"unresolved_games":0,"wins":0,"draws":0,"losses":0,"referee_results":0,"pairs_total":1,"pairs_completed":0,"pairs":[{"pair":1,"fen":"W:W31-50:B1-20","games":[1,2],"results":[null,null]}],"log":["2026-12-25 10:00:00.010 Pairing created. Games scheduled: 2","2026-12-25 10:00:00.020 Play started - Trial","2026-12-25 10:00:00.050 Game 1 started: GWD candidate vs GWD baseline"],"command":"query_tournament","tournament":1}
+{"status":"OK","state":"running","reason":"","games_total":2,"games_completed":0,"games_active":1,"games_pending":1,"launch_retries_pending":0,"launch_retries_succeeded":0,"launch_retries_failed":0,"games_crashed":0,"games_stopped_by_referee":0,"unresolved_games":0,"wins":0,"draws":0,"losses":0,"referee_results":0,"pairs_total":1,"pairs_completed":0,"pairs":[{"pair":1,"fen":"W:W31-50:B1-20","games":[1,2],"results":[null,null]}],"log":["2026-12-25 10:00:00.010 Pairing created. Games scheduled: 2","2026-12-25 10:00:00.020 Play started - Trial","2026-12-25 10:00:00.050 Game 1 started: GWD candidate vs GWD baseline"],"command":"query_tournament","tournament":1}
 ```
 
 **Request a stop.** The reply acknowledges the request. Query again until

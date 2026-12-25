@@ -4,6 +4,13 @@ ZGUI changes, newest first, starting from the GWDGUI 3.4 baseline.
 
 ## Unreleased
 
+### Tournament interruption counts — 2026-12-25
+
+- For chess and draughts, `query_tournament` reports `games_crashed` and
+  `games_stopped_by_referee`. Each scheduled game counts once per category
+  across replays, result edits and reloads. Crash counts exclude launch
+  failures, timeouts and disconnects without a confirmed engine exit.
+
 ### Tournament log filenames and retry outcomes — 2026-12-25
 
 - **Save As...** in the tournament log suggests the current tournament name

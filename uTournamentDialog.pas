@@ -1528,6 +1528,10 @@ begin
   try
     R:=GameRecord(ARunningGame.Row);
     R.LaunchDiagnostics:=TRunningGame(AGame).LaunchDiagnostics;
+    if TRunningGame(AGame).EngineCrashed then R.Crashed:=True;
+    if (TRunningGame(AGame).StopReason='Referee stopped tournament') and
+       not (TRunningGame(AGame).State in [gosGameOver,gosError]) then
+      R.StoppedByReferee:=True;
     if R.LaunchRetry=lrScheduled then begin
       if TRunningGame(AGame).EnginesReady then R.LaunchRetry:=lrSucceeded
       else if R.LaunchDiagnostics<>'' then R.LaunchRetry:=lrFailed
@@ -1949,7 +1953,7 @@ begin
  SetLength(Result,N);
 end;
 function TTournamentDialog.MatchSnapshot(const Engine1Key,Engine2Key:string;IncludePairs:Boolean):TJSONObject;
-var Row,Total,Done,ActiveCount,Pending,Unresolved,Retries,Recovered,Failed,Wins,Draws,Losses,Manual,Pairs,I,N:Integer;
+var Row,Total,Done,ActiveCount,Pending,Unresolved,Retries,Recovered,Failed,Crashed,Stopped,Wins,Draws,Losses,Manual,Pairs,I,N:Integer;
  R:TTournamentGameRecord;FirstReason,AttentionReason,Reason,State,Err:string;
  Rows:TComparisonRows;OpeningPairs:TSprtPairs;Score:Double;Known:Boolean;
 begin
@@ -1957,10 +1961,12 @@ begin
  if (Engine1Key=Engine2Key) or (Total<>2*N) or (FGameRecords.Count<Total) then raise EInvalidOperation.Create('MATCH_CHANGED');
  Rows:=ComparisonRows;
  OpeningPairs:=CollectComparisonPairs(Rows,Engine1Key,Engine2Key,FBallotPositions,True);
- Done:=0;ActiveCount:=0;Pending:=0;Unresolved:=0;Retries:=0;Recovered:=0;Failed:=0;Wins:=0;Draws:=0;Losses:=0;Manual:=0;Pairs:=0;
+ Done:=0;ActiveCount:=0;Pending:=0;Unresolved:=0;Crashed:=0;Stopped:=0;Retries:=0;Recovered:=0;Failed:=0;Wins:=0;Draws:=0;Losses:=0;Manual:=0;Pairs:=0;
  FirstReason:='';AttentionReason:='';Err:=FStorageError;
  for Row:=1 to Total do begin
   R:=TTournamentGameRecord(FGameRecords[Row-1]);
+  if R.Crashed then Inc(Crashed);
+  if R.StoppedByReferee then Inc(Stopped);
   if LaunchRetryPending(Row) then Inc(Retries);
   case R.LaunchRetry of
     lrSucceeded: Inc(Recovered);
@@ -1992,6 +1998,8 @@ begin
  Result.Add('launch_retries_pending',Retries);
  Result.Add('launch_retries_succeeded',Recovered);
  Result.Add('launch_retries_failed',Failed);
+ Result.Add('games_crashed',Crashed);
+ Result.Add('games_stopped_by_referee',Stopped);
  Result.Add('unresolved_games',Unresolved);Result.Add('wins',Wins);Result.Add('draws',Draws);Result.Add('losses',Losses);
  Result.Add('referee_results',Manual);Result.Add('pairs_total',N);Result.Add('pairs_completed',Pairs);
  if FInstances<>nil then Result.Add('instance_preparation',FInstances.Status);

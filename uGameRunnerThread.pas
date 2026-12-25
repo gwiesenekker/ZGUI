@@ -24,7 +24,7 @@ type
     FEngineEndReason: string;
     FGameEndReason, FEngineEndActor, FEngineEndCode: string;
     FLastError, FLaunchDiagnostics: string;
-    FEnginesReady:Boolean;
+    FEnginesReady,FEngineCrashed:Boolean;
     FLogLines: TStringList;
     FLogRevision: QWord;
     FMoveAnnotationsText: string;
@@ -66,6 +66,7 @@ type
     property EngineEndActor: string read FEngineEndActor;
     property EngineEndCode: string read FEngineEndCode;
     property LaunchDiagnostics:string read FLaunchDiagnostics;
+    property EngineCrashed:Boolean read FEngineCrashed;
     property EnginesReady:Boolean read FEnginesReady;
     property LastError: string read FLastError;
     property LogLines: TStringList read FLogLines;
@@ -105,7 +106,7 @@ type
     FVariant: TGameVariant;
     FPvBasePly: Integer;
     FRunnerError, FLaunchDiagnostics: string;
-    FEnginesReady:Boolean;
+    FEnginesReady,FEngineCrashed:Boolean;
     FRunnerFailed: Boolean;
     FRuntimePlan:IEngineLaunchPlan;
     FSetup: TGameSetup;
@@ -270,6 +271,7 @@ begin
   FEngineEndCode := ASource.FEngineEndCode;
   FLastError := ASource.FLastError;
   FLaunchDiagnostics:=ASource.FLaunchDiagnostics;
+  FEngineCrashed:=ASource.FEngineCrashed;
   FEnginesReady:=ASource.FEnginesReady;
   if (FLogRevision <> ASource.FLogRevision) or
     (FLogLines.Count <> ASource.FLogLines.Count) then
@@ -666,6 +668,7 @@ var
 begin
   Result := TGameRunnerSnapshot.Create;
   Result.FLaunchDiagnostics:=FLaunchDiagnostics;
+  Result.FEngineCrashed:=FEngineCrashed;
   Result.FEnginesReady:=FEnginesReady;
   if FOrchestrator = nil then
   begin
@@ -914,7 +917,12 @@ begin
           try FOrchestrator.PlayNextMove;
           finally
             FSnapshotLock.Acquire;
-            try FActiveSearchEngine := nil; FEngineTurnStartTick:=0;
+            try
+              { Only a confirmed process exit during play counts, before cleanup. }
+              if FEnginesReady and Assigned(FActiveSearchEngine) and
+                 FActiveSearchEngine.UnexpectedExit and not FActiveSearchEngine.MoveTimedOut
+                 and not FStopToken.IsCancelled then FEngineCrashed:=True;
+              FActiveSearchEngine := nil; FEngineTurnStartTick:=0;
             finally FSnapshotLock.Release; end;
           end;
           DrainCommands;

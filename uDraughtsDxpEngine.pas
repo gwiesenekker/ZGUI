@@ -1154,6 +1154,8 @@ begin
     finally
       FSocketLock.Release;
     end;
+    if (BytesRead<=0) and FProcess.HasProcess and not FProcess.IsRunning then
+      MarkUnexpectedExit;
     if BytesRead = 0 then
       raise EInvalidOperation.Create('DXP peer disconnected while waiting for a packet');
     if BytesRead < 0 then
@@ -1161,7 +1163,7 @@ begin
       if (ReadError <> EsockEINTR) and (ReadError <> EsockEWOULDBLOCK)
         {$IFDEF MSWINDOWS}and (ReadError <> WSAETIMEDOUT){$ENDIF} then
         raise EInOutError.CreateFmt('DXP socket read failed; error=%d', [ReadError]);
-      if FProcess.HasProcess and (not FProcess.IsRunning) then
+      if UnexpectedExit then
         raise EInvalidOperation.Create('DXP engine process exited while waiting for a packet');
     end;
 

@@ -99,6 +99,7 @@ type
     function ListCaptionMatches(const ACaption: string): Boolean;
     function BlackNameText: string;
     function LaunchDiagnostics:string;
+    function EngineCrashed:Boolean;
     function EnginesReady:Boolean;
     function LastErrorText: string;
     function EngineEndReasonText: string;
@@ -430,6 +431,9 @@ function TRunningGame.EngineEndActorText: string;
 begin Result:=Trim(FSnapshot.EngineEndActor);end;
 function TRunningGame.EngineEndCodeText: string;
 begin Result:=Trim(FSnapshot.EngineEndCode);end;
+
+function TRunningGame.EngineCrashed:Boolean;
+begin Result:=FSnapshot.EngineCrashed;end;
 
 function TRunningGame.EnginesReady:Boolean;
 begin Result:=FSnapshot.EnginesReady;end;

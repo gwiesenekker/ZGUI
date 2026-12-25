@@ -37,6 +37,7 @@ begin
         Raw:=ExtractHubArgument(L,'moves');ExtractStrings([' '],[],PChar(Raw),Parts);
         for I:=0 to Parts.Count-1 do P.PlayMoveText(Parts[I]);
       end else if Copy(L,1,3)='go ' then begin
+        if FileExists('fail-test-play') then Halt(43);
         // A wedged search never reads stop or quit. Only process termination releases it.
         if Hang or (L='go depth 99') then Sleep(30000);
         Move:='';if P.LegalMoveCount>0 then Move:=P.LegalMove(0);
@@ -102,8 +103,8 @@ begin
  try Check(J.Get('games_active',-1)=0,'Stopped tournament remains queryable with no active games');finally J.Free;end;
 end;
 procedure CheckHubLaunchFailure;
-var Engines:TExternalEngineList;Fixture,Query:string;D:TTournamentDialog;
- Grid:TStringGrid;J:TJSONObject;Tick:QWord;Overridden:Boolean;
+var Engines:TExternalEngineList;Fixture,Query,Msg:string;D:TTournamentDialog;
+ Grid:TStringGrid;J:TJSONObject;Tick:QWord;Overridden:Boolean;Attempt:Integer;
 begin
  Engines:=TExternalEngineList.Create;
  try
@@ -131,6 +132,8 @@ begin
   Check(Overridden and not D.IsRunning,'Hub launch retries finish after referee decision');
   J:=Response(Query,'OK');
   try
+   Check((J.Get('games_crashed',-1)=0) and (J.Get('games_stopped_by_referee',-1)=0),
+     'Failed launches and manual results are not play interruptions');
    Check(J.Get('launch_retries_pending',-1)=0,'Second launch failure is final');
    Check((J.Get('launch_retries_succeeded',-1)=0) and (J.Get('launch_retries_failed',-1)=1),
      'Only the automatic failure counts');
@@ -144,6 +147,23 @@ begin
   J:=Response(Query,'OK');
   try Check((J.Get('launch_retries_succeeded',-1)=0) and (J.Get('launch_retries_failed',-1)=1),
     'Reload and manual reschedule preserve the original retry outcome');finally J.Free;end;
+ finally DeleteFile(Fixture);end;
+ Fixture:=ExtractFilePath(Fixture)+'fail-test-play';
+ WriteTextFileAtomically(Fixture,'fail');
+ try
+  for Attempt:=1 to 2 do begin
+   Check(D.StartTournament(Msg,True)=tsrStarted,'Restart failed Hub game: '+Msg);
+   Tick:=GetTickCount64;
+   while D.IsRunning and (GetTickCount64-Tick<10000) do Pump;
+   Check(not D.IsRunning,'Crashed Hub match drains');
+   D.LoadTournamentFromFile(D.SaveFileName);
+   J:=Response(Query,'OK');
+   try
+    Check((J.Get('games_crashed',-1)=1) and (J.Get('games_stopped_by_referee',-1)=0)
+      and (J.Get('launch_retries_failed',-1)=1),'Hub crash counted once across replays: '+J.AsJSON);
+   finally J.Free;end;
+   if Attempt=1 then begin Grid.Row:=2;D.RescheduleSelectedGame(nil);end;
+  end;
  finally DeleteFile(Fixture);end;
 end;
 
@@ -166,6 +186,7 @@ begin
  end;
  J:=Response('query_tournament id='+IntToStr(Id)+' pairs=true','OK');
  try
+   Check((J.Get('games_crashed',-1)=0) and (J.Get('games_stopped_by_referee',-1)=0),'Timeout excludes both interruptions');
    Check((J.Get('state','')='attention') and (J.Get('unresolved_games',0)=2) and
      (J.Get('games_active',-1)=0) and (J.Get('games_completed',-1)=0) and
      (J.Get('pairs_completed',-1)=0),'Timeout releases slots without awarding games or pairs: '+J.AsJSON);

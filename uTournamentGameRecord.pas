@@ -7,6 +7,7 @@ type
   TTournamentGameRecord = class
   private
     FAttempt: Integer;
+    FCrashed,FStoppedByReferee:Boolean;
     FLaunchRetry:TLaunchRetry;
     FWhiteEngineKey, FBlackEngineKey: string;
     FPdn: string;
@@ -38,6 +39,8 @@ type
     property BlackEngineKey: string read FBlackEngineKey write FBlackEngineKey;
     property LaunchDiagnostics:string read FLaunchDiagnostics write FLaunchDiagnostics;
     property CaptureError: string read FCaptureError;
+    property Crashed:Boolean read FCrashed write FCrashed;
+    property StoppedByReferee:Boolean read FStoppedByReferee write FStoppedByReferee;
     property LaunchRetry:TLaunchRetry read FLaunchRetry write FLaunchRetry;
     property Attempt: Integer read FAttempt;
     property ManualResult: string read FManualResult;
@@ -82,6 +85,9 @@ end;
 function TTournamentGameRecord.ToJson: TJSONObject;
 begin
   Result := CurrentJson;
+  { These flags belong to the scheduled game across all attempts. }
+  if FCrashed then Result.Add('crashed',True);
+  if FStoppedByReferee then Result.Add('stopped_by_referee',True);
   Result.Add('history', FHistory.Clone);
 end;
 
@@ -108,6 +114,8 @@ begin
   end;
   FWhiteEngineKey := Data.Get('white_engine_key', FWhiteEngineKey);
   FBlackEngineKey := Data.Get('black_engine_key', FBlackEngineKey);
+  FCrashed:=Data.Get('crashed',False);
+  FStoppedByReferee:=Data.Get('stopped_by_referee',False);
   FAttempt := Data.Get('attempt', 1);
   case Data.Get('launch_retry','') of
     'scheduled': FLaunchRetry:=lrScheduled;
