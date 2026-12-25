@@ -22,8 +22,9 @@ class Client:
     if not data: raise AssertionError('Unexpected stdout EOF for '+line)
     self.buffer+=data
   raw,self.buffer=self.buffer.split(b'\n',1)
-  prefix,payload=raw.split(b' ',1);check(prefix.decode()==expected,'response prefix for '+line+': '+raw.decode(errors='replace'))
-  return json.loads(payload)
+  reply=json.loads(raw)
+  check(reply['status']==expected,'response status for '+line+': '+raw.decode(errors='replace'))
+  return reply
  def check_tail(self):
   tail=self.buffer;end=time.monotonic()+3;closed=False
   while time.monotonic()<end:
@@ -62,8 +63,9 @@ with tempfile.TemporaryDirectory(prefix='zgui-cli-application-') as tmp:
   check(r['main_visible'] and r['host_visible'] and r['games']==2,'GUI stays live and rows select both running boards')
   for match in [a,b]:
    q=c.command('query_tournament id='+str(match['tournament']));check(q['games_total']==2,'query actual ordinary match')
-   check('pairs' not in q,'default query keeps its existing shape')
-   detailed=c.command('query_tournament id='+str(match['tournament'])+' pairs=true sprt=true')
+   check('pairs' not in q and 'log' not in q,'default query keeps its existing shape')
+   detailed=c.command('query_tournament id='+str(match['tournament'])+' pairs=true sprt=true log=true')
+   check(any('Play started - ' in entry for entry in detailed['log']),'pipe includes tournament events')
    check(detailed['sprt']['available'] and detailed['sprt']['model']=='paired-logistic-v1' and not detailed['sprt']['automatic_stop'],'pipe exposes shared GSPRT report for both games')
    check(len(detailed['pairs'])==1 and detailed['pairs'][0]['pair']==1 and
          detailed['pairs'][0]['games']==[1,2] and len(detailed['pairs'][0]['results'])==2,
@@ -149,7 +151,9 @@ with tempfile.TemporaryDirectory(prefix='zgui-cli-application-') as tmp:
     opening=f' ballot="{ballot}"' if i==0 else ''
     match=c.command(f'run_tournament engine1_id=1 engine2_id=2 name="Real {i}" time=120 allow_shared_executable=true'+opening)
     matches.append(match)
-    q=c.command('query_tournament id='+str(match['tournament'])+' pairs=true')
+    q=c.command('query_tournament id='+str(match['tournament'])+' pairs=true log=true')
+    starts=[entry for entry in q['log'] if 'Play started - ' in entry]
+    check(len(starts)==1 and starts[0].endswith(f'Play started - Real {i}'),'log belongs to the requested tab')
     expected_pairs=79 if i==0 else 1
     check(q['games_total']==2*expected_pairs and len(q['pairs'])==expected_pairs,
           'real binary creates five tournaments and returns the full 79-pair ballot')

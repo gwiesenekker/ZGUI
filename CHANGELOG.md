@@ -4,6 +4,16 @@ ZGUI changes, newest first, starting from the GWDGUI 3.4 baseline.
 
 ## Unreleased
 
+### CLI response format and tournament log — 2026-12-25
+
+- **Breaking change for scripts.** Each interactive or piped CLI reply is now
+  one JSON object with `"status":"OK"` or `"status":"ERROR"`. Parse the entire
+  line and read `status` instead of stripping a prefix. This includes input
+  and transport errors. The manual shows the new format for every command.
+- `query_tournament id=N log=true` includes the tournament tab’s retained
+  timestamped events, oldest first. It works with `pairs=true` and `sprt=true`
+  for both chess and draughts.
+
 ### Command-line manual — 2026-12-25
 
 - The command-line section now follows Preferences. It shows sample replies

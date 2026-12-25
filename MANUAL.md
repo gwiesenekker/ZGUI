@@ -1867,7 +1867,8 @@ Board orientation remains shared.
 ## 11. Command-line interface
 
 For machine-readable replies, start ZGUI with `--cli`. All five interactive
-commands return a status word followed by JSON, including when piped.
+commands return one JSON object per line, including when piped. The
+`status` field is `"OK"` on success or `"ERROR"` on failure.
 See **Example replies for all five interactive commands** below.
 
 Shell startup options behave differently. `zgui --version` prints a plain
@@ -1975,6 +1976,18 @@ Referee overrides count; archived replay attempts do not. Rescheduling or correc
 results can reduce these counts. IDs are valid for the current session; closed,
 replaced or structurally changed events are reported explicitly.
 
+Use `log=true` to read the tournament tab's event log, even when it is hidden:
+
+```text
+query_tournament id=1 log=true
+query_tournament id=1 log=true pairs=true sprt=true
+```
+
+The `log` array contains timestamped strings, oldest first. Each query returns
+all entries currently retained by the tab (up to 2,000), including entries
+you have already read. Loading a tournament or replacing its pairings starts a
+new log. Omit `log` or specify `log=false` to leave the field out of the reply.
+
 Add `pairs=true` to request the complete pair snapshot:
 
 ```text
@@ -2064,8 +2077,9 @@ GUI sessions keep their engine-problem dialogs. New background games use the
 same conditional automatic-follow rule as Game History.
 
 `stop_tournament id=N` requests the same asynchronous Stop action as the GUI
-button for that CLI-created tournament. The `OK` JSON acknowledgement contains
-`command` and `tournament`; it does not wait for engines to finish. Poll
+button for that CLI-created tournament. The acknowledgement contains
+`status` set to `"OK"`, `command` and `tournament`. ZGUI replies before the
+engines finish. Poll
 `query_tournament id=N` until `games_active` reaches zero and the state is no
 longer `stopping`. Stopped active games use **Referee stopped tournament** and
 remain unresolved for referee action; completed results and unplayed rows are
@@ -2074,8 +2088,8 @@ request without launching its games. Repeated stops are harmless. Other
 tournaments continue. Unknown, closed or replaced tournament IDs are refused,
 and an open modal dialog returns `BUSY`, just as for other commands.
 
-Each nonblank command receives one physical UTF-8 line: `OK ` or `ERROR ` followed
-by JSON. Lists are JSON arrays in that one response. Prompts go to stderr only
+Each nonblank command receives one UTF-8 line containing a JSON object.
+Lists are JSON arrays in that one response. Prompts go to stderr only
 when input and output are terminals. Ordinary RTL/Lazarus stdout is redirected
 to stderr before GUI initialization; only protocol responses use the original
 stdout. Keep stderr separate from stdout in scripts (do not merge them with
@@ -2189,7 +2203,7 @@ on Windows or `./zgui --cli` on Linux. The same commands work through pipes.
 | `list_engines` | None | List registered engines, their session IDs, keys, names, protocols, game and executable availability. Does not launch engines. |
 | `configure_engine` | One engine selector; optional `options`, `environment`, `feature_flags`, `file`, `dry_run` | Inspect or update an existing engine using the GUI settings storage. |
 | `run_tournament` | Two engine selectors; optional settings below | Create and start a two-engine match in a normal tournament tab. Returns immediately with a tournament ID. |
-| `query_tournament` | Required `id=N`; optional `pairs=true`, `sprt=true` (both default false) | Read the current state of the CLI-created tournament with that returned ID. Repeat to monitor progress. |
+| `query_tournament` | Required `id=N`; optional `pairs=true`, `sprt=true`, `log=true` (all default false) | Read the current state of the CLI-created tournament with that returned ID. Repeat to monitor progress. |
 | `stop_tournament` | Required `id=N` | Request the GUI Stop action for that tournament; return immediately and keep its tab/results. Query to monitor shutdown. |
 
 Parameters for `run_tournament` use `name=value` syntax. Quote values containing
@@ -2235,12 +2249,14 @@ Query response fields are:
 
 | Field | Meaning |
 | --- | --- |
+| `status` | Whether the command succeeded (`"OK"`) or failed (`"ERROR"`). |
 | `command`, `tournament` | Command name and tournament's session ID. |
 | `state`, `reason` | Current state and its explanation. |
 | `games_total`, `games_completed`, `games_active`, `games_pending`, `unresolved_games` | Counts of all games, known effective results, active games, pending games and unresolved stopped/failed games. |
 | `pairs_total`, `pairs_completed` | Total opening pairs and pairs with both results known. |
 | `wins`, `draws`, `losses` | Results from engine1's perspective, regardless of colour. |
 | `referee_results` | Number of games with an effective referee result override. |
+| `log` | With log=true, the timestamped tournament events in display order. |
 | `sprt` | Present only with sprt=true: the live pane's current GSPRT design and evidence report (section 7.7). |
 | `pairs` | Present only with pairs=true: all scheduled pairs with opening number/FEN, game numbers and normalized engine1 scores. |
 
@@ -2270,9 +2286,24 @@ See **Time forfeit adjudication** in section 7 for the outcome and reason rules.
 
 #### Example replies for all five interactive commands
 
-In a `--cli` session, each nonblank command gets one line. Split it at the
-first space. The first word is `OK` or `ERROR`. Parse the rest as a JSON
-object. A JSON parser cannot read the whole line with the prefix attached.
+Parse the entire line as JSON and check `status`. If you used an older
+version of ZGUI, remove any code that splits off a leading status word.
+Read fields by name. The examples put `status` first for clarity, but it
+can appear anywhere in the object.
+
+In Python, if you started ZGUI with `subprocess.Popen` and captured stdout,
+read one reply after sending a command:
+
+```python
+import json
+
+reply = json.loads(process.stdout.readline())
+if reply["status"] == "ERROR":
+    print(reply["code"], reply["message"])
+```
+
+A successful query can report a failed tournament. In that case `status`
+is `"OK"` because the query succeeded, and `state` is `"error"`.
 
 These examples show one session with two Hub engines. Whitespace is compacted
 and engine keys are shortened for readability. Use the actual IDs or full keys
@@ -2283,7 +2314,7 @@ to avoid typing names with spaces.
 
 ```text
 list_engines
-OK {"command":"list_engines","engines":[{"id":1,"key":"hub|...A","name":"GWD candidate","protocol":"hub","game":"draughts","available":true,"error":""},{"id":2,"key":"hub|...B","name":"GWD baseline","protocol":"hub","game":"draughts","available":true,"error":""}]}
+{"status":"OK","command":"list_engines","engines":[{"id":1,"key":"hub|...A","name":"GWD candidate","protocol":"hub","game":"draughts","available":true,"error":""},{"id":2,"key":"hub|...B","name":"GWD baseline","protocol":"hub","game":"draughts","available":true,"error":""}]}
 ```
 
 **Preview a configuration change.** The reply shows the proposed environment.
@@ -2292,7 +2323,7 @@ advertised options. Other engines can return long option lists.
 
 ```text
 configure_engine engine_id=1 environment='{"GWD_EXPERIMENT":"1"}' dry_run=true
-OK {"changed":false,"dry_run":true,"environment":{"GWD_EXPERIMENT":"1"},"feature_flags":[],"options":{},"option_definitions":[],"command":"configure_engine","id":1,"key":"hub|...A","name":"GWD candidate","protocol":"hub"}
+{"status":"OK","changed":false,"dry_run":true,"environment":{"GWD_EXPERIMENT":"1"},"feature_flags":[],"options":{},"option_definitions":[],"command":"configure_engine","id":1,"key":"hub|...A","name":"GWD candidate","protocol":"hub"}
 ```
 
 **Start a match.** Without a ballot, the engines play one pair. Use the
@@ -2301,16 +2332,16 @@ while play is still in progress.
 
 ```text
 run_tournament engine1_id=1 engine2_id=2 name="Trial" time=300 moves=0
-OK {"command":"run_tournament","tournament":1,"uuid":"{7BBDAB50-1F91-40F2-B706-7030225D59EB}","file":"/home/alex/Trial.json","engine1":1,"engine2":2,"state":"running","games_total":2,"pairs_total":1}
+{"status":"OK","command":"run_tournament","tournament":1,"uuid":"{7BBDAB50-1F91-40F2-B706-7030225D59EB}","file":"/home/alex/Trial.json","engine1":1,"engine2":2,"state":"running","games_total":2,"pairs_total":1}
 ```
 
 **Check progress.** Here game 1 is active and game 2 is waiting. Neither
-has a result yet. Omit `pairs=true` to get the same summary without the
-`pairs` array. Add `sprt=true` to include the `sprt` object described above.
+has a result yet. This query includes the opening pair and event log.
+Add `sprt=true` to include the `sprt` object described above.
 
 ```text
-query_tournament id=1 pairs=true
-OK {"state":"running","reason":"","games_total":2,"games_completed":0,"games_active":1,"games_pending":1,"unresolved_games":0,"wins":0,"draws":0,"losses":0,"referee_results":0,"pairs_total":1,"pairs_completed":0,"pairs":[{"pair":1,"fen":"W:W31-50:B1-20","games":[1,2],"results":[null,null]}],"command":"query_tournament","tournament":1}
+query_tournament id=1 pairs=true log=true
+{"status":"OK","state":"running","reason":"","games_total":2,"games_completed":0,"games_active":1,"games_pending":1,"unresolved_games":0,"wins":0,"draws":0,"losses":0,"referee_results":0,"pairs_total":1,"pairs_completed":0,"pairs":[{"pair":1,"fen":"W:W31-50:B1-20","games":[1,2],"results":[null,null]}],"log":["2026-12-25 10:00:00.010 Pairing created. Games scheduled: 2","2026-12-25 10:00:00.020 Play started - Trial","2026-12-25 10:00:00.050 Game 1 started: GWD candidate vs GWD baseline"],"command":"query_tournament","tournament":1}
 ```
 
 **Request a stop.** The reply acknowledges the request. Query again until
@@ -2318,7 +2349,7 @@ OK {"state":"running","reason":"","games_total":2,"games_completed":0,"games_act
 
 ```text
 stop_tournament id=1
-OK {"command":"stop_tournament","tournament":1}
+{"status":"OK","command":"stop_tournament","tournament":1}
 ```
 
 **Handle an error.** If the session has no tournament 99, the reply includes
@@ -2327,7 +2358,7 @@ before ZGUI can identify a command, so `command` can be absent.
 
 ```text
 query_tournament id=99
-ERROR {"code":"UNKNOWN_TOURNAMENT","message":"Unknown tournament ID","command":"query_tournament"}
+{"status":"ERROR","code":"UNKNOWN_TOURNAMENT","message":"Unknown tournament ID","command":"query_tournament"}
 ```
 
 #### Testing the interactive CLI on Windows
@@ -2352,7 +2383,7 @@ before testing. Register two available engines for the same game through
    list_engines
    ```
 
-   Expect `OK` followed by JSON. Choose two available engines of the same game
+   Check that `status` is `"OK"` in the JSON reply. Choose two available engines of the same game
    and use their returned IDs in place of `1` and `2` below.
 
 3. Start a short tournament:
@@ -2362,7 +2393,7 @@ before testing. Register two available engines for the same game through
    ```
 
    This creates two colour-reversed games, each with 30 seconds per player and
-   no increment. Expect a normal tournament tab and an immediate `OK` response
+   no increment. Expect a normal tournament tab and an immediate JSON reply with `status` set to `"OK"`
    containing `"tournament":N`; the command does not wait for completion.
    Use separate installed directories and executables for the two registrations.
    A directory/executable conflict is rejected; the legacy shared-executable flag
@@ -2396,8 +2427,8 @@ before testing. Register two available engines for the same game through
      Active games should drain to zero; the tab and results remain available.
      Repeat the stop to check that it is harmless. Test the GUI **Stop** button
      with another match as well.
-   - Open Preferences and issue a command. Expect `ERROR` with code `BUSY`;
-     close Preferences and retry successfully.
+   - Open Preferences and issue a command. Expect `status` set to `"ERROR"` with code `BUSY`.
+     Close Preferences and retry successfully.
    - Press **Ctrl+Z**, then Enter in the CLI console. Input should end while
      the GUI and its tournaments remain open.
    - Close ZGUI through its GUI and check the normal save/discard/cancel handling.
@@ -2408,7 +2439,7 @@ before testing. Register two available engines for the same game through
    echo list_engines | zgui.exe --cli > replies.txt 2> diagnostics.txt
    ```
 
-   `replies.txt` should contain one complete `OK` JSON response, without a prompt,
+   `replies.txt` should contain one JSON object with `status` set to `"OK"`, without a prompt,
    banner or Lazarus messages. Diagnostics belong in `diagnostics.txt`; do not
    merge stderr into stdout with `2>&1`. Input EOF should leave the GUI open.
    Close it normally before the next test.
@@ -2436,7 +2467,7 @@ before testing. Register two available engines for the same game through
 
 For the stdout-isolation regression check, create and query at least five
 successful tournaments in one pipe session. Every stdout line, including through
-normal GUI shutdown, must be a complete `OK ` or `ERROR ` JSON response, with no
+normal GUI shutdown, must be a JSON object with a `status` field and no
 partial diagnostic text. Also check GUI close with idle input or a client that
 stops reading responses. The transport helper and further Windows checks are
 described in `tests/CLI_WINDOWS_TRANSPORT_CHECK.md`.

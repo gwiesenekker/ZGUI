@@ -8,10 +8,10 @@ def check(value, label):
  checks+=1
  if not value: raise AssertionError(label)
 def responses(data):
- lines=data.splitlines()
- for line in lines:
-  check(line.startswith((b'OK ',b'ERROR ')), 'stdout contains only response lines')
- return [(line.split(b' ',1)[0].decode(),json.loads(line.split(b' ',1)[1])) for line in lines]
+ replies=[json.loads(line) for line in data.splitlines()]
+ for reply in replies:
+  check(reply['status'] in ('OK','ERROR'), 'JSON response has a valid status')
+ return [(reply['status'],reply) for reply in replies]
 payload='ping\r\nKampioen Ö ♞\nfinal line'.encode()
 p=subprocess.run([exe],input=payload,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=5)
 r=responses(p.stdout)

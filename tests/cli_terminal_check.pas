@@ -46,7 +46,7 @@ begin
            until ((Pos('pong',Sink.Text1)>0) and (Pos('pong',Sink.Text2)>0)) or (GetTickCount64-Tick>500);
            J.Add('engines_alive',(Pos('pong',Sink.Text1)>0) and (Pos('pong',Sink.Text2)>0));
          end else if Request.Line='large' then J.Add('echo',StringOfChar('x',1024*1024)) else J.Add('echo',Request.Line);
-         Request.Reply('OK '+J.AsJSON);
+         Request.Reply(ProtocolReply(J,cliOK));
        finally J.Free;end;
      finally Request.Release;end;
      if (CloseAfter>0) and (GetTickCount64-Deadline>=QWord(CloseAfter)) then Break;

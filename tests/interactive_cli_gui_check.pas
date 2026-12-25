@@ -73,12 +73,12 @@ begin
  finally L.Free;end;
 end;
 
-function Response(const Command,Prefix:string;const Code:string=''):TJSONObject;
+function Response(const Command,ExpectedStatus:string;const Code:string=''):TJSONObject;
 var Text:string;
 begin
  Text:=Main.InteractiveCommand(Command);
- Check(Copy(Text,1,Length(Prefix)+1)=Prefix+' ',Command+' returned '+Text);
- Result:=TJSONObject(GetJSON(Copy(Text,Length(Prefix)+2,MaxInt)));
+ Result:=TJSONObject(GetJSON(Text));
+ Check(Result.Get('status','')=ExpectedStatus,Command+' returned '+Text);
  if Code<>'' then Check(Result.Get('code','')=Code,'Error code '+Code+' for '+Text);
 end;
 procedure Error(const Command,Code:string);
@@ -280,7 +280,7 @@ function PairScores(J:TJSONObject;Index:Integer):TJSONArray;
 begin Result:=TJSONArray(PairEntry(J,Index).Find('results'));end;
 procedure PairDetails(Id:Integer;D:TTournamentDialog;V:TGameVariant;const Engine1:string);
 var J,Plain,Disabled:TJSONObject;Entries:TJSONArray;I:Integer;Grid:TStringGrid;Setup:TGameSetup;
- Base,Round2,Round4,OpeningFen:string;
+ Base,Round2,Round4,OpeningFen:string;Events:TMemo;
  procedure SetLoss(Row:Integer);
  begin
   Grid.Row:=Row;D.GameSetupForRow(Row,Setup);
@@ -290,10 +290,18 @@ var J,Plain,Disabled:TJSONObject;Entries:TJSONArray;I:Integer;Grid:TStringGrid;S
 begin
  Grid:=TStringGrid(D.FindComponent('TournamentPairings'));OpeningFen:=NormalizeBallotFEN(V,V.DefaultStartingFEN);
  Plain:=Response('query_tournament id='+IntToStr(Id),'OK');
- Disabled:=Response('query_tournament id='+IntToStr(Id)+' pairs=false sprt=false','OK');
+ Disabled:=Response('query_tournament id='+IntToStr(Id)+' pairs=false sprt=false log=false','OK');
  try
-  Check((Plain.Find('sprt')=nil) and (Plain.Find('pairs')=nil) and (Plain.AsJSON=Disabled.AsJSON),'Omitted/false pairs preserve the existing response');
+  Check((Plain.Find('sprt')=nil) and (Plain.Find('pairs')=nil) and (Plain.Find('log')=nil) and (Plain.AsJSON=Disabled.AsJSON),'Omitted/false options preserve the existing response');
  finally Disabled.Free;Plain.Free;end;
+ Error('query_tournament id='+IntToStr(Id)+' log=1','BAD_ARGUMENT');
+ J:=Response('query_tournament id='+IntToStr(Id)+' log=TRUE','OK');
+ try
+  Entries:=TJSONArray(J.Find('log'));
+  Events:=TMemo(D.FindComponent('TournamentEventLog'));
+  Check((Entries.Count>0) and (Entries.Count=Events.Lines.Count),'All retained events returned');
+  for I:=0 to Entries.Count-1 do Check(Entries.Strings[I]=Events.Lines[I],'Log matches tab in order');
+ finally J.Free;end;
  J:=Response('query_tournament id='+IntToStr(Id)+' sprt=TRUE','OK');
  try
   Check(TJSONObject(J.Find('sprt')).Get('available',False),'Optional SPRT report available');

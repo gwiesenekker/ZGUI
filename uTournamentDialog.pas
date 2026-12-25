@@ -224,6 +224,7 @@ type
     function AbandonUnpublished:Boolean;
     procedure StopTournament;
     function SprtSnapshot:TJSONObject;
+    function EventLogSnapshot:TJSONArray;
     function StartTournament(out AMessage:string;CommandMode:Boolean=False;
       AllowShared:Boolean=False):TTournamentStartResult;
     procedure MeasureLayout; override;
@@ -3191,6 +3192,20 @@ begin
   finally FEventLog.Lines.EndUpdate;end;
   if FEventLog.Visible and (FEventLog.SelLength=0) then
     FEventLog.SelStart:=Length(FEventLog.Text);
+end;
+
+function TTournamentDialog.EventLogSnapshot:TJSONArray;
+var Lines:TStringList;I:Integer;
+begin
+  { Read the memo once, even when it contains thousands of events. }
+  Lines:=TStringList.Create;
+  try
+    Lines.Text:=FEventLog.Text;
+    Result:=TJSONArray.Create;
+    try
+      for I:=0 to Lines.Count-1 do Result.Add(Lines[I]);
+    except Result.Free;raise;end;
+  finally Lines.Free;end;
 end;
 
 procedure TTournamentDialog.LogResult(Row:Integer);

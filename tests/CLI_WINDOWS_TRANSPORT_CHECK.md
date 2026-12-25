@@ -11,10 +11,10 @@ application executable.
 Open `tests/cli_terminal_check.lpi` in Lazarus on Windows, compile it, then:
 
 1. Run `cli_terminal_check.exe` from cmd and PowerShell. It should create a dedicated
-   console. Type `ping` and a Unicode line. Expect one `OK {"echo":...}` line each.
+   console. Type `ping` and a Unicode line. Expect one JSON line each with `status` set to `"OK"` and the input in `echo`.
    The launching shell must not compete with the dedicated console's keyboard.
 2. In cmd: `echo ping | cli_terminal_check.exe > replies.txt`.
-   Check replies.txt contains one UTF-8 OK JSON line and no prompt/banner.
+   Check replies.txt contains one UTF-8 JSON line with `status` set to `"OK"` and no prompt/banner.
 3. Leave input idle and run `cli_terminal_check.exe --close-after-ms 500`.
    The helper must exit promptly without requiring Enter.
 4. Use the Python transport test with the built helper (Python 3):
@@ -35,12 +35,12 @@ replace this final application test.
 
 C13 regression: in one actual `zgui.exe --cli` pipe session, create and query
 at least five tournaments. Keep stderr separate. Every stdout line must be one
-complete `OK ` / `ERROR ` JSON response, including after closing the GUI; no
+complete JSON response with `status` set to `"OK"` or `"ERROR"`, including after closing the GUI; no
 Lazarus messages, partial lines or heap reports may appear there. Repeat with
 stdout redirected to a regular file (preserving its write/append position).
 
 Test `stop_tournament id=N` against both chess and draughts matches: expect an
-immediate OK acknowledgement, then query until the engines drain. The tab and
+immediate acknowledgement with `status` set to `"OK"`, then query until the engines drain. The tab and
 results must remain, with the same Referee stopped tournament reason as GUI Stop.
 Also test repeated Stop, a tournament waiting for busy engines, unknown/closed/
 replaced IDs, BUSY during a modal dialog and another tournament continuing.

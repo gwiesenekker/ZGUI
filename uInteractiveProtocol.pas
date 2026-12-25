@@ -1,13 +1,21 @@
 unit uInteractiveProtocol;
 {$mode objfpc}{$H+}
 interface
+uses FPJSON;
+type TCliStatus=(cliOK,cliErrorStatus);
+function ProtocolReply(Payload:TJSONObject;Status:TCliStatus):string;
 function ProtocolError(const Code,Text:string):string;
 function ValidCliUtf8(const S:string):Boolean;
 implementation
-uses FPJSON;
+function ProtocolReply(Payload:TJSONObject;Status:TCliStatus):string;
+const Names:array[TCliStatus] of string=('OK','ERROR');
+begin
+ Payload.Add('status',Names[Status]);
+ Result:=Payload.AsJSON;
+end;
 function ProtocolError(const Code,Text:string):string;
 var J:TJSONObject;
-begin J:=TJSONObject.Create;try J.Add('code',Code);J.Add('message',Text);Result:='ERROR '+J.AsJSON;finally J.Free;end;end;
+begin J:=TJSONObject.Create;try J.Add('code',Code);J.Add('message',Text);Result:=ProtocolReply(J,cliErrorStatus);finally J.Free;end;end;
 function ValidCliUtf8(const S:string):Boolean;
 var I,N,J:Integer;B,C:Byte;Value,Minimum:Cardinal;
 begin

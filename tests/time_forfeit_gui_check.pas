@@ -38,11 +38,12 @@ begin
   else begin E.Kind:=eekHub;E.HubId:='Judge Hub '+IntToStr(I);end;L.Add(E);
  end;SaveExternalEngines(EnginesJsonFileName,L);finally L.Free;end;
 end;
-function Response(const Command,Prefix:string):TJSONObject;
+function Response(const Command,ExpectedStatus:string):TJSONObject;
 var Text:string;
 begin
- Text:=Main.InteractiveCommand(Command);Check(Copy(Text,1,Length(Prefix)+1)=Prefix+' ',Command+' -> '+Text);
- Result:=TJSONObject(GetJSON(Copy(Text,Length(Prefix)+2,MaxInt)));
+ Text:=Main.InteractiveCommand(Command);
+ Result:=TJSONObject(GetJSON(Text));
+ Check(Result.Get('status','')=ExpectedStatus,Command+' -> '+Text);
 end;
 procedure Pump;
 begin Application.ProcessMessages;Main.TestDrainGuiEvents(True);Sleep(10);end;

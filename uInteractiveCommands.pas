@@ -28,7 +28,7 @@ type
   end;
 function CliError(const Code,MessageText:string;const Command:string=''):string;
 implementation
-uses uGameOrchestrator,uTimeForfeit,Forms,Math,uCliDefinitions,uCliBinder,uCliTokenizer,
+uses uInteractiveProtocol,uGameOrchestrator,uTimeForfeit,Forms,Math,uCliDefinitions,uCliBinder,uCliTokenizer,
  uGamePosition,uGameGuiProfile,LazFileUtils,uEngineConfiguration,uEngineParamsJson,uEngineFeatureFlags,JSONParser;
 type ECliRequest=class(Exception)
   Code:string;
@@ -42,7 +42,7 @@ function CliError(const Code,MessageText:string;const Command:string):string;
 var J:TJSONObject;
 begin
  J:=TJSONObject.Create;
- try J.Add('code',Code);J.Add('message',MessageText);J.Add('command',Command);Result:='ERROR '+J.AsJSON;
+ try J.Add('code',Code);J.Add('message',MessageText);J.Add('command',Command);Result:=ProtocolReply(J,cliErrorStatus);
  finally J.Free;end;
 end;
 constructor TInteractiveCommands.Create(Host:TTournamentHostForm;const BaseDirectory:string);
@@ -138,7 +138,15 @@ function TInteractiveCommands.Execute(const Line:string):string;
 var Tokens:TStringList;Spec:TCommandDefinition;Binder:TCommandBinder;Cmd:TCliCommand;
  Engines:TExternalEngineList;J,Item:TJSONObject;Items:TJSONArray;Name,Msg,Key,Phase:string;
  D:TTournamentDialog;Settings:TTournamentMatchSettings;A,B:TExternalEngineDefinition;
- I,N,Id,BindIndex:Integer;Started:TTournamentStartResult;AllowShared,IncludePairs,IncludeSprt:Boolean;V:TGameVariant;
+ I,N,Id,BindIndex:Integer;Started:TTournamentStartResult;AllowShared,IncludePairs,IncludeSprt,IncludeLog:Boolean;V:TGameVariant;
+ function QueryFlag(const Param:string):Boolean;
+ var Value:string;
+ begin
+   if not Cmd.HasArgument(Param) then Exit(False);
+   Value:=LowerCase(Cmd[Param]);
+   if (Value<>'true') and (Value<>'false') then Fail('BAD_ARGUMENT',Param+' requires true or false');
+   Result:=Value='true';
+ end;
  function Number(const Param:string):Double;
  var FS:TFormatSettings;
  begin
@@ -200,7 +208,7 @@ begin
    else if Name='configure_engine' then AddParams(['engine','engine_id','engine_key','options','environment','feature_flags','file','dry_run'])
    else if (Name='query_tournament') or (Name='stop_tournament') then begin
      Spec.Arguments.Add(TParameterDefinition.Create('id',True));
-     if Name='query_tournament' then AddParams(['pairs','sprt']);
+     if Name='query_tournament' then AddParams(['pairs','sprt','log']);
    end
    else if Name<>'list_engines' then Fail('BAD_ARGUMENT','Unknown interactive command: '+Name);
    Binder:=TCommandBinder.Create(Spec,bmExecution);
@@ -208,16 +216,10 @@ begin
    for I:=0 to Binder.Count-1 do if not Binder.Supplied[I] and Binder.ParameterAt(I).Required then
      Fail('BAD_ARGUMENT','Missing required argument '+Binder.ParameterAt(I).Name);
    Cmd:=Binder.CreateCommand;J:=TJSONObject.Create;J.Add('command',Name);
-   IncludePairs:=False;IncludeSprt:=False;
-   if (Name='query_tournament') and Cmd.HasArgument('pairs') then begin
-     Msg:=LowerCase(Cmd['pairs']);
-     if (Msg<>'true') and (Msg<>'false') then Fail('BAD_ARGUMENT','pairs requires true or false');
-     IncludePairs:=Msg='true';
-   end;
-   if (Name='query_tournament') and Cmd.HasArgument('sprt') then begin
-     Msg:=LowerCase(Cmd['sprt']);
-     if (Msg<>'true') and (Msg<>'false') then Fail('BAD_ARGUMENT','sprt requires true or false');
-     IncludeSprt:=Msg='true';
+   if Name='query_tournament' then begin
+     IncludePairs:=QueryFlag('pairs');
+     IncludeSprt:=QueryFlag('sprt');
+     IncludeLog:=QueryFlag('log');
    end;
    if Name='configure_engine' then begin
      Engines:=TExternalEngineList.Create;LoadExternalEngines(EnginesJsonFileName,Engines);A:=Resolve('engine');
@@ -244,8 +246,10 @@ begin
      end else begin
        try Item:=D.MatchSnapshot(FBindings[BindIndex].Engine1,FBindings[BindIndex].Engine2,IncludePairs);
        except on E:Exception do Fail('MATCH_CHANGED',E.Message);end;
-       if IncludeSprt then Item.Add('sprt',D.SprtSnapshot);
-       J.Free;J:=Item;J.Add('command',Name);J.Add('tournament',Id);
+       J.Free;J:=Item;
+       if IncludeSprt then J.Add('sprt',D.SprtSnapshot);
+       if IncludeLog then J.Add('log',D.EventLogSnapshot);
+       J.Add('command',Name);J.Add('tournament',Id);
      end;
    end else begin
      Engines:=TExternalEngineList.Create;LoadExternalEngines(EnginesJsonFileName,Engines);
@@ -333,10 +337,10 @@ begin
        end;
        J.Free;J:=TJSONObject.Create;J.Add('command',Name);J.Add('code',Phase);J.Add('message',Msg);
        if D<>nil then begin J.Add('tournament',Id);J.Add('file',D.SaveFileName);end;
-       Exit('ERROR '+J.AsJSON);
+       Exit(ProtocolReply(J,cliErrorStatus));
      end;end;
    end;
-   Result:='OK '+J.AsJSON;
+   Result:=ProtocolReply(J,cliOK);
   except
    on E:ECliRequest do Result:=CliError(E.Code,E.Message,Name);
    on E:Exception do Result:=CliError('BAD_ARGUMENT',E.Message,Name);
