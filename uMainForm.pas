@@ -593,7 +593,7 @@ type
       const AFileName, AEventName: string);
     property TournamentEngineQueue: TTournamentEngineQueue read FTournamentEngineQueue;
     procedure CollectBusyEngineKeys(AKeys: TStrings);
-    procedure CollectConfigurationBusyEngineKeys(AKeys:TStrings);
+    function CliEngineBusyReason(Engine:TExternalEngineDefinition):string;
     function EngineConfigurationInUse(Engine:TExternalEngineDefinition):string;
     function EngineReservationDescription(const Key:string):string;
     procedure DrainTournamentClose;
@@ -5934,10 +5934,16 @@ begin
   for I:=0 to FGames.Count-1 do if TRunningGame(FGames[I]).IsEngineReservationActive then
    TRunningGame(FGames[I]).AddLogicalReservationKeysTo(Busy);
   AddEngineReservationKeys(Engine,Keys);
-  for I:=0 to Keys.Count-1 do if Busy.IndexOf(Keys[I])>=0 then begin
+  for I:=0 to Keys.Count-1 do begin
+    // An active launch may be holding up a tournament snapshot before
+    // the GUI's game list reflects it. Prefer the actual holder.
     Activity:=ActiveLaunchActivity(Keys[I]);
+    // The editor checks its own row before accepting a test launch.
+    // CliEngineBusyReason handles this draft separately for CLI writes.
+    if Activity='Engine editor' then Activity:='';
     if (Activity<>'') and (Activity<>'Another tournament snapshot') then
       Exit('Engine in use: '+Activity);
+    if Busy.IndexOf(Keys[I])<0 then Continue;
     if Activity<>'' then Result:='Engine in use: '+Activity
     else Result:='Engine in use: '+EngineReservationDescription(Keys[I]);
     Break;
@@ -5950,18 +5956,29 @@ begin
  finally Keys.Free;Busy.Free;end;
 end;
 
-procedure TMainForm.CollectConfigurationBusyEngineKeys(AKeys:TStrings);
-var I:Integer;Editing:Boolean;
+function TMainForm.CliEngineBusyReason(Engine:TExternalEngineDefinition):string;
+var I:Integer; Editing:Boolean; Keys,EditorKeys:TStringList;
 begin
- CollectBusyEngineKeys(AKeys);
- for I:=0 to FGames.Count-1 do if TRunningGame(FGames[I]).IsEngineReservationActive then
-  TRunningGame(FGames[I]).AddLogicalReservationKeysTo(AKeys);
- if FEnginesDialog=nil then Exit;
- Editing:=FEnginesDialog.Visible;
- for I:=0 to FEnginesDialog.ComponentCount-1 do
-  if (FEnginesDialog.Components[I] is TCustomForm) and TCustomForm(FEnginesDialog.Components[I]).Visible then Editing:=True;
- if Editing then for I:=0 to FEnginesDialog.Engines.Count-1 do
-  AddEngineReservationKeys(FEnginesDialog.Engines[I],AKeys);
+  Result:=EngineConfigurationInUse(Engine);
+  if (Result<>'') or (FEnginesDialog=nil) then Exit;
+
+  // The dialog holds a draft of the registry. Only external writes must
+  // check that draft, otherwise the editor would lock its own rows.
+  Editing:=FEnginesDialog.Visible;
+  for I:=0 to FEnginesDialog.ComponentCount-1 do
+    if (FEnginesDialog.Components[I] is TCustomForm) and
+       TCustomForm(FEnginesDialog.Components[I]).Visible then Editing:=True;
+  if not Editing then Exit;
+  Keys:=TStringList.Create;
+  EditorKeys:=TStringList.Create;
+  try
+    AddEngineReservationKeys(Engine,Keys);
+    for I:=0 to FEnginesDialog.Engines.Count-1 do
+      AddEngineReservationKeys(FEnginesDialog.Engines[I],EditorKeys);
+    for I:=0 to Keys.Count-1 do
+      if EditorKeys.IndexOf(Keys[I])>=0 then
+        Exit('Close the Engines dialog before configuring '+EngineRegistrationName(Engine));
+  finally EditorKeys.Free;Keys.Free;end;
 end;
 
 procedure TMainForm.UpdateEngineUsage;
@@ -6380,7 +6397,7 @@ begin
   if FInteractiveCommands=nil then begin
     FInteractiveCommands:=TInteractiveCommands.Create(FTournamentHost,FCliBaseDirectory);
     FInteractiveCommands.OnTournament:=@CliTournamentOpened;
-    FInteractiveCommands.OnBusyEngines:=@CollectConfigurationBusyEngineKeys;
+    FInteractiveCommands.OnEngineBusyCheck:=@CliEngineBusyReason;
   end;
   Result:=FInteractiveCommands.Execute(Line);
 end;

@@ -86,6 +86,15 @@ end;
 procedure Error(const Command,Code:string);
 var J:TJSONObject;
 begin J:=Response(Command,'ERROR',Code);J.Free;end;
+procedure CheckBusyReason(Engine:TExternalEngineDefinition;const Activity:string);
+var J:TJSONObject;Reason:string;
+begin
+ Reason:=Main.EngineConfigurationInUse(Engine);
+ Check(Pos(Activity,Reason)>0,'GUI identifies '+Activity+': '+Reason);
+ J:=Response('configure_engine engine="'+EngineRegistrationName(Engine)+'" feature_flags=''[]''','ERROR','BUSY');
+ try Check(J.Get('message','')=Reason,'CLI returns the GUI reservation reason: '+J.AsJSON);
+ finally J.Free;end;
+end;
 procedure Pump;
 begin Application.ProcessMessages;Main.TestDrainGuiEvents(True);Sleep(10);end;
 procedure StopByCli(Id:Integer;D:TTournamentDialog);
@@ -394,9 +403,8 @@ begin
    Check(Item<>nil,'Annotator menu available');Popup:=TPopupMenu(Item.GetParentMenu);Popup.OnPopup(Popup);Item.Items[0].Click;
    Tick:=GetTickCount64;repeat Pump;until (Main.TestAnalyzerRunner<>nil) or (GetTickCount64-Tick>5000);
    Check(Main.TestAnalyzerRunner<>nil,'Real annotator started');
-   Check(Pos('Annotator',Main.EngineConfigurationInUse(L[K*2]))>0,'Busy registration identifies annotator');
+   CheckBusyReason(L[K*2],'Annotator');
    if K=0 then Args:='CLI Chess 0' else Args:='CLI Draughts 2';
-   Error('configure_engine engine="'+Args+'" feature_flags=''[]''','BUSY');
    J:=Response('configure_engine engine="'+Args+'"','OK');J.Free;
    Item:=nil;for I:=0 to Main.ComponentCount-1 do if (Main.Components[I] is TMenuItem) and
     (TMenuItem(Main.Components[I]).Caption='Close Annotator') then Item:=TMenuItem(Main.Components[I]);
@@ -409,7 +417,9 @@ begin
    (TButton(Main.Components[I]).Caption='Engines...') then TButton(Main.Components[I]).Click;
   EngineDialog:=nil;for I:=0 to Main.ComponentCount-1 do if Main.Components[I] is TEnginesDialog then EngineDialog:=TEnginesDialog(Main.Components[I]);
   Check((EngineDialog<>nil) and EngineDialog.Visible,'Engine settings window opened');
-  Error('configure_engine engine_id=1 feature_flags=''[]''','BUSY');EngineDialog.Hide;
+  J:=Response('configure_engine engine_id=1 feature_flags=''[]''','ERROR','BUSY');
+  try Check(J.Get('message','')='Close the Engines dialog before configuring CLI Chess 0','Editor lock identifies dialog and engine');
+  finally J.Free;EngineDialog.Hide;end;
  finally L.Free;Text.Free;end;
 end;
 
@@ -640,6 +650,7 @@ begin
       LoadEngineDefinitionParams(Setup.WhiteEngine,'uci',Params);
       Check(EngineParamValue(Params,'Hash','')='32','New Play uses updated CLI options');
     end;
+    CheckBusyReason(Setup.WhiteEngine,Expected);
     Expected:='Waiting for '+A+' ('+Expected+')';
     Tick:=GetTickCount64;
     repeat
@@ -660,8 +671,7 @@ begin
     Observer.Free;
    end;
    WaitActive(2);CheckCopyReports(1);
-   Check(Pos(D.TournamentName,Main.EngineConfigurationInUse(Setup.WhiteEngine))>0,
-     'Logical registration identifies the tournament running private copies');
+   CheckBusyReason(Setup.WhiteEngine,D.TournamentName);
    SetExclusion('[]');
    Check(D.GameSetupForRow(1,Setup) and (Pos('budget-test.bin',Setup.WhiteEngine.ExcludeDataJson)>0),
      'Active play keeps the original launch settings across registry replacement');

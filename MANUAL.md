@@ -2424,8 +2424,10 @@ tournament to benchmark a different configuration separately.
 
 Updates are refused with `BUSY` while the engine is reserved by a game or
 annotator, while a running/stopping tournament references it (including its
-adjudicator), or while its engine settings window is open. Inspection and dry
-runs remain available. Stop the affected activity before applying a change.
+adjudicator), or while the Engines dialog holds its settings. The JSON
+`message` gives the same reason as the engine row's hover hint, such as
+`Reserved by tournament: Tournament1`, or asks you to close the Engines
+dialog. Inspection and dry runs remain available.
 Conflicting installations remain blocked. Invalid patches do not write settings;
 `STORAGE` reports write failures. The existing settings serializers publish files
 atomically; when updating both Hub/DXP parameters and the registry, a reported

@@ -4,6 +4,12 @@ ZGUI changes, newest first, starting from the GWDGUI 3.4 baseline.
 
 ## Unreleased
 
+### CLI busy-engine diagnostics — 2026-12-25
+
+- For chess and draughts, a blocked `configure_engine` update now returns
+  the Engines dialog’s reason in the JSON `message`, identifying the game,
+  annotator or tournament. An open editor is reported separately.
+
 ### Tournament engine changes — 2026-12-25
 
 - Chess and draughts tournaments record option fingerprints for each side

@@ -3,7 +3,7 @@ unit uInteractiveCommands;
 interface
 uses Classes,SysUtils,FPJSON,uEngineRegistry,uCliCommand,uTournamentHostForm,uTournamentDialog;
 type
-  TCliBusyEnginesEvent=procedure(Keys:TStrings) of object;
+  TCliEngineBusyCheck=function(Engine:TExternalEngineDefinition):string of object;
   TCliTournamentEvent=procedure(Dialog:TTournamentDialog) of object;
   { GUI-thread-only adapter. Tournament state stays in the real host/dialog. }
   TInteractiveCommands=class
@@ -16,14 +16,14 @@ type
     FBindings:array of TBinding;
     FExecuting:Boolean;
     FOnTournament:TCliTournamentEvent;
-    FOnBusyEngines:TCliBusyEnginesEvent;
+    FOnEngineBusyCheck:TCliEngineBusyCheck;
     function ConfigureEngine(Engine:TExternalEngineDefinition;Engines:TExternalEngineList;Cmd:TCliCommand):TJSONObject;
     function EngineId(const Key:string):Integer;
   public
     constructor Create(Host:TTournamentHostForm;const BaseDirectory:string='');
     destructor Destroy;override;
     function Execute(const Line:string):string;
-    property OnBusyEngines:TCliBusyEnginesEvent read FOnBusyEngines write FOnBusyEngines;
+    property OnEngineBusyCheck:TCliEngineBusyCheck read FOnEngineBusyCheck write FOnEngineBusyCheck;
     property OnTournament:TCliTournamentEvent read FOnTournament write FOnTournament;
   end;
 function CliError(const Code,MessageText:string;const Command:string=''):string;
@@ -57,8 +57,8 @@ begin
  Result:=FEngineKeys.IndexOf(Key);if Result<0 then Result:=FEngineKeys.Add(Key);Inc(Result);
 end;
 function TInteractiveCommands.ConfigureEngine(Engine:TExternalEngineDefinition;Engines:TExternalEngineList;Cmd:TCliCommand):TJSONObject;
-var Patch:TJSONObject;Data:TJSONData;Params:TEngineParamArray;Names,Busy,Keys,Flags:TStringList;
- FileName,Field,Value,Section:string;Stream:TFileStream;I,K:Integer;Mutating,DryRun:Boolean;
+var Patch:TJSONObject;Data:TJSONData;Params:TEngineParamArray;Names,Flags:TStringList;
+ FileName,Field,Value,Section,Reason:string;Stream:TFileStream;I,K:Integer;Mutating,DryRun:Boolean;
  Options,Definition:TJSONObject;Definitions:TJSONArray;
  procedure AddField(const Name:string;Value:TJSONData);
  begin
@@ -66,7 +66,7 @@ var Patch:TJSONObject;Data:TJSONData;Params:TEngineParamArray;Names,Busy,Keys,Fl
   Patch.Add(Name,Value);
  end;
 begin
- Result:=nil;Patch:=TJSONObject.Create;Names:=TStringList.Create;Busy:=TStringList.Create;Keys:=TStringList.Create;
+ Result:=nil;Patch:=TJSONObject.Create;Names:=TStringList.Create;
  try
  try
   DryRun:=False;
@@ -112,11 +112,9 @@ begin
   end;
   ValidateEngineConfiguration(Engine,Params);
   if Mutating and not DryRun then begin
-   if not Assigned(FOnBusyEngines) then Fail('BUSY','Engine availability cannot be checked');
-   FOnBusyEngines(Busy);AddEngineReservationKeys(Engine,Keys);
-   for I:=0 to Keys.Count-1 do if Busy.IndexOf(Keys[I])>=0 then Fail('BUSY','Stop games/annotators using this engine and close its engine settings window before configuring it');
-   for I:=0 to FHost.Count-1 do if FHost.Dialogs[I].UsesEngineInstallation(Engine) then
-    Fail('BUSY','Stop the tournament using this engine before configuring it');
+   if not Assigned(FOnEngineBusyCheck) then Fail('BUSY','Engine availability cannot be checked');
+   Reason:=FOnEngineBusyCheck(Engine);
+   if Reason<>'' then Fail('BUSY',Reason);
    try SaveEngineConfiguration(EnginesJsonFileName,Engines,Engine,Params);
    except on E:Exception do Fail('STORAGE',E.Message);end;
   end;
@@ -131,7 +129,7 @@ begin
    Definition.Add('max',Params[K].MaxValue);Definition.Add('choices',Params[K].Choices);
   end;
  except Result.Free;Result:=nil;raise;end;
- finally Patch.Free;Names.Free;Busy.Free;Keys.Free;end;
+ finally Patch.Free;Names.Free;end;
 end;
 
 function TInteractiveCommands.Execute(const Line:string):string;
