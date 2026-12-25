@@ -1864,8 +1864,9 @@ sections keeps both drafts and does not change the main board's selected game.
 The dialog initially selects the game currently shown in the main window.
 
 On **Logs**, use **Font...** to choose a separate typeface and size for
-each log. Both default to 11 pt Consolas on Windows and 11 pt DejaVu Sans
-Mono on Linux. A fixed-width font gives the most even spacing in SynEdit.
+each log. Both logs follow the interface font size by default, using Consolas
+on Windows and DejaVu Sans Mono on Linux. A saved point size stays fixed,
+including an earlier 11 pt setting. A fixed-width font gives the most even spacing in SynEdit.
 Click **Choose...** beside a colour sample to change it.
 **Game log** has separate colours for Orchestrator (green), Runner (blue)
 and Engine (black). **Tournament log** has Info (green), Warning (blue)

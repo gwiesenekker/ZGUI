@@ -3226,6 +3226,7 @@ end;
 procedure TTournamentDialog.SizeLog;
 var H:Integer;
 begin
+  FEventLog.SyncUiSize;
   H:=MeasureGuiText('Ag',FEventLog.Font).cy;
   if FLogPanel.Constraints.MinHeight=0 then FLogPanel.Height:=4*H;
   FLogPanel.Constraints.MinHeight:=3*H;

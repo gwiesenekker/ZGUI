@@ -1533,6 +1533,7 @@ var I,FieldWidth,LabelWidth,Preferred,Delta:Integer;Row,Side:TWinControl;
 begin
   inherited MeasureLayout;
   if (FFenEdit=nil) or (FGameMoveMemo=nil) then Exit;
+  if FGameLogMemo<>nil then FGameLogMemo.SyncUiSize;
   if FBlackClockLabel<>nil then FBlackClockLabel.Height:=2*MeasureGuiText('Ag',Font).cy+4;
   if FWhiteClockLabel<>nil then FWhiteClockLabel.Height:=2*MeasureGuiText('Ag',Font).cy+4;
   UpdateAnalyzerTextSizes(nil);

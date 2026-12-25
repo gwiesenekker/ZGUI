@@ -333,7 +333,8 @@ begin
   Selected:=TFont.Create;
   try
     Selected.Name:=FPreferences.LogFonts[K].Name;
-    Selected.Size:=FPreferences.LogFonts[K].Size;
+    if FPreferences.LogFonts[K].Size=0 then Selected.Size:=UiFontPointSize(Font)
+    else Selected.Size:=FPreferences.LogFonts[K].Size;
     if SelectNotationFont(Selected) and (Trim(Selected.Name)<>'') and (Selected.Size>0) then begin
       FPreferences.LogFonts[K].Name:=Selected.Name;
       FPreferences.LogFonts[K].Size:=Selected.Size;
@@ -359,7 +360,9 @@ procedure TPreferencesForm.UpdateNotationFontLabel;
 var K:TLogKind;
 begin
   for K:=Low(K) to High(K) do
-    FLogFontLabels[K].Caption:=Format('Font: %s, %d pt',[FPreferences.LogFonts[K].Name,FPreferences.LogFonts[K].Size]);
+    if FPreferences.LogFonts[K].Size=0 then
+      FLogFontLabels[K].Caption:=Format('%s, UI size (%d pt)',[FPreferences.LogFonts[K].Name,UiFontPointSize(Font)])
+    else FLogFontLabels[K].Caption:=Format('Font: %s, %d pt',[FPreferences.LogFonts[K].Name,FPreferences.LogFonts[K].Size]);
   FNotationFontLabel.Caption := Format('Font: %s, %d pt',
     [FPreferences.NotationFontName, FPreferences.NotationFontSize]);
 end;

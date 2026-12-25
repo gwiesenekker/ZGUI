@@ -4,6 +4,11 @@ ZGUI changes, newest first, starting from the GWDGUI 3.4 baseline.
 
 ## Unreleased
 
+### Log font sizes — 2026-12-25
+
+- The game and tournament logs now default to the interface font size in
+  chess and draughts. Existing font choices and saved sizes are preserved.
+
 ### Two-line clocks — 2026-12-25
 
 - Chess and draughts clocks show remaining and used time on separate lines

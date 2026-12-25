@@ -8,11 +8,13 @@ type TLogNameProvider=function:string of object;
     FFilters:array[TLogColor] of TMenuItem;
     FLevels:array of TLogColor;
     FPalette:TLogColors;
+    FUseUiSize:Boolean;
     procedure MarkLine(Sender:TObject;Line:Integer;var Special:Boolean;AMarkup:TSynSelectedColor);
   public
     procedure Configure(const SuggestedName:string;NameProvider:TLogNameProvider;
       First,Last:TLogColor;OnFilter:TNotifyEvent);
     procedure ApplyAppearance(const Prefs:TGuiPreferences;Kind:TLogKind);
+    procedure SyncUiSize;
     procedure ResetLines;
     procedure AppendEvent(Role:TLogColor;const TextLine:string);
     procedure AppendGameLine(const TextLine:string);
@@ -69,7 +71,7 @@ begin
   Align:=alClient;ReadOnly:=True;ScrollBars:=ssAutoBoth;
   Gutter.Visible:=False;RightGutter.Visible:=False;RightEdge:=0;WantTabs:=False;
   Color:=clWhite;ParentFont:=False;Font.Name:=DefaultNotationFontName;
-  Font.Size:=DefaultNotationFontSize;Font.Quality:=fqDefault;Font.Color:=clBlack;
+  Font.Quality:=fqDefault;Font.Color:=clBlack;
   Highlighter:=TLogHighlighter.Create(Self);
   OnSpecialLineMarkup:=@MarkLine;
   AttachLogMenu(Self,SuggestedName,NameProvider);
@@ -93,8 +95,15 @@ procedure TFilteredLog.ApplyAppearance(const Prefs:TGuiPreferences;Kind:TLogKind
 begin
   FPalette:=Prefs.LogColors;
   Font.Name:=Prefs.LogFonts[Kind].Name;
-  Font.Size:=Prefs.LogFonts[Kind].Size;
+  FUseUiSize:=Prefs.LogFonts[Kind].Size=0;
+  if FUseUiSize then SyncUiSize else Font.Size:=Prefs.LogFonts[Kind].Size;
   Invalidate;
+end;
+
+procedure TFilteredLog.SyncUiSize;
+begin
+  if FUseUiSize and (Owner is TCustomForm) then
+    Font.Size:=UiFontPointSize(TCustomForm(Owner).Font);
 end;
 
 procedure TFilteredLog.ResetLines;

@@ -138,9 +138,11 @@ begin
  P:=DefaultGuiPreferences;
  for C:=Low(C) to High(C) do P.ScoreHistoryColors[C]:=RGBToColor(10+Ord(C),40,70);
  for Role:=Low(Role) to High(Role) do P.LogColors[Role]:=RGBToColor(10+Ord(Role),20,50);
- P.LogFonts[lkGame].Size:=13;P.LogFonts[lkTournament].Name:='Monospace';
+ Check((P.LogFonts[lkGame].Size=0) and (P.LogFonts[lkTournament].Size=0),'Both logs default to UI size');
+ P.LogFonts[lkGame].Size:=11;P.LogFonts[lkTournament].Name:='Monospace';
  SaveGuiPreferences(P);LoadGuiPreferences(Q);
- Check((Q.LogFonts[lkGame].Size=13) and (Q.LogFonts[lkTournament].Name='Monospace'),'Log fonts persist');
+ Check((Q.LogFonts[lkGame].Size=11) and (Q.LogFonts[lkTournament].Name='Monospace'),'Log fonts persist');
+ Check(Q.LogFonts[lkTournament].Size=0,'Saving another preference preserves automatic sizing');
  for Role:=Low(Role) to High(Role) do Check(P.LogColors[Role]=Q.LogColors[Role],'Log colours persist');
  for C:=Low(C) to High(C) do Check(P.ScoreHistoryColors[C]=Q.ScoreHistoryColors[C],'Palette persistence');
  L:=TStringList.Create;

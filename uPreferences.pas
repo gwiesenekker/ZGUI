@@ -11,7 +11,7 @@ type
   TLogKind=(lkGame,lkTournament);
   TLogFont=record
     Name:string;
-    Size:Integer;
+    Size:Integer; // Zero follows the UI font, positive sizes are explicit points.
   end;
   TLogColor = (lcOrchestrator,lcRunner,lcEngine,lcInfo,lcWarning,lcError);
   TLogColors = array[TLogColor] of TColor;
@@ -41,6 +41,7 @@ type
     EvaluationScale: TScoreScale;
   end;
 
+function UiFontPointSize(AFont:TFont):Integer;
 function DefaultScoreHistoryColors: TScoreHistoryColors;
 function PreferencesJsonFileName: string;
 function DefaultGuiPreferences: TGuiPreferences;
@@ -92,11 +93,23 @@ begin
     'prefs.json';
 end;
 
+function UiFontPointSize(AFont:TFont):Integer;
+var Pixels:Integer;
+begin
+  Result:=Abs(AFont.Size);
+  if Result>0 then Exit;
+  // A zero height delegates font selection to the native widget set.
+  Pixels:=Abs(GetFontData(AFont.Handle).Height);
+  if (Pixels>0) and (AFont.PixelsPerInch>0) then
+    Result:=Round(Pixels*72.0/AFont.PixelsPerInch);
+  if Result=0 then Result:=DefaultNotationFontSize;
+end;
+
 function DefaultGuiPreferences: TGuiPreferences;
 begin
   Result.LogColors:=DefaultLogColors;
   Result.LogFonts[lkGame].Name:=DefaultNotationFontName;
-  Result.LogFonts[lkGame].Size:=DefaultNotationFontSize;
+  Result.LogFonts[lkGame].Size:=0;
   Result.LogFonts[lkTournament]:=Result.LogFonts[lkGame];
   Result.ScoreHistoryColors:=DefaultScoreHistoryColors;
   Result.NotationStyles := DefaultNotationStyles;
@@ -242,7 +255,7 @@ var
       if (Field<>nil) and (Field.JSONType=jtString) and (Trim(Field.AsString)<>'') then
         APrefs.LogFonts[K].Name:=Trim(Field.AsString);
       Field:=Obj.Find(LogFontKeys[K]+'_size');
-      if (Field<>nil) and (Field.JSONType=jtNumber) and TryStrToInt(Field.AsJSON,Pt) and (Pt>0) then
+      if (Field<>nil) and (Field.JSONType=jtNumber) and TryStrToInt(Field.AsJSON,Pt) and (Pt>=0) then
         APrefs.LogFonts[K].Size:=Pt;
     end;
   end;

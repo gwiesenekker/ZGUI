@@ -117,6 +117,7 @@ begin
    Inspect(F,F);
    with TSynEdit(F.FindComponent('TournamentEventLog')) do begin
      Check(Visible and (Height>0),'Tournament log visible by default');
+     Check(Font.Size=UiFontPointSize(F.Font),'Tournament log uses native UI size');
      Tab:=Parent.Height;
      TSplitter(F.FindComponent('TournamentLogSplitter')).MoveSplitter(-20);Pump;
      Check(Parent.Height>Tab,'Divider enlarges log');
@@ -137,6 +138,7 @@ begin
     WriteLn('U26 default ',RegisteredGame(I).Name,': system_font=',Screen.SystemFont.Name,' system_size=',Screen.SystemFont.Size,
      ' form_font=',F.Font.Name,' size=',F.Font.Size,
      ' height=',F.Height,' minimum=',F.Constraints.MinHeight);Flush(Output);
+    Check(TSynEdit(F.FindComponent('GameLogMemo')).Font.Size=UiFontPointSize(F.Font),'Game log uses native UI size');
     Check(F.Height<=700,'U26 default-font main window fits laptop work-area height');
     Check(F.Width<=1366,'U26 default-font main window fits laptop work-area width');
     Inspect(F,F);
@@ -147,6 +149,10 @@ begin
    if Size=1 then F.Font.Size:=16 else F.Font.Size:=10;
    F.Width:=Max(F.Constraints.MinWidth,1000);F.Height:=Max(F.Constraints.MinHeight,800);
    for I:=1 to 10 do begin Pump;Sleep(5);end;
+   if F is TTournamentDialog then
+     Check(TSynEdit(F.FindComponent('TournamentEventLog')).Font.Size=F.Font.Size,'Tournament log follows changed font');
+   if F is TMainForm then
+     Check(TSynEdit(F.FindComponent('GameLogMemo')).Font.Size=F.Font.Size,'Game log follows changed font');
    for Mode:=0 to 3 do begin
     case Mode of
      0:begin F.Width:=F.Constraints.MinWidth;F.Height:=F.Constraints.MinHeight;end;
