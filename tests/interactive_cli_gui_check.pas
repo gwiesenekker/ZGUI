@@ -102,9 +102,17 @@ begin
  J:=Response('query_tournament id='+IntToStr(Id),'OK');
  try Check(J.Get('games_active',-1)=0,'Stopped tournament remains queryable with no active games');finally J.Free;end;
 end;
+function CliLine(const DisplayLine:string):string;
+begin
+ Result:=StringReplace(DisplayLine,' [INFO] ',' ',[]);
+ Result:=StringReplace(Result,' [WARNING] ',' Warning: ',[]);
+ Result:=StringReplace(Result,' [ERROR] ',' Error: ',[]);
+end;
+
 procedure CheckHubLaunchFailure;
 var Engines:TExternalEngineList;Fixture,Query,Msg:string;D:TTournamentDialog;
- Grid:TStringGrid;J:TJSONObject;Tick:QWord;Overridden:Boolean;Attempt:Integer;
+ Grid:TStringGrid;J,Item:TJSONObject;Tick:QWord;Overridden:Boolean;Attempt,I:Integer;
+ Entries:TJSONArray;Events:TSynEdit;FirstLine:string;
 begin
  Engines:=TExternalEngineList.Create;
  try
@@ -142,7 +150,32 @@ begin
    Check((Pos('Error: Game 2 failed to launch after rescheduling',J.Arrays['log'].AsJSON)>0) and
      (Pos('Rescheduled game 1',J.Arrays['log'].AsJSON)=0),'Only unresolved Hub failure retried');
   finally J.Free;end;
+  Tick:=GetTickCount64;
+  repeat Pump until GetTickCount64-Tick>=1100;
+  J:=ReadTournamentDocument(D.SaveFileName);
+  try
+    Entries:=J.Arrays['event_log'];
+    Check(Entries.Objects[Entries.Count-1].Get('message','')='Play ended - no more eligible games',
+      'Autosave includes the final event');
+    FirstLine:=Entries.Objects[0].Get('timestamp','')+' '+Entries.Objects[0].Get('message','');
+    for I:=1 to 2010 do begin
+      Item:=TJSONObject.Create;Entries.Add(Item);
+      Item.Add('timestamp','2026-12-25 01:02:03.004');
+      Item.Add('severity','warning');Item.Add('message','Past event '+IntToStr(I));
+    end;
+    WriteTextFileAtomically(D.SaveFileName,J.AsJSON);
+  finally J.Free;end;
   D.LoadTournamentFromFile(D.SaveFileName);
+  Events:=TSynEdit(D.FindComponent('TournamentEventLog'));
+  Check((Events.Lines.Count>2010) and (CliLine(Events.Lines[0])=FirstLine) and
+    (Events.Lines[Events.Lines.Count-1]='2026-12-25 01:02:03.004 [WARNING] Past event 2010'),
+    'Full history displayed beyond 2000 entries');
+  Events.PopupMenu.Items[6].Click;
+  Check(Pos('Past event',Events.Text)=0,'Warning filter applies to restored entries');
+  J:=Response(Query,'OK');
+  try Check(Pos('Past event 2010',J.Arrays['log'].AsJSON)>0,'Filtering never changes CLI history');
+  finally J.Free;end;
+  Events.PopupMenu.Items[6].Click;
   Grid.Row:=2;D.RescheduleSelectedGame(nil);
   J:=Response(Query,'OK');
   try Check((J.Get('launch_retries_succeeded',-1)=0) and (J.Get('launch_retries_failed',-1)=1),
@@ -161,6 +194,12 @@ begin
    D.LoadTournamentFromFile(D.SaveFileName);
    J:=Response(Query,'OK');
    try
+    Entries:=J.Arrays['log'];
+    Check((Entries.Count>2010) and (Entries.Strings[0]=FirstLine) and
+      (Entries.Count=Events.Lines.Count) and
+      (Entries.Strings[Entries.Count-1]=CliLine(Events.Lines[Entries.Count-1])) and
+      (Pos('Error: Game 2 failed to launch after rescheduling',Entries.AsJSON)>0),
+      'CLI retains full event history through reload and resumption');
     Check((J.Get('games_crashed',-1)=1) and (J.Get('games_stopped_by_referee',-1)=0)
       and (J.Get('launch_retries_failed',-1)=1),'Hub crash counted once across replays: '+J.AsJSON);
    finally J.Free;end;
@@ -373,7 +412,7 @@ begin
   Entries:=TJSONArray(J.Find('log'));
   Events:=TSynEdit(D.FindComponent('TournamentEventLog'));
   Check((Entries.Count>0) and (Entries.Count=Events.Lines.Count),'All retained events returned');
-  for I:=0 to Entries.Count-1 do Check(Entries.Strings[I]=Events.Lines[I],'Log matches tab in order');
+  for I:=0 to Entries.Count-1 do Check(Entries.Strings[I]=CliLine(Events.Lines[I]),'Log matches tab in order');
  finally J.Free;end;
  J:=Response('query_tournament id='+IntToStr(Id)+' sprt=TRUE','OK');
  try

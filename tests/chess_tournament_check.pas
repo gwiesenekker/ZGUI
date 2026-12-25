@@ -251,7 +251,18 @@ begin
   try Data.Strings['starting_fen']:='invalid FEN';WriteFile(Directory+'/bad-fen.json',Data.AsJSON);finally Data.Free;end;
   Raised:=False;try D.LoadTournamentFromFile(Directory+'/bad-fen.json');except on E:Exception do Raised:=True;end;
   Check(Raised and (Grid.RowCount=7),'Invalid loaded root is rejected before changing the dialog');
+  Data:=ReadTournamentDocument(Name,gffPgn);
+  try
+   Data.Arrays['event_log'].Objects[0].Strings['severity']:='invalid';
+   WriteFile(Directory+'/bad-log.json',Data.AsJSON);
+   Data.Delete('event_log');
+   WriteFile(Name,Data.AsJSON);
+  finally Data.Free;end;
+  Before:=TSynEdit(D.FindComponent('TournamentEventLog')).Text;
+  Raised:=False;try D.LoadTournamentFromFile(Directory+'/bad-log.json');except on E:EConvertError do Raised:=True;end;
+  Check(Raised and (TSynEdit(D.FindComponent('TournamentEventLog')).Text=Before),'Bad log leaves current tournament intact');
   Reloaded:=TTournamentDialog.Create(nil,DefaultGameVariant);Reloaded.LoadTournamentFromFile(Name);
+  Check(Trim(TSynEdit(Reloaded.FindComponent('TournamentEventLog')).Text)='','Legacy files start with an empty log');
   Check(TStringGrid(Reloaded.FindComponent('TournamentPairings')).RowCount=7,'Swiss rounds survive JSON reload');
  finally Reloaded.Free;D.Free;end;
 end;
@@ -301,6 +312,24 @@ begin
   Exit;
  end;
  Check(False,'Missing log line '+Part+' in '+Log.Text);
+end;
+
+procedure CheckLogFilters(Log:TSynEdit);
+var Items:TMenuItem;Original:string;
+begin
+ Items:=Log.PopupMenu.Items;Original:=Log.Text;
+ Check(Items[5].Checked and Items[6].Checked and Items[7].Checked,'All severities initially shown');
+ Items[5].Click;
+ Check((Pos('[INFO]',Log.Text)=0) and (Pos('[WARNING]',Log.Text)>0),'Hide info');
+ Items[6].Click;
+ Check(Pos('[WARNING]',Log.Text)=0,'Hide warnings');
+ CheckLogColour(Log,'[ERROR] Game 1 result *',clRed);
+ Items[7].Click;
+ Check(Trim(Log.Text)='','All levels hidden');
+ Items[5].Click;
+ CheckLogColour(Log,'[INFO] Play started',clGreen);
+ Items[6].Click;Items[7].Click;
+ Check(Log.Text=Original,'Restoring filters preserves order');
 end;
 
 procedure CheckStopAndFailure(const Mode:string);
@@ -354,7 +383,7 @@ begin
    Check((Grid.RowCount=3) and (Grid.Cells[TournamentColResult,1]='1-0') and
      (Grid.Cells[TournamentColResult,2]='1-0'),'Both games completed in original slots');
    Check((Pos('Game 2 result 1-0',Events.Text)>0) and
-     (Pos('Game 2 result 1-0',Events.Text)<Pos('Warning: Rescheduled game 1',Events.Text)),
+     (Pos('Game 2 result 1-0',Events.Text)<Pos('[WARNING] Rescheduled game 1',Events.Text)),
      'Ordinary schedule completes before retry');
    Data:=ReadTournamentDocument(FileName,gffPgn);
    try
@@ -364,8 +393,18 @@ begin
       'Successful retry preserves original diagnostics in history');
     Check(Data.Arrays['games'].Objects[1].Objects['record'].Get('attempt',0)=1,'Only failed row retried');
    finally Data.Free;end;
-   CheckLogColour(Events,'Warning: Game 1 launched after rescheduling',clBlue);
+   CheckLogColour(Events,'[WARNING] Game 1 launched after rescheduling',clBlue);
+   D.BeginShutdown;
+   Data:=ReadTournamentDocument(FileName,gffPgn);
+   try Check(Pos('Play ended - no more eligible games',Data.Arrays['event_log'].AsJSON)>0,'Shutdown flushes final event');
+   finally Data.Free;end;
+   FreeAndNil(D);
+   D:=TTournamentDialog.Create(H.Main,DefaultGameVariant);
    D.LoadTournamentFromFile(FileName);
+   Events:=TSynEdit(D.FindComponent('TournamentEventLog'));
+   CheckLogColour(Events,'[WARNING] Game 1 launched after rescheduling',clBlue);
+   CheckLogColour(Events,'Play ended - no more eligible games',clGreen);
+   CheckLogColour(Events,'[ERROR] Game 1 result *',clRed);
    Data:=D.MatchSnapshot(WhiteKey,BlackKey);
    try Check((Data.Get('launch_retries_succeeded',-1)=1) and
      (Data.Get('launch_retries_failed',-1)=0),'Successful launch survives reload');
@@ -387,21 +426,30 @@ begin
   if Mode='launch-crash' then begin
    Check(Pos('exit code 42',Events.Text)>0,'Failure logged');
    CheckLogColour(Events,'Play started',clGreen);
-   CheckLogColour(Events,'Warning: Rescheduled game 1',clBlue);
-   CheckLogColour(Events,'Error: Game 1 failed to launch after rescheduling',clRed);
+   CheckLogColour(Events,'[WARNING] Rescheduled game 1',clBlue);
+   CheckLogColour(Events,'[ERROR] Game 1 failed to launch after rescheduling',clRed);
    { GTK needs a visible window to own the clipboard. }
    H.Main.Show;D.Show;Application.ProcessMessages;
    D.TournamentName:='GWD: Trial/2';
+   CheckLogFilters(Events);
    CheckLogMenu(Events,'events');
    Check(GuiTestFileSuggestedName='GWD_ Trial_2.txt','Tournament log uses current safe name');
    CheckLogMenu(TMemo(H.Main.FindComponent('GameLogMemo')),'match');
    Check(GuiTestFileSuggestedName='game-log.txt','Main log retains its filename');
   end;
   if (Mode='silent') or (Mode='init-stop') then
-   CheckLogColour(Events,'Warning: Game 1 stopped by the referee',clBlue);
+   CheckLogColour(Events,'[WARNING] Game 1 stopped by the referee',clBlue);
+  if (Mode='silent') or (Mode='init-stop') then begin
+   FreeAndNil(D);
+   D:=TTournamentDialog.Create(H.Main,DefaultGameVariant);
+   D.LoadTournamentFromFile(FileName);
+   Events:=TSynEdit(D.FindComponent('TournamentEventLog'));
+   Grid:=TStringGrid(D.FindComponent('TournamentPairings'));
+   CheckLogColour(Events,'[WARNING] Game 1 stopped by the referee',clBlue);
+  end;
   if Mode='crash' then begin
-   CheckLogColour(Events,'Error: Game 1 result *',clRed);
-   CheckLogColour(Events,'Error: Game 1 ended without a result - ',clRed);
+   CheckLogColour(Events,'[ERROR] Game 1 result *',clRed);
+   CheckLogColour(Events,'[ERROR] Game 1 ended without a result - ',clRed);
    Check(Pos('process exited',Events.Lines[Events.Lines.Count-2])>0,'Summary preserves engine exit reason');
   end;
   D.SetSelectedResult('1/2-1/2');D.SaveTournamentToFile(FileName);

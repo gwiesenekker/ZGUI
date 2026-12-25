@@ -1023,21 +1023,35 @@ needs its own available engine instances and non-conflicting DXP resources.
 
 Each tab has a read-only event log at the bottom. It stays visible. Drag
 the divider above the log to change its height. Right-click to copy text,
-select all entries or save the log. **Save As...** suggests the current
+select all displayed entries or save them. **Save As...** suggests the current
 tournament name with a `.txt` extension. For example, a tournament named
 **GWD Trial** suggests `GWD Trial.txt`.
 
-Ordinary events are green, warnings
-are blue and errors are red. Warnings and errors also have text labels
-that appear in exported logs and CLI replies.
+Each entry has a severity label. **[INFO]** is green, **[WARNING]** is blue
+and **[ERROR]** is red. Right-click the log and uncheck **INFO**, **WARNING**
+or **ERROR** to hide that type in this tab. All three are checked by default.
+Check a type again to restore its entries in their original order.
 
 Entries start with the local date and time down to milliseconds, just like
 the main game log. They identify game starts, results and reasons, errors,
 and referee actions such as changing a result or rescheduling a game.
 
-The log holds up to 2,000 recent entries for the current session. Loading a
-tournament or replacing its pairings starts a fresh log. Saved tournament
-files retain game results, reasons and engine diagnostics separately.
+The tournament JSON file keeps the complete event log, including the final
+summary when play finishes or the referee stops the tournament. Each entry
+in `event_log` has a `timestamp`, a `severity` (`info`, `warning` or `error`)
+and a `message`. Game results, reasons and engine diagnostics remain separate.
+
+Each tournament save includes all events so far. ZGUI saves any remaining
+events within about a second and flushes pending entries on close. A log-only
+save leaves the PGN or PDN file unchanged.
+
+Loading a tournament restores the original timestamps and colours. Opening
+it for inspection leaves the log unchanged. Resuming play appends new events.
+Older files without a log start with an empty history. Replacing the pairings
+starts a new log. Adding a Swiss round keeps the previous rounds’ entries.
+
+The pane and **Save As...** include all matching entries, with no line limit.
+Filters leave the tournament JSON and CLI replies unchanged.
 
 #### Automatic engine instances
 
@@ -2072,10 +2086,11 @@ query_tournament id=1 log=true
 query_tournament id=1 log=true pairs=true sprt=true
 ```
 
-The `log` array contains timestamped strings, oldest first. Each query returns
-all entries currently retained by the tab (up to 2,000), including entries
-you have already read. Loading a tournament or replacing its pairings starts a
-new log. Omit `log` or specify `log=false` to leave the field out of the reply.
+The `log` array contains the complete tournament history as timestamped
+strings, oldest first. It includes restored and hidden entries.
+Warnings and errors use the prefixes `Warning:` and `Error:`. Each query returns the full list, including
+events you have already read. Omit `log` or specify `log=false` to leave
+the field out of the reply.
 
 Add `pairs=true` to request the complete pair snapshot:
 
@@ -2350,7 +2365,7 @@ Query response fields are:
 | `pairs_total`, `pairs_completed` | Total opening pairs and pairs with both results known. |
 | `wins`, `draws`, `losses` | Results from engine1's perspective, regardless of colour. |
 | `referee_results` | Number of games with an effective referee result override. |
-| `log` | With log=true, the timestamped tournament events in display order. |
+| `log` | With `log=true`, all timestamped tournament events, oldest first. |
 | `sprt` | Present only with sprt=true: the live pane's current GSPRT design and evidence report (section 7.7). |
 | `pairs` | Present only with pairs=true: all scheduled pairs with opening number/FEN, game numbers and normalized engine1 scores. |
 

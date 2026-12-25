@@ -5,19 +5,14 @@ unit uTournamentDialog;
 interface
 
 uses
-  uGameInterruption, SynEdit, SynEditMiscClasses, FPJSON,uEngineInstances,uTimeForfeit, uTournamentFileLocks,uSprt,uSprtPanel,uTournamentPairResults,
+  uTournamentEvents, uGameInterruption, SynEdit, SynEditMiscClasses, FPJSON,uEngineInstances,uTimeForfeit, uTournamentFileLocks,uSprt,uSprtPanel,uTournamentPairResults,
   CheckLst, uGuiLayout, Classes, Contnrs, Controls, ExtCtrls, Forms, Grids, StdCtrls, SysUtils,
   Menus, SyncObjs, Types, uEngineRegistry, uGameSetupTypes, uTournamentGameRecord,
   uGameGuiProfile,uGamePosition,uGameOrchestrator;
 
 const RefereeStopText='Referee stopped tournament';
+      LogLabels:array[TLogSeverity] of string=('INFO','WARNING','ERROR');
 type
-  TLogSeverity=(lsNormal,lsWarning,lsError);
-  TLogEvent=record
-    Text:string;
-    Severity:TLogSeverity;
-  end;
-
   TTournamentRunningGame = class
   public
     Active,RefereeStop:Boolean;
@@ -110,7 +105,11 @@ type
     FIncrementEdit: TEdit;
     FIncrementModeCombo: TComboBox;
     FEventLog:TSynEdit;
-    FLogEntries:array of TLogEvent;
+    FLogEntries:TLogEvents;
+    FLogFilters:array[TLogSeverity] of TMenuItem;
+    FVisibleLevels:array of TLogSeverity;
+    FLogTimer:TTimer;
+    FLogDirty:Boolean;
     FRetryPass:Boolean;
     FLogSplitter:TSplitter;
     FLogPanel:TGuiCompositePanel;
@@ -211,6 +210,13 @@ type
     procedure RefereeStopClick(Sender: TObject);
     procedure StartPendingGames;
     procedure LeaveEngineQueue;
+    procedure FlushLog;
+    procedure LogTimerTick(Sender:TObject);
+    procedure FinishRefereeStop;
+    procedure CreateLogFilters;
+    procedure ToggleLogFilter(Sender:TObject);
+    procedure AppendVisibleEvent(const Entry:TLogEvent);
+    procedure RefreshLog;
     procedure LogEvent(const AText:string;Severity:TLogSeverity=lsNormal);
     procedure LogResult(Row:Integer);
     procedure MarkLogLine(Sender:TObject;Line:Integer;var Special:Boolean;Markup:TSynSelectedColor);
@@ -696,6 +702,7 @@ begin
   FEventLog.Font.Color:=clGreen;
   FEventLog.OnSpecialLineMarkup:=@MarkLogLine;
   AttachLogMenu(FEventLog,'',@LogFileName);
+  CreateLogFilters;
   SizeLog;
 
   FEngineCheckList := TCheckListBox.Create(Self);
@@ -817,6 +824,10 @@ begin
   PopulateEngines;
   AdjustPairingGridColumnWidths;
 
+  FLogTimer:=TTimer.Create(FEventLog);
+  FLogTimer.Enabled:=False;
+  FLogTimer.Interval:=750;
+  FLogTimer.OnTimer:=@LogTimerTick;
   FTimer := TTimer.Create(Self);
   FTimer.Interval := 250;
   FTimer.Enabled := False;
@@ -981,6 +992,7 @@ var Profile:TGameGuiProfile;Id:TGUID;
 begin
   if AVariant=nil then raise EGamePositionError.Create('Missing dialog game variant');
   if IsRunning then raise EInvalidOperation.Create('Stop tournament before changing game');
+  FlushLog;
   Profile:=GameGuiProfileFor(AVariant);
   if CreateGUID(Id)<>0 then raise EInOutError.Create('Could not create a tournament identity');
   LeaveEngineQueue;
@@ -1068,6 +1080,7 @@ begin
   if FGrid<>nil then for Row:=1 to FGrid.RowCount-1 do
    if Copy(FGrid.Cells[TournamentColReason,Row],1,26)='Preparing engine instances' then FGrid.Cells[TournamentColReason,Row]:='';
   LeaveEngineQueue;
+  LogTimerTick(nil);
   FClosing := True;
   FRunning := False;
   if FTimer <> nil then
@@ -1160,7 +1173,8 @@ procedure TTournamentDialog.ClearTournamentGameRefs;
 begin
   FreeAndNil(FInstances);FInstanceGenerations:='';FInstanceError:='';FInstanceEvidenceAmended:=False;
   FGameRecords.Clear;
-  FLogEntries:=nil;
+  FLogTimer.Enabled:=False;FLogDirty:=False;
+  FLogEntries:=nil;FVisibleLevels:=nil;
   FEventLog.Clear;
   if FRunningGames = nil then
     Exit;
@@ -1409,6 +1423,7 @@ begin
   // Results may exist only in memory after a failed save. Keep them until the
   // current tournament has been saved successfully instead of discarding them.
   if IsRunning or (FStorageError <> '') then Exit;
+  FlushLog;
   HasRecords := False;
   for I := 0 to FGameRecords.Count - 1 do
     if TTournamentGameRecord(FGameRecords[I]).HasRecord or
@@ -2587,6 +2602,7 @@ begin
         EngineKeys.Add(EngineIdentityKey(TExternalEngineDefinition(FEngineCheckList.Items.Objects[I])));
       end;
 
+    Data.Add('event_log',TournamentEventsJson(FLogEntries));
     Games := TJSONArray.Create;
     Data.Add('games', Games);
     for I := 1 to FGrid.RowCount - 1 do
@@ -2610,6 +2626,7 @@ begin
       end;
 
     WriteTextFileAtomically(AFileName, TournamentDocumentText(Data));
+    FLogDirty:=False;FLogTimer.Enabled:=False;
     FFileName := ExpandFileName(AFileName);
     FPdnFileName := NextPdnFileName;
   finally
@@ -2632,10 +2649,12 @@ var
   Id: TGUID;
   Setup:TGameSetup;
   Ballot:TJSONObject;Positions:TJSONArray;RecordData:TJSONObject;
+  SavedEvents:TLogEvents;
   LoadLocks,OldLocks:TTournamentFileLocks;Publication:string;LoadReadOnly:Boolean;
 begin
   if IsRunning then
     Exit;
+  FlushLog;
   LoadLocks:=TTournamentFileLocks.Create;LoadReadOnly:=False;
   try
     try LoadLocks.Acquire(AFileName);
@@ -2644,6 +2663,7 @@ begin
   except LoadLocks.Free;raise;end;
   try
     Setup:=Default(TGameSetup);Setup.Variant:=FVariant;Setup.WhitePlayer:=pkHuman;Setup.BlackPlayer:=pkHuman;
+    SavedEvents:=ReadTournamentEvents(Data.Find('event_log'));
     Setup.StartingFEN:=Data.Get('starting_fen',FVariant.DefaultStartingFEN);
     Setup.TimeControl:=FProfile.DefaultClock;
     Setup.TimeControl.MovesPerPeriod:=Data.Get('moves_per_period',Setup.TimeControl.MovesPerPeriod);
@@ -2738,6 +2758,8 @@ begin
       end;
 
     ClearTournamentGameRefs;
+    FLogEntries:=SavedEvents;
+    RefreshLog;
     FInstanceGenerations:='';FInstanceEvidenceAmended:=Data.Get('instance_evidence_amended',False);
     if Data.Find('instance_generations')<>nil then begin
       if Data.Find('instance_generations').JSONType<>jtObject then raise EConvertError.Create('Invalid instance generation metadata');
@@ -2811,7 +2833,7 @@ begin
     FLoadingTournament := False;
     Data.Free;OldLocks.Free;
   end;
-  LogEvent('Loaded '+ExtractFileName(AFileName));
+  // Opening a tournament for inspection must leave its history unchanged.
   RefreshSprt;AutoSaveTournament;UpdateButtons;
   if Assigned(FOnTitleChanged) then FOnTitleChanged(Self);
 end;
@@ -3041,6 +3063,14 @@ begin
   UpdateButtons;
 end;
 
+procedure TTournamentDialog.FinishRefereeStop;
+begin
+  if FRefereeStopPending and (ActiveRunningGameCount=0) then begin
+    FRefereeStopPending:=False;
+    SummarizePlay;
+  end;
+end;
+
 procedure TTournamentDialog.StopRunningGames(ByReferee:Boolean);
 var
   AReason:string;
@@ -3089,6 +3119,7 @@ begin
     FGrid.Invalidate;
   if not FClosing then
     UpdateCrossTable;
+  FinishRefereeStop;
   AutoSaveTournament;
 end;
 
@@ -3180,6 +3211,7 @@ begin
     UpdateCrossTable;
     UpdateButtons;
   end;
+  FinishRefereeStop;
   if SaveNow then AutoSaveTournament;
 end;
 
@@ -3219,41 +3251,112 @@ end;
 procedure TTournamentDialog.MarkLogLine(Sender:TObject;Line:Integer;var Special:Boolean;Markup:TSynSelectedColor);
 const Colours:array[TLogSeverity] of TColor=(clGreen,clBlue,clRed);
 begin
-  if (Line<1) or (Line>Length(FLogEntries)) then Exit;
+  if (Line<1) or (Line>Length(FVisibleLevels)) then Exit;
   Special:=True;
-  Markup.Foreground:=Colours[FLogEntries[Line-1].Severity];
+  Markup.Foreground:=Colours[FVisibleLevels[Line-1]];
+end;
+
+// Only patch the last committed document. Pending edits in the controls must
+// not change the tournament settings or republish the PGN/PDN on a log tick.
+procedure TTournamentDialog.FlushLog;
+var Data:TJSONObject;
+begin
+  if not FLogDirty or FReadOnly or (FFileName='') then Exit;
+  FLogTimer.Enabled:=False;
+  if FFileLocks=nil then raise EInOutError.Create('Missing tournament file lock');
+  FFileLocks.Acquire(FFileName);
+  Data:=ReadTournamentDocument(FFileName,FProfile.FileFormat);
+  try
+    if Data.Get('tournament_id','')<>FTournamentId then
+      raise EInOutError.Create('Tournament identity changed while saving log');
+    Data.Elements['event_log']:=TournamentEventsJson(FLogEntries);
+    WriteTextFileAtomically(FFileName,TournamentDocumentText(Data));
+    FLogDirty:=False;
+  finally Data.Free;end;
+end;
+
+procedure TTournamentDialog.LogTimerTick(Sender:TObject);
+begin
+  if FLogTimer=nil then Exit;
+  FLogTimer.Enabled:=False;
+  try
+    FlushLog;
+  except
+    // Keep the dirty history for the next save. Do not log a recursive error.
+    on E:Exception do begin
+      FStorageError:='Could not save tournament log: '+E.Message;
+      if not FClosing and (Sender<>nil) then UpdateButtons;
+    end;
+  end;
+end;
+
+procedure TTournamentDialog.CreateLogFilters;
+var Level:TLogSeverity;LogPopup:TPopupMenu;
+begin
+  LogPopup:=FEventLog.PopupMenu;
+  LogPopup.Items.Add(NewLine);
+  for Level in TLogSeverity do begin
+    FLogFilters[Level]:=NewItem(LogLabels[Level],0,True,True,@ToggleLogFilter,0,'');
+    FLogFilters[Level].AutoCheck:=True;
+    LogPopup.Items.Add(FLogFilters[Level]);
+  end;
+end;
+
+procedure TTournamentDialog.ToggleLogFilter(Sender:TObject);
+begin
+  RefreshLog;
+end;
+
+procedure TTournamentDialog.AppendVisibleEvent(const Entry:TLogEvent);
+var N:Integer;Line:string;
+begin
+  if not FLogFilters[Entry.Severity].Checked then Exit;
+  N:=Length(FVisibleLevels);
+  SetLength(FVisibleLevels,N+1);
+  FVisibleLevels[N]:=Entry.Severity;
+  Line:=Entry.Timestamp+' ['+LogLabels[Entry.Severity]+'] '+Entry.MessageText;
+  if N=0 then FEventLog.Lines[0]:=Line else FEventLog.Lines.Add(Line);
+end;
+
+procedure TTournamentDialog.RefreshLog;
+var Entry:TLogEvent;
+begin
+  FEventLog.Lines.BeginUpdate;
+  try
+    FVisibleLevels:=nil;
+    FEventLog.Clear;
+    for Entry in FLogEntries do AppendVisibleEvent(Entry);
+  finally FEventLog.Lines.EndUpdate;end;
+  FEventLog.ClearUndo;
+  FEventLog.TopLine:=Max(1,FEventLog.Lines.Count-FEventLog.LinesInWindow+1);
 end;
 
 procedure TTournamentDialog.LogEvent(const AText:string;Severity:TLogSeverity);
-const Prefix:array[TLogSeverity] of string=('','Warning: ','Error: ');
-var Line:string;I,N:Integer;
+var N:Integer;
 begin
   if (FEventLog=nil) or (csDestroying in ComponentState) then Exit;
-  Line:=StringReplace(StringReplace(AText,#13,' ',[rfReplaceAll]),#10,' ',[rfReplaceAll]);
-  Line:=FormatDateTime('yyyy-mm-dd hh:nn:ss.zzz',Now)+' '+Prefix[Severity]+Line;
-  FEventLog.Lines.BeginUpdate;
-  try
-    if Length(FLogEntries)>=2000 then begin
-      Delete(FLogEntries,0,200);
-      for I:=1 to 200 do FEventLog.Lines.Delete(0);
-    end;
-    N:=Length(FLogEntries);
-    SetLength(FLogEntries,N+1);
-    FLogEntries[N].Text:=Line;
-    FLogEntries[N].Severity:=Severity;
-    if N=0 then FEventLog.Lines[0]:=Line else FEventLog.Lines.Add(Line);
-  finally FEventLog.Lines.EndUpdate;end;
+  N:=Length(FLogEntries);
+  SetLength(FLogEntries,N+1);
+  FLogEntries[N].Timestamp:=FormatDateTime('yyyy-mm-dd hh:nn:ss.zzz',Now);
+  FLogEntries[N].MessageText:=StringReplace(StringReplace(AText,#13,' ',[rfReplaceAll]),#10,' ',[rfReplaceAll]);
+  FLogEntries[N].Severity:=Severity;
+  if not FReadOnly then begin
+    FLogDirty:=True;
+    if not FClosing then FLogTimer.Enabled:=True;
+  end;
+  if not FLogFilters[Severity].Checked then Exit;
+  AppendVisibleEvent(FLogEntries[N]);
   FEventLog.ClearUndo;
   if not FEventLog.SelAvail then
     FEventLog.TopLine:=Max(1,FEventLog.Lines.Count-FEventLog.LinesInWindow+1);
 end;
 
 function TTournamentDialog.EventLogSnapshot:TJSONArray;
-var I:Integer;
+var Entry:TLogEvent;
 begin
   Result:=TJSONArray.Create;
   try
-    for I:=0 to High(FLogEntries) do Result.Add(FLogEntries[I].Text);
+    for Entry in FLogEntries do Result.Add(LogLine(Entry));
   except Result.Free;raise;end;
 end;
 
@@ -3608,6 +3711,7 @@ begin
     AutoSaveTournament;
   end;
 
+  FinishRefereeStop;
   UpdateCrossTable;
   if FRunning then
     StartPendingGames
@@ -3661,10 +3765,6 @@ begin
     Caption := Caption + ' - settings changed';
   if FStartStopButton <> nil then
   begin
-    if FRefereeStopPending and (ActiveRunningGameCount=0) then begin
-      FRefereeStopPending:=False;
-      SummarizePlay;
-    end;
     FStartStopButton.Enabled := (not FReadOnly) and (not FRunning) and (not FRefereeStopPending) and
       (not PendingInvalidatingChange) and (not TournamentPairingGridIsEmpty(FGrid));
     FStopButton.Enabled := (FRunning or (ActiveRunningGameCount>0)) and

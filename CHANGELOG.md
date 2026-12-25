@@ -4,6 +4,19 @@ ZGUI changes, newest first, starting from the GWDGUI 3.4 baseline.
 
 ## Unreleased
 
+### Tournament log filters — 2026-12-25
+
+- Chess and draughts tournament logs label messages [INFO], [WARNING] and
+  [ERROR]. Right-click to show or hide each type. The pane and text export
+  include all matching events. Filtering leaves JSON and CLI history intact.
+
+### Saved tournament logs — 2026-12-25
+
+- Chess and draughts tournaments save the complete event log in JSON, including
+  final summaries. Reloading restores timestamps and colours. Resuming play
+  appends to the same history. Older files without a log still open.
+- `query_tournament log=true` returns the complete history.
+
 ### Tournament diagnostics and terminal help — 2026-12-25
 
 - For chess and draughts, a confirmed engine crash during play now identifies
