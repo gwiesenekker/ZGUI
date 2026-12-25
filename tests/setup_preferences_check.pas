@@ -133,7 +133,7 @@ begin
 end;
 procedure PreferenceEditor;
 var D:TChooser;R:TReceiver;P,Q:TGuiPreferences;C:TScoreHistoryColor;L:TStringList;Role:TLogColor;
- I:Integer;
+ I:Integer;GameSize,TournamentSize:TComboBox;
 begin
  P:=DefaultGuiPreferences;
  for C:=Low(C) to High(C) do P.ScoreHistoryColors[C]:=RGBToColor(10+Ord(C),40,70);
@@ -156,6 +156,26 @@ begin
  D:=TChooser.Create(nil);R:=TReceiver.Create;
  try
   D.OnAccepted:=@R.Preferences;D.StartEdit(P);
+  GameSize:=TComboBox(D.FindComponent('LogFontSize0'));
+  TournamentSize:=TComboBox(D.FindComponent('LogFontSize1'));
+  Check((GameSize.Text='11 pt') and (TournamentSize.Text='<System size>'),'Stored and automatic sizes displayed');
+  GameSize.ItemIndex:=0;TournamentSize.Text:='17';
+  Button(D,'Save').Click;
+  Check((R.Prefs.LogFonts[lkGame].Size=0) and (R.Prefs.LogFonts[lkTournament].Size=17),'Automatic game and custom tournament sizes');
+  Check((R.Prefs.LogFonts[lkGame].Name=P.LogFonts[lkGame].Name) and
+    (R.Prefs.LogColors[lcRunner]=P.LogColors[lcRunner]),'System size leaves typeface and colours alone');
+  D.StartEdit(R.Prefs);
+  Check(TournamentSize.Text='17 pt','Custom size restored');
+  GameSize.ItemIndex:=GameSize.Items.IndexOf('12 pt');TournamentSize.ItemIndex:=0;
+  Button(D,'Save').Click;
+  Check((R.Prefs.LogFonts[lkGame].Size=12) and (R.Prefs.LogFonts[lkTournament].Size=0),'Preset game and automatic tournament sizes');
+  I:=R.Called;GuiTestConfirmationResult:=mrOK;
+  try
+    GameSize.Text:='0';Button(D,'Save').Click;
+    GameSize.Text:='9.5';Button(D,'Save').Click;
+    Check(R.Called=I,'Invalid sizes do not save');
+  finally GuiTestConfirmationResult:=0;end;
+  D.StartEdit(P);
   Check(TTabSheet(D.FindComponent('ScoreHistoryTab')).Caption='Score history','Dedicated preferences tab');
   for C:=Low(C) to High(C) do begin
    Check(TPanel(D.FindComponent('ScoreColorSwatch'+IntToStr(Ord(C)))).Caption='',

@@ -51,6 +51,10 @@ begin
    Check((Child.Constraints.MaxWidth>0) and (TEdit(Child).MaxLength=0),
     Path+' numeric presentation is bounded without truncating accepted input');
   end;
+  if (Child.Name='LogFontSize0') or (Child.Name='LogFontSize1') then begin
+   W:=MeasureGuiText('<System size>',Child.Font).cx+MeasureGuiText('Ag',Child.Font).cy;
+   Check(Child.Width>=W+MeasureGuiText('M',Child.Font).cx,Path+' fits system size plus dropdown arrow');
+  end;
   if Child.Name='TournamentStartingFEN' then begin
    W:=MeasureGuiText(TEdit(Child).Text,Child.Font).cx+MeasureGuiText('MM',Child.Font).cx;
    Check(Child.Width>=W,Path+' complete starting FEN plus margin');

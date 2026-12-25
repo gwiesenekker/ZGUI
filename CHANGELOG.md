@@ -4,6 +4,12 @@ ZGUI changes, newest first, starting from the GWDGUI 3.4 baseline.
 
 ## Unreleased
 
+### Log size dropdowns — 2026-12-25
+
+- In Preferences > Logs, choose `<System size>`, select a preset or type a
+  point size independently for the game and tournament logs. Returning to
+  the system size preserves the typeface and colours for chess and draughts.
+
 ### Log font sizes — 2026-12-25
 
 - The game and tournament logs now default to the interface font size in

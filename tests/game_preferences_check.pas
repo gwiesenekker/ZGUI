@@ -52,14 +52,18 @@ begin
     R:=TReceiver.Create;D:=TPreferencesForm.Create(nil);D.OnGamesAccepted:=@R.Accepted;
     D.StartGameEdits(Edits,'chess');D.Show;Application.ProcessMessages;
     Selector:=TComboBox(D.FindComponent('PreferencesGameSelector'));
+    TComboBox(D.FindComponent('LogFontSize0')).Text:='17 pt';
     Bold:=TCheckBox(D.FindComponent('NotationBold0'));Bold.Checked:=not Bold.Checked;
     Selector.ItemIndex:=1;Selector.OnChange(Selector);
     Bold.Checked:=not Bold.Checked;
+    TComboBox(D.FindComponent('LogFontSize1')).Text:='19';
     Selector.ItemIndex:=0;Selector.OnChange(Selector);
     Check(Bold.Checked<>A.NotationStyles[TNotationStyle(0)].Bold,'Chess draft survives section changes');
     TButton(D.FindComponent('PreferencesApply')).Click;
     Check(R.Count=2,'One Save accepts both changed sections');
     LoadGuiPreferences(A,'chess');LoadGuiPreferences(B,'draughts');
+    Check((A.LogFonts[lkGame].Size=17) and (A.LogFonts[lkTournament].Size=0) and
+      (B.LogFonts[lkGame].Size=0) and (B.LogFonts[lkTournament].Size=19),'Independent sizes survive game switches and save');
     Check(A.NotationStyles[TNotationStyle(0)].Bold<>Edits[0].Preferences.NotationStyles[TNotationStyle(0)].Bold,'Chess draft saved');
     Check(B.NotationStyles[TNotationStyle(0)].Bold<>Edits[1].Preferences.NotationStyles[TNotationStyle(0)].Bold,'Draughts draft saved');
     Bold.Checked:=not Bold.Checked;Selector.ItemIndex:=1;Selector.OnChange(Selector);
