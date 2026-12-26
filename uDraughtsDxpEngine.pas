@@ -1241,7 +1241,7 @@ end;
 
 function TDxpEngine.GameOptions: string;
 begin
-  Result:=GameOptionHashes(FParams,eekDxp);
+  Result:=GameOptionValues(FParams,eekDxp);
 end;
 
 function TDxpEngine.ProtocolName: string;

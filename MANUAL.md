@@ -1100,12 +1100,21 @@ You can rename a registered engine. ZGUI checks the other identity fields,
 updates the tournament labels and logs the rename. The pairing keeps its
 original keys so an existing CLI session and SPRT comparison still work.
 
-After both engines start, ZGUI saves fingerprints of individual options
-for each side in the game record. It uses UCI game settings, Hub parameters
-and registered DXP parameters. It logs a warning naming changed options
-and the previous game when it detects a difference. The fingerprints omit
-GUI controls and do not capture changes to executable or data file contents.
-Older games without fingerprints cannot be checked.
+After both engines start, the tournament JSON records each side's options in
+`white_options` and `black_options`. Values are plain text strings. ZGUI uses
+the UCI settings sent for the game, Hub parameters and registered DXP parameters.
+If an engine's options change, the log compares them with its previous game,
+even when the colours have swapped. For example, you might see
+`Logger options changed since game 1: Hash 16 → 77 (game 2)`.
+
+These records exclude GUI settings, environment overrides, button actions
+and options whose names suggest passwords, licence keys, tokens or similar
+credentials. This name check cannot recognise every private value. Review the
+file before sharing it, particularly for paths or custom text options.
+The comparison does not inspect the contents of executable or data files.
+
+Older games with option fingerprints can still be compared, but their
+warnings only name the changed options. Games with no option record are skipped.
 
 **Mixed engine options** means that at least one of the two selected engines
 used different settings across games with results against the other engine.
@@ -2306,7 +2315,7 @@ engine1 aggregate and `pairs` array. Omitted or false leaves the response unchan
 | --- | --- |
 | `available`, `model` | Availability and `paired-logistic-v1` (paired logistic-Elo GSPRT). An unavailable report contains `reason`. |
 | `candidate_key`, `baseline_key` | Original pairing identities selected in the pane, retained across renames. |
-| `mixed_options` | True when the selected opponents' scored games show different option fingerprints for the same engine. Older games without fingerprints cannot establish a change. |
+| `mixed_options` | True when the selected opponents' scored games show different settings for the same engine. Older fingerprints are supported. Games without recorded options cannot establish a change. |
 | `elo0`, `elo1`, `alpha`, `beta`, `mode` | Current design and provenance, described in section 7.7. |
 | `counts` | Five counts in pair-score order: 0, 0.5, 1, 1.5, 2. Only the decision sample counts. |
 | `pairs_total`, `pairs_complete`, `pairs_included`, `prefix_complete` | Scheduled, complete, included and contiguous-complete-prefix pair counts. |
@@ -2440,6 +2449,8 @@ keep the current identity. Stopped tournaments pick up updated options on
 the next **Play** when the saved engine identities still match. Use a new
 tournament to benchmark a different configuration separately.
 
+For updates, ZGUI checks whether the engine is busy before validating option
+names or values. Inspection and `dry_run=true` remain available.
 Updates are refused with `BUSY` while the engine is reserved by a game or
 annotator, while a running/stopping tournament references it (including its
 adjudicator), or while the Engines dialog holds its settings. The JSON

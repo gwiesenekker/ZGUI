@@ -107,7 +107,7 @@ begin
 end;
 function TUciEngine.GameOptions: string;
 begin
-  Result:=GameOptionHashes(FOptions,eekUci);
+  Result:=GameOptionValues(FOptions,eekUci);
 end;
 
 function TUciEngine.ProtocolName: string;

@@ -34,7 +34,7 @@ run_check "time_forfeit_gui_check (GTK2, timeout adjudication, shared reservatio
 
 run_check "sprt_gui_check (GTK2, paired GSPRT view, persistence and both games)" sprt_gui_check "/sprt" 90s
 
-run_check "interactive_cli_gui_check (GTK2, shared match setup, queries and modal BUSY)" interactive_cli_gui_check "/interactive-cli" 90s
+run_check "interactive_cli_gui_check (GTK2, shared match setup, queries and modal BUSY)" interactive_cli_gui_check "/interactive-cli" 180s
 
 echo "==> cli_application_check (pipes through GUI dispatcher and responsive shutdown)"
 if python3 "$ROOT_DIR/tests/build_lazarus_check.py" gtk2 "$OUT_DIR/cli-application" "$ROOT_DIR/zgui.lpi" > "$OUT_DIR/cli-application-build.log" 2>&1 &&

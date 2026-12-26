@@ -4,6 +4,16 @@ ZGUI changes, newest first, starting from the GWDGUI 3.4 baseline.
 
 ## Unreleased
 
+### Tournament option history and CLI updates — 2026-12-26
+
+- Chess and draughts tournaments save readable engine option values by
+  colour. Warnings show the previous and current values, such as
+  `Hash 16 → 77`. Older fingerprints still work for change detection and SPRT.
+- Option records omit environment overrides, GUI settings, buttons and
+  options with recognised credential names.
+- `configure_engine` reports why an engine is busy before checking proposed
+  option values. Inspection and dry runs stay available.
+
 ### Consistent error messages — 2026-12-25
 
 - Chess and draughts tournaments share validation messages for fixed depth,

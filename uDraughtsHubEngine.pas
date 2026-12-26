@@ -783,7 +783,7 @@ end;
 
 function THubEngine.GameOptions: string;
 begin
-  Result:=GameOptionHashes(FParams,eekHub);
+  Result:=GameOptionValues(FParams,eekHub);
 end;
 
 function THubEngine.ProtocolName: string;

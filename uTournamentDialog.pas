@@ -1555,32 +1555,11 @@ begin
       GameRecord(FGrid.Row).Diagnostics);
 end;
 
-function ChangedOptionNames(const Previous, Current:string):string;
-var A,B:TJSONObject; I:Integer;
-  procedure IncludeName(const Name:string);
-  begin
-    if Result<>'' then Result+=', ';
-    Result+=Name;
-  end;
-begin
-  Result:='';
-  A:=TJSONObject(GetJSON(Previous));
-  B:=TJSONObject(GetJSON(Current));
-  try
-    for I:=0 to A.Count-1 do
-      if (B.Find(A.Names[I])=nil) or (A.Items[I].AsJSON<>B.Find(A.Names[I]).AsJSON) then
-        IncludeName(A.Names[I]);
-    for I:=0 to B.Count-1 do
-      if A.Find(B.Names[I])=nil then IncludeName(B.Names[I]);
-  finally B.Free;A.Free;end;
-end;
-
 procedure TTournamentDialog.CaptureGameOptions(Row:Integer; AGame:TObject);
 var R:TTournamentGameRecord; Game:TRunningGame; I:Integer;
-  procedure CompareLast(const Key,Name,Current:string);
-  var Previous,Changed:string; Last,J:Integer; Other:TTournamentGameRecord; Latest:Int64;
+  procedure CompareLast(const Key,Name:string;const Current:TRecordedOptions);
+  var Previous:TRecordedOptions;Changed:string; Last,J:Integer; Other:TTournamentGameRecord; Latest:Int64;
   begin
-    if Current='' then Exit;
     Last:=0;Latest:=0;
     for J:=1 to FGameRecords.Count do begin
       Other:=GameRecord(J);
@@ -1590,8 +1569,8 @@ var R:TTournamentGameRecord; Game:TRunningGame; I:Integer;
       else Continue;
       Last:=J;Latest:=Other.LaunchOrder;
     end;
-    if (Last=0) or (Previous='') or (Previous=Current) then Exit;
-    Changed:=ChangedOptionNames(Previous,Current);
+    if Last=0 then Exit;
+    Changed:=ChangedOptions(Previous,Current);
     if Changed<>'' then LogEvent(Format('%s options changed since game %d: %s (game %d)',
       [Name,Last,Changed,Row]),lsWarning);
   end;
@@ -1602,8 +1581,8 @@ begin
   // Reschedules and concurrent games need not initialize in grid order.
   for I:=1 to FGameRecords.Count do R.LaunchOrder:=Max(R.LaunchOrder,GameRecord(I).LaunchOrder);
   Inc(R.LaunchOrder);
-  R.WhiteOptions:=Game.GameOptions(gsWhite);
-  R.BlackOptions:=Game.GameOptions(gsBlack);
+  R.WhiteOptions:=RecordOptions(Game.GameOptions(gsWhite));
+  R.BlackOptions:=RecordOptions(Game.GameOptions(gsBlack));
   CompareLast(R.WhiteEngineKey,FGrid.Cells[TournamentColWhite,Row],R.WhiteOptions);
   CompareLast(R.BlackEngineKey,FGrid.Cells[TournamentColBlack,Row],R.BlackOptions);
 end;
@@ -2119,11 +2098,11 @@ begin
       if (I>=FGameRecords.Count) or not TournamentResultIsKnown(Rows[I].Outcome) then Continue;
       R:=GameRecord(I+1);
       if Rows[I].WhiteKey=C.CandidateKey then begin
-        CompareOptions(CandidateOptions,R.WhiteOptions);
-        CompareOptions(BaselineOptions,R.BlackOptions);
+        CompareOptions(CandidateOptions,R.WhiteOptions.Signature);
+        CompareOptions(BaselineOptions,R.BlackOptions.Signature);
       end else begin
-        CompareOptions(CandidateOptions,R.BlackOptions);
-        CompareOptions(BaselineOptions,R.WhiteOptions);
+        CompareOptions(CandidateOptions,R.BlackOptions.Signature);
+        CompareOptions(BaselineOptions,R.WhiteOptions.Signature);
       end;
     end;
   FSprtAmended:=FSprtAmended or FMixedOptions;

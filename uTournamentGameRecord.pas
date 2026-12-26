@@ -6,6 +6,10 @@ type
   TPlayEvent=(peNone,peLaunchFailed,peRetryPending,peRecovered,peRetryFailed,
     peRefereeStop,pePlayError);
   TLaunchRetry = (lrNone,lrScheduled,lrSucceeded,lrFailed);
+  TRecordedOptions = record
+    Values:string; // JSON string values, absent in legacy records.
+    Signature:string; // Comparable with legacy option hashes, cached for SPRT.
+  end;
   TTournamentGameRecord = class
   private
     FInterruption:TGameInterruption;
@@ -22,7 +26,7 @@ type
     FHistory: TJSONArray;
     function CurrentJson: TJSONObject;
   public
-    WhiteOptions,BlackOptions:string;
+    WhiteOptions,BlackOptions:TRecordedOptions;
     LaunchOrder:Int64;
     WhiteOriginalId,BlackOriginalId:string;
     PlayEvent:TPlayEvent; // Current play session only.
@@ -56,8 +60,89 @@ type
     property ManualResult: string read FManualResult;
     property PlayedResult: string read FPlayedResult;
   end;
+function RecordOptions(const Values:string):TRecordedOptions;
+function ChangedOptions(const Previous,Current:TRecordedOptions):string;
 implementation
-uses JSONParser,Classes, SysUtils, StrUtils, uDraughtsPdn, uPdnText, uTournamentStorage, uChessTournamentNotation;
+uses uEngineParamsJson,SHA1,JSONParser,Classes, SysUtils, StrUtils, uDraughtsPdn, uPdnText, uTournamentStorage, uChessTournamentNotation;
+
+// Keep the comparison key in memory. An older game may only have that key.
+function OptionsFromJson(Data:TJSONObject;Legacy:Boolean):TRecordedOptions;
+var Keys:TStringList;Hashes,Values:TJSONObject;I:Integer;Name,Value:string;
+begin
+  Result:=Default(TRecordedOptions);
+  Keys:=TStringList.Create;
+  Hashes:=TJSONObject.Create;Values:=TJSONObject.Create;
+  try
+    Keys.Sorted:=True;
+    for I:=0 to Data.Count-1 do
+      if not PrivateOptionName(Data.Names[I]) then Keys.Add(Data.Names[I]);
+    for I:=0 to Keys.Count-1 do begin
+      Name:=Keys[I];
+      Value:=Data.Strings[Name];
+      if not Legacy then begin
+        Values.Add(Name,Value);
+        Value:=SHA1Print(SHA1String(Value));
+      end;
+      Hashes.Add(Name,Value);
+    end;
+    Result.Signature:=Hashes.AsJSON;
+    if not Legacy then Result.Values:=Values.AsJSON;
+  finally Values.Free;Hashes.Free;Keys.Free;end;
+end;
+
+function RecordOptions(const Values:string):TRecordedOptions;
+var Data:TJSONObject;
+begin
+  Data:=TJSONObject(GetJSON(Values));
+  try Result:=OptionsFromJson(Data,False);finally Data.Free;end;
+end;
+
+function LoadOptions(RecordData:TJSONObject;const Side:string):TRecordedOptions;
+var Data:TJSONObject;
+begin
+  if RecordData.Find(Side+'_options',Data) then Exit(OptionsFromJson(Data,False));
+  if RecordData.Find(Side+'_option_hashes',Data) then Exit(OptionsFromJson(Data,True));
+  Result:=Default(TRecordedOptions);
+end;
+
+procedure SaveOptions(Data:TJSONObject;const Side:string;const Options:TRecordedOptions);
+begin
+  if Options.Values<>'' then Data.Add(Side+'_options',GetJSON(Options.Values))
+  else if Options.Signature<>'' then Data.Add(Side+'_option_hashes',GetJSON(Options.Signature));
+end;
+
+function ChangedOptions(const Previous,Current:TRecordedOptions):string;
+var A,B:TJSONObject; I:Integer; ShowValues:Boolean;
+  function DisplayValue(V:TJSONData):string;
+  begin
+    if V=nil then Exit('(absent)');
+    Result:=V.AsString;
+    if (Result='') or (Pos(#10,Result)>0) or (Pos(#13,Result)>0) then Result:=V.AsJSON;
+  end;
+  procedure IncludeName(const Name:string);
+  begin
+    if Result<>'' then Result+=', ';
+    Result+=Name;
+    if ShowValues then Result+=' '+DisplayValue(A.Find(Name))+' → '+DisplayValue(B.Find(Name));
+  end;
+begin
+  Result:='';
+  if (Previous.Signature='') or (Current.Signature='') or (Previous.Signature=Current.Signature) then Exit;
+  ShowValues:=(Previous.Values<>'') and (Current.Values<>'');
+  A:=nil;B:=nil;
+  try
+    if ShowValues then begin
+      A:=TJSONObject(GetJSON(Previous.Values));B:=TJSONObject(GetJSON(Current.Values));
+    end else begin
+      A:=TJSONObject(GetJSON(Previous.Signature));B:=TJSONObject(GetJSON(Current.Signature));
+    end;
+    for I:=0 to A.Count-1 do
+      if (B.Find(A.Names[I])=nil) or (A.Items[I].AsString<>B.Find(A.Names[I]).AsString) then
+        IncludeName(A.Names[I]);
+    for I:=0 to B.Count-1 do
+      if A.Find(B.Names[I])=nil then IncludeName(B.Names[I]);
+  finally B.Free;A.Free;end;
+end;
 
 constructor TTournamentGameRecord.Create;
 begin
@@ -93,8 +178,8 @@ begin
   Result.Add('white_original_id',WhiteOriginalId);
   Result.Add('black_original_id',BlackOriginalId);
   if LaunchOrder>0 then Result.Add('launch_order',LaunchOrder);
-  if WhiteOptions<>'' then Result.Add('white_option_hashes',GetJSON(WhiteOptions));
-  if BlackOptions<>'' then Result.Add('black_option_hashes',GetJSON(BlackOptions));
+  SaveOptions(Result,'white',WhiteOptions);
+  SaveOptions(Result,'black',BlackOptions);
   if FInterruption.Kind<>ikNone then begin
     Info:=TJSONObject.Create;
     Result.Add('interruption',Info);
@@ -155,8 +240,8 @@ begin
   WhiteOriginalId:=Data.Get('white_original_id',AGame.Get('white',''));
   BlackOriginalId:=Data.Get('black_original_id',AGame.Get('black',''));
   LaunchOrder:=Data.Get('launch_order',Int64(0));
-  if Data.Find('white_option_hashes',Info) then WhiteOptions:=Info.AsJSON;
-  if Data.Find('black_option_hashes',Info) then BlackOptions:=Info.AsJSON;
+  WhiteOptions:=LoadOptions(Data,'white');
+  BlackOptions:=LoadOptions(Data,'black');
   FWhiteEngineKey := Data.Get('white_engine_key', FWhiteEngineKey);
   FBlackEngineKey := Data.Get('black_engine_key', FBlackEngineKey);
   FCrashed:=Data.Get('crashed',False);
@@ -216,7 +301,7 @@ procedure TTournamentGameRecord.Reschedule;
 begin
   if HasRecord then
     FHistory.Add(CurrentJson);
-  WhiteOptions:='';BlackOptions:='';LaunchOrder:=0;
+  WhiteOptions:=Default(TRecordedOptions);BlackOptions:=Default(TRecordedOptions);LaunchOrder:=0;
   Inc(FAttempt);
   { A manual replay must neither count as a retry nor erase a past outcome. }
   if FLaunchRetry=lrScheduled then FLaunchRetry:=lrNone;

@@ -40,34 +40,43 @@ procedure SaveEngineParamsToJson(const AFileName, ASection: string;
 procedure SaveEngineDefinitionParams(AEngine: TExternalEngineDefinition;
   const AParams: TEngineParamArray);
 
-function GameOptionHashes(const Params:TEngineParamArray; Kind:TExternalEngineKind):string;
+function PrivateOptionName(const Name:string):Boolean;
+function GameOptionValues(const Params:TEngineParamArray; Kind:TExternalEngineKind):string;
 
 implementation
 
-uses SHA1, uAtomicFile,uEngineFeatureFlags,
+uses uAtomicFile,uEngineFeatureFlags,
   Classes, FPJSON, JSONParser, SysUtils;
 
-// Keep option names for diagnostics, without publishing arbitrary option values.
-function GameOptionHashes(const Params:TEngineParamArray; Kind:TExternalEngineKind):string;
-var Names:TStringList; Data:TJSONObject; I:Integer; P:TEngineParam;
+// Normalise common option-name spellings, e.g. API_Key and Licence Key.
+function PrivateOptionName(const Name:string):Boolean;
+var Key:string; C:Char;
 begin
-  Names:=TStringList.Create;
+  if SameText(Copy(Name,1,4),'gui-') then Exit(True);
+  Key:='';
+  for C in LowerCase(Name) do if C in ['a'..'z','0'..'9'] then Key+=C;
+  Result:=(Pos('password',Key)>0) or (Pos('passwd',Key)>0) or
+    (Pos('passphrase',Key)>0) or (Pos('secret',Key)>0) or
+    (Pos('token',Key)>0) or (Pos('credential',Key)>0) or
+    (Pos('license',Key)>0) or (Pos('licence',Key)>0) or
+    (Pos('apikey',Key)>0) or (Pos('privatekey',Key)>0) or
+    (Pos('accesskey',Key)>0) or (Pos('authkey',Key)>0) or (Key='key') or (Key='pwd');
+end;
+
+function GameOptionValues(const Params:TEngineParamArray; Kind:TExternalEngineKind):string;
+var Data:TJSONObject; I:Integer; P:TEngineParam;
+begin
   Data:=TJSONObject.Create;
   try
-    Names.Sorted:=True;
     for I:=0 to High(Params) do begin
       P:=Params[I];
-      if SameText(P.ParamType,'button') or SameText(Copy(P.Name,1,4),'gui-') then Continue;
+      if SameText(P.ParamType,'button') or PrivateOptionName(P.Name) then Continue;
       if (Kind=eekHub) and not EngineParamShouldSendToHub(P.Name) then Continue;
-      Names.AddObject(P.Name,TObject(PtrInt(I)));
-    end;
-    for I:=0 to Names.Count-1 do begin
-      P:=Params[PtrInt(Names.Objects[I])];
       if (Kind=eekUci) and SameText(P.ParamType,'check') then P.Value:=LowerCase(P.Value);
-      Data.Add(P.Name,SHA1Print(SHA1String(P.Value)));
+      Data.Add(P.Name,P.Value);
     end;
     Result:=Data.AsJSON;
-  finally Data.Free;Names.Free;end;
+  finally Data.Free;end;
 end;
 
 function EngineHasFeatureFlag(const AParams:TEngineParamArray;const Flag:string):Boolean;

@@ -116,6 +116,9 @@ begin
  J:=Response('configure_engine engine="'+EngineRegistrationName(Engine)+'" feature_flags=''[]''','ERROR','BUSY');
  try Check(J.Get('message','')=Reason,'CLI returns the GUI reservation reason: '+J.AsJSON);
  finally J.Free;end;
+ J:=Response('configure_engine engine="'+EngineRegistrationName(Engine)+'" options=''{"UnknownOption":1}''','ERROR','BUSY');
+ try Check(J.Get('message','')=Reason,'Busy takes precedence over option validation');
+ finally J.Free;end;
 end;
 procedure Pump;
 begin Application.ProcessMessages;Main.TestDrainGuiEvents(True);Sleep(10);end;
@@ -252,10 +255,21 @@ var J,Doc,First,Second:TJSONObject; D:TTournamentDialog; Grid:TStringGrid;
     finally Draft.Free;end;
   end;
   procedure PlayThenStop;
-  var I:Integer;
+  var I:Integer;Start:QWord;History:TListBox;Game:TRunningGame;
   begin
-    for I:=1 to 60 do Pump;
-    StopByCli(Id,D);
+    History:=TListBox(Main.FindComponent('GameHistoryList'));
+    Start:=GetTickCount64;
+    repeat
+      Pump;
+      for I:=0 to History.Count-1 do if History.Items.Objects[I] is TRunningGame then begin
+        Game:=TRunningGame(History.Items.Objects[I]);
+        if (Game.TournamentOwner=D) and Game.IsEngineReservationActive and Game.EnginesReady then begin
+          StopByCli(Id,D);
+          Exit;
+        end;
+      end;
+    until GetTickCount64-Start>10000;
+    Check(False,'Both engines must initialize before checking recorded options');
   end;
 begin
   J:=Response('run_tournament engine1="CLI Chess 0" engine2="CLI Chess 1" fixed_depth=7','OK');
@@ -275,9 +289,10 @@ begin
   try
     First:=Doc.Arrays['games'].Objects[0].Objects['record'];
     Second:=Doc.Arrays['games'].Objects[1].Objects['record'];
-    Check(First.Objects['white_option_hashes'].Strings['Hash']<>
-      Second.Objects['black_option_hashes'].Strings['Hash'],'Actual UCI settings recorded by colour');
-    Check(Pos('options changed since game 1: Hash',Doc.Arrays['event_log'].AsJSON)>0,'Hash change logged');
+    Check((First.Objects['white_options'].Strings['Hash']='16') and
+      (Second.Objects['black_options'].Strings['Hash']='77') and
+      (First.Find('white_option_hashes')=nil),'Actual UCI settings recorded by colour');
+    Check(Pos('options changed since game 1: Hash 16 → 77',Doc.Arrays['event_log'].AsJSON)>0,'Hash change logged');
     Check(Pos('is now called Renamed',Doc.Arrays['event_log'].AsJSON)>0,'Rename logged');
   finally Doc.Free;end;
   Rename('CLI Chess 0');

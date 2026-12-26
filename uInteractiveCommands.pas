@@ -102,6 +102,10 @@ begin
   Names.Add('options');Names.Add('environment');Names.Add('feature_flags');
   for I:=0 to Names.Count-1 do if Cmd.HasArgument(Names[I]) then AddField(Names[I],GetJSON(Cmd[Names[I]]));
   Mutating:=Patch.Count>0;
+  if Mutating and not DryRun then begin
+   Reason:=BusyReason(Engine);
+   if Reason<>'' then Fail('BUSY',Reason);
+  end;
   if Engine.RegistrationProblem<>'' then Fail('CONFIGURE',Engine.RegistrationProblem);
   if Mutating and (EngineExecutableProblem(Engine)<>'') then Fail('CONFIGURE',EngineExecutableProblem(Engine));
   if Engine.Kind=eekUci then Section:='uci' else if Engine.Kind=eekHub then Section:='hub' else Section:='dxp';
@@ -118,8 +122,6 @@ begin
   end;
   ValidateEngineConfiguration(Engine,Params);
   if Mutating and not DryRun then begin
-   Reason:=BusyReason(Engine);
-   if Reason<>'' then Fail('BUSY',Reason);
    try SaveEngineConfiguration(EnginesJsonFileName,Engines,Engine,Params);
    except on E:Exception do Fail('STORAGE',E.Message);end;
   end;

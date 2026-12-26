@@ -154,7 +154,20 @@ var
   Value: string;
   Y,M,D:Integer;
   DateValue:TDateTime;
+  procedure CheckOptions(const Field:string);
+  var Options:TJSONObject;J:Integer;
+  begin
+    CheckField(Data,Field,[jtObject]);
+    if Data.Find(Field,Options) then
+      for J:=0 to Options.Count-1 do
+        if Options.Items[J].JSONType<>jtString then
+          raise EConvertError.Create('Invalid tournament option value in '+Field);
+  end;
 begin
+  CheckOptions('white_options');
+  CheckOptions('black_options');
+  CheckOptions('white_option_hashes');
+  CheckOptions('black_option_hashes');
   CheckInteger(Data, 'attempt', 1);
   CheckField(Data, 'pdn', [jtString]);
   CheckField(Data, 'starting_fen', [jtString]);

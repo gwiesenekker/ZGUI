@@ -1,7 +1,7 @@
 program chess_tournament_record_check;
 {$mode objfpc}{$H+}
 uses {$IFDEF UNIX}cthreads,{$ENDIF} Classes,SysUtils,FPJSON,JSONParser,uTournamentResults,
- uTournamentModel,uTournamentPairing,uTournamentStorage,uTournamentGameRecord,uGameSetupTypes,
+ uTournamentModel,uTournamentPairing,uTournamentStorage,uTournamentGameRecord,uGameSetupTypes,uEngineParamsJson,uEngineRegistry,
  uGameTreePdn,uChessPosition,uChessPgn,uGameTree,uGameTreeActor;
 var Checks:Integer=0;FileName,Projection:string;V:TChessVariant;
 procedure Check(B:Boolean;const S:string);
@@ -81,6 +81,44 @@ begin
    (Pos('[SetUp "1"]',S)>0) and (Pos('0 37',S)>0),'Standings-only PGN uses existing exporter and custom root');
  finally W.Free;Actor.Free;Rec.Free;end;
 end;
+procedure OptionHistory;
+var Params:TEngineParamArray;Current,Other:TRecordedOptions;Rec:TTournamentGameRecord;
+    Game,Data,Stored:TJSONObject;Kind:TExternalEngineKind;Values:string;
+begin
+  Params:=nil;
+  AddOrUpdateParam(Params,'Hash','spin','16',False);
+  AddOrUpdateParam(Params,'gui-environment','string','private',False);
+  AddOrUpdateParam(Params,'Licence Key','string','private',False);
+  AddOrUpdateParam(Params,'API_Key','string','private',False);
+  AddOrUpdateParam(Params,'Password','string','private',False);
+  AddOrUpdateParam(Params,'Reset','button','private',False);
+  for Kind in TExternalEngineKind do begin
+    Values:=GameOptionValues(Params,Kind);
+    Check((Pos('private',Values)=0) and (Pos('16',Values)>0),'Omit credentials, buttons and environment');
+  end;
+  Current:=RecordOptions(Values);
+  Other:=RecordOptions('{"Hash":"77"}');
+  Check(ChangedOptions(Current,RecordOptions('{"Hash":"16","API key":"private"}'))='','Private options ignored on reload');
+  Check(ChangedOptions(Current,Other)='Hash 16 → 77','Plain change');
+  Check(ChangedOptions(Current,RecordOptions('{}'))='Hash 16 → (absent)','Removed option');
+  Check(ChangedOptions(RecordOptions('{}'),Current)='Hash (absent) → 16','Added option');
+  Check(ChangedOptions(RecordOptions('{"x":"1","y":"2"}'),RecordOptions('{"y":"2","x":"1"}'))='','Order independent');
+  Game:=TJSONObject.Create;Rec:=TTournamentGameRecord.Create;
+  try
+    Data:=TJSONObject.Create;Game.Add('record',Data);
+    Data.Add('white_option_hashes',TJSONObject.Create(['Hash','1574bddb75c78a6fd2251d61e2993b5146201319']));
+    Rec.LoadFromJson(Game);
+    Check(ChangedOptions(Rec.WhiteOptions,Current)='','Same legacy settings do not trigger mixed options');
+    Check(ChangedOptions(Rec.WhiteOptions,Other)='Hash','Legacy changes show only the name');
+    Rec.BlackOptions:=Other;
+    Stored:=Rec.ToJson;
+    try
+      Check((Stored.Find('white_options')=nil) and (Stored.Find('white_option_hashes')<>nil) and
+        (Stored.Objects['black_options'].Strings['Hash']='77'),'Older settings preserved alongside new values');
+    finally Stored.Free;end;
+  finally Rec.Free;Game.Free;end;
+end;
+
 procedure DepthDiagnostics;
 var Expected,Actual:string;Doc:TJSONObject;
 begin
@@ -119,7 +157,7 @@ begin
 end;
 begin
  FileName:=GetTempFileName(GetTempDir(False),'chess-tour');V:=TChessVariant.Create;
- try ResultsAndPairings;Records;Storage;DepthDiagnostics;
+ try ResultsAndPairings;Records;Storage;DepthDiagnostics;OptionHistory;
   if ParamStr(1)<>'' then begin
    with TStringList.Create do try Text:=Projection;SaveToFile(ParamStr(1));finally Free;end;
   end;
