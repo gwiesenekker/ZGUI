@@ -2,7 +2,7 @@
 
 ZGUI changes, newest first, starting from the GWDGUI 3.4 baseline.
 
-## Unreleased
+## 1.4 — 2026-12-26
 
 ### Adaptive tournament concurrency — 2026-12-26
 

@@ -77,7 +77,7 @@ if len(sys.argv)>1:
     env=os.environ.copy();env.pop('DISPLAY',None);env.pop('WAYLAND_DISPLAY',None)
     result=subprocess.run([sys.argv[1],'--version'],env=env,capture_output=True,timeout=5)
     assert result.returncode==0,(result.returncode,result.stderr)
-    assert re.fullmatch(rb'1\.3-[0-9a-f]{7}\r?\n',result.stdout),result.stdout
+    assert re.fullmatch(rb'1\.4-[0-9a-f]{7}\r?\n',result.stdout),result.stdout
     assert not result.stderr,result.stderr
     def help_text(*args):
         reply=subprocess.run([sys.argv[1],*args],env=env,capture_output=True,timeout=5)
