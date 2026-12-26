@@ -1265,7 +1265,10 @@ Native Windows QA is still needed for this feature.
 Reservations apply across all tournaments, ordinary games and annotators. A busy
 row identifies its engine and the tournament using it. Competing tournaments use
 **oldest-waiting-first** allocation: a waiting turn keeps its place through timer
-updates. Both engines must be available together. After starting one game, that
+updates. After a game starts or finishes, the tab waits one second before
+launching another game. If several delays expire between updates, the earliest
+eligible turn goes first. Ties follow queue registration order.
+Both engines must be available together. After starting one game, that
 tournament rejoins behind existing waiters for its next game. A younger turn
 normally cannot take an engine needed by an older waiting turn. If that older
 turn cannot start because one of its engines is already in use, one younger game

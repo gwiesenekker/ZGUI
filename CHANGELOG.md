@@ -4,6 +4,12 @@ ZGUI changes, newest first, starting from the GWDGUI 3.4 baseline.
 
 ## Unreleased
 
+### Tournament scheduling — 2026-12-26
+
+- Chess and draughts tournaments competing for the same engines now get
+  their turns in order of eligibility even when several one-second delays
+  expire between GUI updates. Equal times use queue registration order.
+
 ### Tournament tab backgrounds — 2026-12-26
 
 - On Linux, tournament buttons and dropdowns now blend into the tab

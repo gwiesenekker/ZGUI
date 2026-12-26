@@ -3,7 +3,7 @@ program tournament_tabs_check;
 uses {$IFDEF UNIX}cthreads,{$ENDIF} uEngineInstallationFixture, Interfaces,uGuiLayoutTestWatch,
   {$IFDEF LCLgtk2}Gtk2,Gtk2Proc,Graphics,{$ENDIF} Forms,Classes,SysUtils,Controls,
   StdCtrls,ExtCtrls,ComCtrls,CheckLst,Grids,Dialogs,LCLIntf,FPJSON,JSONParser,uMainForm,
-  uTournamentHostForm,uTournamentDialog,uTournamentGridModel,uGamePosition,
+  uTournamentEngineQueue,uTournamentHostForm,uTournamentDialog,uTournamentGridModel,uGamePosition,
   uChessPosition,uDraughtsPosition,uGameGuiProfile,uEngineRegistry,uGameSetupTypes,
   uGameOrchestrator,uRunningGame,uDraughtsEngine,uDraughtsHubEngine,uEngineParamsJson,uGuiDialogs,uGameTree,uTournamentStorage;
 type TControlAccess=class(TControl);
@@ -341,8 +341,8 @@ begin
  for I:=0 to D.ComponentCount-1 do if D.Components[I] is TTimer then
   TTimer(D.Components[I]).OnTimer(nil);
 end;
-procedure CheckFairness(Variant:TGameVariant);
-var K,N:Integer;T:TTimer;
+procedure CheckFairness(Variant:TGameVariant; Delayed:Boolean=False);
+var K,N,Finished:Integer;T:TTimer;
 begin
  Starts.Owners.Clear;
  Host.OnStartGame:=@Starts.Start;
@@ -351,24 +351,42 @@ begin
   for N:=0 to Tabs[K].ComponentCount-1 do
    if Tabs[K].Components[N] is TTimer then begin T:=TTimer(Tabs[K].Components[N]);T.Enabled:=False;end;
  end;
- GuiTestConfirmationResult:=mrYes;
+ Finished:=0;
+ if Delayed then TestTournamentQueueTick:=10000;
  try
-  for K:=0 to 2 do begin
-   Button(Tabs[K],'Play').Click;
-   for N:=0 to Tabs[K].ComponentCount-1 do
-    if Tabs[K].Components[N] is TTimer then TTimer(Tabs[K].Components[N]).Enabled:=False;
-  end;
- finally GuiTestConfirmationResult:=0;end;
- Started:=GetTickCount64;
- repeat
-  Pump;
-  // Deliberately give the newest tournament the first scheduling opportunity.
-  for K:=2 downto 0 do Tick(Tabs[K]);
- until (Starts.Owners.Count=6) or (GetTickCount64-Started>20000);
- Check(Starts.Owners.Count=6,Variant.Name+': all six competing games start');
- for K:=0 to 5 do Check(TObject(Starts.Owners[K])=Tabs[K mod 3],
-  Variant.Name+': oldest waiting tournament gets the next complete engine pair');
- Host.OnStartGame:=Starts.Original;
+  GuiTestConfirmationResult:=mrYes;
+  try
+   for K:=0 to 2 do begin
+    Button(Tabs[K],'Play').Click;
+    for N:=0 to Tabs[K].ComponentCount-1 do
+     if Tabs[K].Components[N] is TTimer then TTimer(Tabs[K].Components[N]).Enabled:=False;
+   end;
+  finally GuiTestConfirmationResult:=0;end;
+  Started:=GetTickCount64;
+  repeat
+   Pump;
+   // Deliberately give the newest tournament the first scheduling opportunity.
+   for K:=2 downto 0 do begin
+    Tick(Tabs[K]);
+    if Delayed and (K=Finished) and (Grid(Tabs[K]).Cells[TournamentColResult,1]<>'*') then begin
+     Inc(Finished);
+     Inc(TestTournamentQueueTick,100);
+    end;
+   end;
+   if Delayed and (TestTournamentQueueTick<12000) then begin
+    Check(Starts.Owners.Count<=3,'No second game during the stagger');
+    // Skip every deadline in one step. The newest tab polls first, but
+    // the three turns became eligible at 11000, 11100 and 11200.
+    if Finished=3 then TestTournamentQueueTick:=12000;
+   end;
+  until (Starts.Owners.Count=6) or (GetTickCount64-Started>20000);
+  Check(Starts.Owners.Count=6,Variant.Name+': all six competing games start');
+  for K:=0 to 5 do Check(TObject(Starts.Owners[K])=Tabs[K mod 3],
+   Variant.Name+': oldest waiting tournament gets the next complete engine pair');
+ finally
+  TestTournamentQueueTick:=0;
+  Host.OnStartGame:=Starts.Original;
+ end;
 end;
 procedure CheckPairingRequired(V:TGameVariant);
 var D,R:TTournamentDialog;B:TButton;Name:string;
@@ -627,6 +645,7 @@ begin
   Check(Main.ActiveGameTree=Root,'Background starts and completions preserve main document');
   DiscardAll;
   CheckFairness(Chess);DiscardAll;CheckFairness(Draughts);DiscardAll;
+  CheckFairness(Chess,True);DiscardAll;CheckFairness(Draughts,True);DiscardAll;
   CheckBackfill(Chess);CheckBackfill(Draughts);
   RegisterEngines(True);CheckRefereeStop(Chess);CheckRefereeStop(Draughts);
   NewFour;WaitStarted(Tabs[0]);WaitStarted(Tabs[2]);

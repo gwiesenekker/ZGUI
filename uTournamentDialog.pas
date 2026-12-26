@@ -120,7 +120,8 @@ type
     FLoadingTournament: Boolean;
     FReadOnly:Boolean;
     FFileLocks: TTournamentFileLocks;
-    FLastGameStartTick: QWord;
+    FNextLaunchTick: QWord;
+    FStaggerPublished: Boolean;
     FMinutesEdit: TEdit; // Quantity in the selected display unit.
     FTimeUnitCombo: TComboBox;
     FStopButton: TButton;
@@ -1015,7 +1016,7 @@ begin
   FLoadingTournament:=True;
   try
     FTimer.Enabled:=False;FRunning:=False;FClosing:=False;
-    FCloseStopped:=False;FRefereeStopPending:=False;FLastGameStartTick:=0;
+    FCloseStopped:=False;FRefereeStopPending:=False;FNextLaunchTick:=0;
     FSprt.SetConfig(DefaultSprtConfig);FSprtKey:='';
     ClearTournamentGameRefs;FWhiteEngines.Clear;FBlackEngines.Clear;
     FreeAndNil(FFileLocks);FReadOnly:=False;
@@ -1085,6 +1086,7 @@ end;
 
 procedure TTournamentDialog.LeaveEngineQueue;
 begin
+  FStaggerPublished := False;
   if (Owner is TMainForm) and (TMainForm(Owner).TournamentEngineQueue <> nil) then
     TMainForm(Owner).TournamentEngineQueue.RemoveOwner(Self);
 end;
@@ -3207,7 +3209,7 @@ begin
     for Row:=1 to FGameRecords.Count do GameRecord(Row).PlayEvent:=peNone;
     FRetryPass:=False;
     FreeAndNil(FReservedInstallations);
-    FCloseStopped:=False;FRunning:=True;FLastGameStartTick:=0;
+    FCloseStopped:=False;FRunning:=True;FNextLaunchTick:=0;
     LogEvent('Play started - '+TournamentName);
     StartPendingGames;
     FTimer.Enabled:=FRunning or (ActiveRunningGameCount>0);UpdateButtons;
@@ -3764,6 +3766,27 @@ var
       (StrToIntDef(FGrid.Cells[TournamentColRound, ARow], 0) = LatestRound)) and
       IsRowStartable(ARow, nil);
   end;
+
+  procedure PublishTurn;
+  var Candidate: Integer;
+  begin
+    // Publish this turn's candidates before checking precedence. Busy engines
+    // still enter the queue; their wait survives subsequent timer ticks.
+    if Queue <> nil then begin
+      Queue.BeginUpdate(Self);
+      try
+        for Candidate := 1 to FGrid.RowCount - 1 do begin
+          if not Eligible(Candidate) or not GameSetupForRow(Candidate, Setup) then Continue;
+          RequestKeys.Clear;
+          AddEngineReservationKeys(Setup.WhiteEngine, RequestKeys);
+          AddEngineReservationKeys(Setup.BlackEngine, RequestKeys);
+          AddEngineReservationKeys(Setup.TimeForfeitEngine,RequestKeys);
+          Queue.Request(Self, Candidate, RequestKeys, FNextLaunchTick);
+        end;
+      finally Queue.EndUpdate(Self); end;
+    end;
+    FStaggerPublished := True;
+  end;
 begin
   if not FRunning or not Assigned(FOnStartGame) then begin
     LeaveEngineQueue;
@@ -3780,8 +3803,8 @@ begin
     LeaveEngineQueue; UpdateButtons; Exit;
   end; end;
   if ActiveRunningGameCount >= MaxGames then begin LeaveEngineQueue; Exit; end;
-  if (FLastGameStartTick > 0) and
-    (GetTickCount64 - FLastGameStartTick < TournamentLaunchStaggerMs) then Exit;
+  // Avoid rescanning every pairing on each timer tick during the same delay.
+  if FStaggerPublished and (TournamentQueueTick < FNextLaunchTick) then Exit;
 
   Queue := nil;
   if Owner is TMainForm then Queue := TMainForm(Owner).TournamentEngineQueue;
@@ -3790,28 +3813,18 @@ begin
   try
     BusyEngineKeys.Sorted := True;
     BusyEngineKeys.Duplicates := dupIgnore;
-    if Owner is TMainForm then
-      TMainForm(Owner).CollectBusyEngineKeys(BusyEngineKeys);
     LatestRound := 0;
     if TournamentRoundRobinIndexIsSwiss(FRoundRobinGroup.ItemIndex) then
       for Row := 1 to FGrid.RowCount - 1 do
         if StrToIntDef(FGrid.Cells[TournamentColRound, Row], 0) > LatestRound then
           LatestRound := StrToIntDef(FGrid.Cells[TournamentColRound, Row], 0);
 
-    // Publish this turn's candidates before checking precedence. Busy engines
-    // still enter the queue; their wait survives subsequent timer ticks.
-    if Queue <> nil then begin
-      Queue.BeginUpdate(Self);
-      try
-        for Row := 1 to FGrid.RowCount - 1 do if Eligible(Row) and GameSetupForRow(Row, Setup) then begin
-          RequestKeys.Clear;
-          AddEngineReservationKeys(Setup.WhiteEngine, RequestKeys);
-          AddEngineReservationKeys(Setup.BlackEngine, RequestKeys);
-          AddEngineReservationKeys(Setup.TimeForfeitEngine,RequestKeys);
-          Queue.Request(Self, Row, RequestKeys);
-        end;
-      finally Queue.EndUpdate(Self); end;
-    end;
+    // Make the next turn visible before the stagger expires. Other tabs
+    // may get their timer callbacks first after a delayed GUI update.
+    PublishTurn;
+    if TournamentQueueTick < FNextLaunchTick then Exit;
+    if Owner is TMainForm then
+      TMainForm(Owner).CollectBusyEngineKeys(BusyEngineKeys);
 
     for Row := 1 to FGrid.RowCount - 1 do begin
       if not FRunning then Break;
@@ -3839,10 +3852,11 @@ begin
       FGrid.Invalidate;
       HighlightRow(Row);
       StartedAny := True;
-      FLastGameStartTick := GetTickCount64;
+      FNextLaunchTick := TournamentQueueTick + TournamentLaunchStaggerMs;
       // Both engines are now reserved by the existing game infrastructure.
       // Rejoin at the back for this tournament's next game.
       LeaveEngineQueue;
+      if FRunning and (ActiveRunningGameCount < MaxGames) then PublishTurn;
       Break;
     end;
   finally
@@ -3916,7 +3930,8 @@ begin
     end;
     LogResult(RunningGame.Row,FCloseStopped and not (Game.State in [gosGameOver,gosError]));
     RunningGame.Active := False;
-    FLastGameStartTick := GetTickCount64;
+    FNextLaunchTick := TournamentQueueTick + TournamentLaunchStaggerMs;
+    FStaggerPublished := False;
     FGrid.Invalidate;
     AutoSaveTournament;
   end;

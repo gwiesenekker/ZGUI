@@ -4,8 +4,8 @@ uses Classes, SysUtils, uTournamentEngineQueue;
 var Q: TTournamentEngineQueue; A,B,C: TObject; Keys,Busy: TStringList; Checks: Integer;
 procedure Check(Value: Boolean; const Msg: string);
 begin Inc(Checks); if not Value then raise Exception.Create(Msg); end;
-procedure Request(Owner: TObject; Row: Integer; const First,Second: string);
-begin Keys.Clear; Keys.Add(First); Keys.Add(Second); Q.Request(Owner,Row,Keys); end;
+procedure Request(Owner: TObject; Row: Integer; const First,Second: string; Deadline:QWord=0);
+begin Keys.Clear; Keys.Add(First); Keys.Add(Second); Q.Request(Owner,Row,Keys,Deadline); end;
 begin
   Q:=TTournamentEngineQueue.Create; Keys:=TStringList.Create;Busy:=TStringList.Create;
   A:=TObject.Create;B:=TObject.Create;C:=TObject.Create;
@@ -61,6 +61,20 @@ begin
     Check(Q.BlockingOwner(C,2,Busy)=nil,'New older-owner turn gets a fresh bounded allowance');
     Busy.Clear;
     Check(Q.BlockingOwner(C,2,Busy)=A,'All-free engines use oldest-waiting-first');
+    Q.RemoveOwner(A);Q.RemoveOwner(C);
+    Request(A,1,'idle','busy',High(QWord)-1);
+    Request(B,1,'idle','other');
+    Check(Q.BlockingOwner(B,1)=nil,'Future turn cannot block an immediately eligible game');
+    Busy.Add('busy');
+    Q.GameStarted(B,1,Busy);Q.RemoveOwner(B);
+    Request(C,1,'idle','third',High(QWord));
+    Check(Q.BlockingOwner(C,1,Busy)=nil,'Earlier start did not spend future backfill');
+    Busy.Clear;
+    Check(Q.BlockingOwner(C,1)=A,'Earlier deadline wins');
+    Request(B,1,'idle','other',High(QWord)-2);
+    Check(Q.BlockingOwner(C,1)=B,'Earliest deadline wins even when registered last');
+    Q.BeginUpdate(B);Request(B,2,'idle','other',High(QWord)-1);Q.EndUpdate(B);
+    Check(Q.BlockingOwner(B,2)=A,'Equal deadlines use registration order after a new result');
     WriteLn('Tournament engine queue checks passed (',Checks,' checks)');
   finally Q.Free;Keys.Free;Busy.Free;A.Free;B.Free;C.Free;end;
 end.
