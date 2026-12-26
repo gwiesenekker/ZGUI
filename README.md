@@ -22,17 +22,22 @@ analysis, tournament and database infrastructure.
   reservations and oldest-waiting-first allocation across tournaments.
 - Opening ballot files (FEN for either game, EPD also for chess): every engine pair plays each FEN twice
   with colours reversed, optional opening-pair shuffling, and saved scheduled order.
-- Live paired GSPRT comparisons, optional time-forfeit adjudication, and an
-  interactive `--cli` in the normal GUI for configuring registered engines and
-  creating, querying and stopping matches.
+- Live paired GSPRT comparisons and optional time-forfeit adjudication.
+- **Command-line interface.** Start ZGUI with `--cli` to configure registered
+  engines and start, monitor or stop matches from a terminal. You can watch
+  the games live in the usual tournament tabs.
+- **Automated engine testing.** AI agents and scripts can send commands
+  through pipes and read JSON responses. For example, an agent can start a
+  match between a candidate build and a baseline, check the results for each
+  opening pair and stop the match when the GSPRT reaches a decision boundary.
 - SQLite game databases, import and duplicate detection, player/event filters,
   position searches and move-based navigation.
 - Separate chess/draughts preferences where appropriate, a global engine-use
   status bar and an offline searchable manual under **Help → Manual**.
 
 See the [manual](MANUAL.md) for supported rules, protocol settings, file locations,
-result/reason handling and operational limits. See [CHANGELOG.md](CHANGELOG.md)
-for implementation history and commit IDs.
+result/reason handling and operational limits. See the [release notes](RELEASE_NOTES.md)
+for highlights and the [changelog](CHANGELOG.md) for the full history.
 
 ## Download and run
 
