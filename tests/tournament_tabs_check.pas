@@ -88,8 +88,21 @@ public
  Host:TTournamentHostForm;
  Original:TNotifyEvent;
  Changes:Integer;
+ {$IFDEF MSWINDOWS}HiddenIntact:Boolean;{$ENDIF}
  procedure Changed(Sender:TObject);
+ {$IFDEF MSWINDOWS}
+ procedure ClosingHide(Sender:TObject);
+ {$ENDIF}
 end;
+{$IFDEF MSWINDOWS}
+procedure TRevealObserver.ClosingHide(Sender:TObject);
+var D:TTournamentDialog;
+begin
+ D:=TTournamentDialog(Sender);
+ HiddenIntact:=not (csDestroying in D.ComponentState) and
+   (D.FindComponent('TournamentStartingFEN')<>nil);
+end;
+{$ENDIF}
 procedure TRevealObserver.Changed(Sender:TObject);
 var D:TTournamentDialog;
  procedure NativeReady(C:TWinControl);
@@ -223,10 +236,16 @@ begin
   D:=Host.NewTournament(Draughts);
   {$IFDEF MSWINDOWS}CheckStableWidths(D);{$ENDIF}
   Check(Observer.Changes=1,'Adding a tab makes one transition to the completed page');
+  Host.Pages.OnChange:=Observer.Original;
+  {$IFDEF MSWINDOWS}D.OnHide:=@Observer.ClosingHide;{$ENDIF}
+  Check(Host.CloseTournament(D),'The completed test tab closes normally');
+  {$IFDEF MSWINDOWS}
+  Check(Observer.HiddenIntact,'The outgoing dialog hides before control destruction');
+  CheckTabReady(Host,Host.Dialogs[0]);
+  {$ENDIF}
  finally
   Host.Pages.OnChange:=Observer.Original;Host.Pages.Options:=OldOptions;Observer.Free;
  end;
- Check(Host.CloseTournament(D),'The completed test tab closes normally');
 end;
 procedure CheckHiddenHost;
 var H:TTournamentHostForm;D:TTournamentDialog;W,Ht,I:Integer;

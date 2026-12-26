@@ -12,6 +12,8 @@ ZGUI changes, newest first, starting from the GWDGUI 3.4 baseline.
 - The Windows tournament form now applies measured widths in one pass so
   the game selector, Starting FEN, Time forfeit and neighbouring controls
   keep their final widths while the layout settles.
+- Closing a tournament tab on Windows now hides the outgoing dialog as a
+  whole before removing its controls, reducing flicker.
 
 ### Adaptive tournament concurrency — 2026-12-26
 

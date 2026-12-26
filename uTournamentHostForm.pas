@@ -545,7 +545,15 @@ procedure TTournamentHostForm.RemoveTab(Tab:TTournamentTab);
 var D:TTournamentDialog;
 begin
   FTabs.Remove(Tab);D:=Tab.Dialog;Tab.Dialog:=nil;
-  if D<>nil then begin D.RemoveFreeNotification(Self);D.Free;end;
+  if D<>nil then begin
+    D.RemoveFreeNotification(Self);
+    {$IFDEF MSWINDOWS}
+    // Hide the complete outgoing form before Windows dismantles its child
+    // windows. Leave the surviving page free to paint normally.
+    if not FDisposing and D.Visible then D.Hide;
+    {$ENDIF}
+    D.Free;
+  end;
   Tab.Page.Free;Tab.Free;
 end;
 procedure TTournamentHostForm.Notification(AComponent:TComponent;Operation:TOperation);
