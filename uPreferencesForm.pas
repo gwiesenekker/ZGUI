@@ -119,7 +119,6 @@ end;
 constructor TPreferencesForm.Create(AOwner: TComponent);
 var
   LOkButton: TButton;
-  LButtonPanel: TPanel;
   LCancelButton: TButton;
   LDefaultsButton: TButton;
   LGroup: TGroupBox;
@@ -340,10 +339,7 @@ begin
   FApplyButton.Enabled:=False;
   FApplyButton.OnClick:=@ApplyClick;
 
-  LButtonPanel:=LayoutRow(Self,[LDefaultsButton,TLabel.Create(Self),
-    LOkButton,LCancelButton,FApplyButton],1);
-  LButtonPanel.Align:=alBottom;
-  LButtonPanel.BorderSpacing.Around:=8;
+  LayoutDialogButtons(Self,LDefaultsButton,[LOkButton,LCancelButton,FApplyButton]);
   ScrollLayoutPages(Self,LPageControl);
   EnableAutoLayout;
 end;

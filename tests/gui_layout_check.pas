@@ -30,6 +30,13 @@ begin
   Path:=Root.Caption+' font='+IntToStr(Root.Font.Size)+' size='+IntToStr(Root.Width)+'x'+IntToStr(Root.Height)+'/'+C.ClassName+'/'+Child.ClassName+':'+Child.Name;
   if (Child is TGuiLayoutPanel) or ((C is TPreferencesForm) and (Child is TPanel) and (Child.Align=alBottom)) then
     Check((TPanel(Child).Color=clForm) and not TPanel(Child).ParentBackground,Path+' form background');
+  if (Child is TDialogCommitButton) and (C.Align=alBottom) then begin
+   Check(Child.Align=alRight,Path+' anchored at right');
+   if (Child.Name='PreferencesApply') or ((Child=Root.CancelControl) and not (Root is TPreferencesForm)) then
+     Check(Child.Left+Child.Width=C.ClientWidth,Path+' flush right');
+   if Child=Root.DefaultControl then
+     Check((Child.Left+Child.Width+Child.BorderSpacing.Left=Root.CancelControl.Left),Path+' adjacent OK and Cancel');
+  end;
   if Child is TFlowPanel then
     Check((TFlowPanel(Child).Color=clForm) and not TFlowPanel(Child).ParentBackground,Path+' flow background');
   if not (C is TScrollBox) and not (C is TPageControl) then begin

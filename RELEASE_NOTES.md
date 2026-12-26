@@ -48,9 +48,10 @@ the match is progressing. A successful query can report a failed tournament.
   `gui-readonly-data` to share immutable files such as tablebases and
   `gui-exclude-data` to skip unnecessary files such as old logs.
 - **Adaptive concurrency is on by default.** Three launch failures in the last
-  five attempts halve the effective limit. At one game, repeated failures
-  trigger a 30-second pause. Ten consecutive successful launches restore one
-  slot at a time. Running games finish normally. Clear **Adaptive** or use
+  five attempts halve the effective limit, or trigger a 30-second pause at
+  one game. Failures confined to one engine that has never started successfully
+  in this run do not slow down other pairings. Ten successful launches
+  without a qualifying failure restore one slot. Running games finish normally. Clear **Adaptive** or use
   `adaptive_concurrency=false` to keep a fixed limit.
 - **Automatic retries.** ZGUI retries confirmed launch failures once at the
   end of the schedule or Swiss round. Crashes during play and referee stops

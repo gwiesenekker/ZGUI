@@ -144,18 +144,21 @@ begin
 end;
 
 procedure CheckAdaptiveLaunch(V:TGameVariant; First:Integer);
-var Engines:TExternalEngineList;Fixture,Query,Ballot:string;J:TJSONObject;
+var Engines:TExternalEngineList;Fixture,SecondFixture,Query,Ballot:string;J:TJSONObject;
  D:TTournamentDialog;Tick:QWord;Paused:Boolean;
 begin
  Engines:=TExternalEngineList.Create;
  try
   LoadExternalEngines(EnginesJsonFileName,Engines);
   Fixture:=ExtractFilePath(Engines[First-1].ExePath)+'fail-test-init';
+  SecondFixture:=ExtractFilePath(Engines[First].ExePath)+'fail-test-init';
  finally Engines.Free;end;
  Ballot:=Directory+'/adaptive-'+GameVariantId(V)+'.fen';
  WriteTextFileAtomically(Ballot,V.DefaultStartingFEN+LineEnding+V.DefaultStartingFEN+LineEnding);
  WriteTextFileAtomically(Fixture,'fail');
  try
+  // Both fail on initialisation. Reversing colours changes which one fails first.
+  WriteTextFileAtomically(SecondFixture,'fail');
   TestTournamentQueueTick:=10000;
   J:=Response(Format('run_tournament engine1_id=%d engine2_id=%d ballot="%s" concurrent=2',[First,First+1,Ballot]),'OK');
   try Query:='query_tournament id='+IntToStr(J.Get('tournament',0))+' log=true';finally J.Free;end;
@@ -182,7 +185,7 @@ begin
      (Pos('Concurrent games reduced from 2 to 1',J.Arrays['log'].AsJSON)>0),
      'Adaptive retry pass finishes for '+V.Name+': '+J.AsJSON);
   finally J.Free;end;
- finally TestTournamentQueueTick:=0;DeleteFile(Fixture);end;
+ finally TestTournamentQueueTick:=0;DeleteFile(Fixture);DeleteFile(SecondFixture);end;
 end;
 
 procedure CheckHubLaunchFailure;
@@ -218,6 +221,8 @@ begin
   try
    Check((J.Get('games_crashed',-1)=0) and (J.Get('games_stopped_by_referee',-1)=0),
      'Failed launches and manual results are not play interruptions');
+   Check((J.Get('launch_failures',0)=3) and (Pos('Delaying further launches',J.Arrays['log'].AsJSON)=0),
+     'One never-ready registration stays visible without triggering cooldown');
    Check(J.Get('launch_retries_pending',-1)=0,'Second launch failure is final');
    Check((J.Get('launch_retries_succeeded',-1)=0) and (J.Get('launch_retries_failed',-1)=1),
      'Only the automatic failure counts');

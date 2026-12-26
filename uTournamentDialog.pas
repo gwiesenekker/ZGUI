@@ -722,6 +722,7 @@ begin
   FLogSplitter.ResizeAnchor:=akBottom;
   FLogSplitter.Height:=6;
   FLogPanel:=TGuiCompositePanel.Create(Self);
+  FLogPanel.ReserveCurrentHeight:=True;
   FLogPanel.Parent:=ContentPanel;
   FLogPanel.Top:=ContentPanel.ClientHeight;
   FLogPanel.Align:=alBottom;
@@ -1616,7 +1617,6 @@ var R:TTournamentGameRecord;Info:TGameInterruption;
 begin
   if (ARunningGame = nil) or not (AGame is TRunningGame) then Exit;
   try
-    ObserveLaunch(ARunningGame,AGame);
     R:=GameRecord(ARunningGame.Row);
     CaptureGameOptions(ARunningGame.Row,AGame);
     R.LaunchDiagnostics:=TRunningGame(AGame).LaunchDiagnostics;
@@ -3209,6 +3209,7 @@ end;
 
 procedure TTournamentDialog.ObserveLaunch(Running: TTournamentRunningGame; Game: TObject);
 var PriorLimit: Integer; G: TRunningGame;
+    Change: TConcurrencyChange;
 begin
   if Running.LaunchObserved or not Running.Active or Running.RefereeStop or
     FCloseStopped or not (Game is TRunningGame) then Exit;
@@ -3216,7 +3217,15 @@ begin
   if not G.EnginesReady and ((G.Lifecycle<>rglFinished) or (G.LaunchDiagnostics='')) then Exit;
   Running.LaunchObserved:=True;
   PriorLimit:=FConcurrency.Limit;
-  case FConcurrency.Observe(G.EnginesReady,TournamentQueueTick) of
+  if G.EnginesReady then begin
+    // Pairing keys may retain a pre-rename ID. Use current logical keys,
+    // just as the runner does when reporting a failed launch.
+    Change:=FConcurrency.Observe(True,TournamentQueueTick,
+      EngineIdentityKey(EngineForRow(Running.Row,True)),
+      EngineIdentityKey(EngineForRow(Running.Row,False)));
+  end else
+    Change:=FConcurrency.Observe(False,TournamentQueueTick,G.Interruption.EngineKey,'');
+  case Change of
     ccReduced: LogEvent(Format('Three launch failures in the last five attempts. Concurrent games reduced from %d to %d.',
       [PriorLimit,FConcurrency.Limit]),lsWarning);
     ccRecovered: LogEvent(Format('Ten consecutive successful launches. Concurrent games increased from %d to %d.',
@@ -3357,6 +3366,7 @@ begin
         CaptureTournamentGame(RunningGame, Game);
         ApplyTournamentGameResultToRow(FGrid, RunningGame.Row, Game,FProfile.FileFormat);
         LogResult(RunningGame.Row);
+        ObserveLaunch(RunningGame,Game);
         RunningGame.Active := False;
       end
       else
@@ -3456,8 +3466,11 @@ begin
     if (not (AGame is TRunningGame)) or
       (TRunningGame(AGame).Lifecycle = rglFinished) then
     begin
-      if WasActive then LogResult(RunningGame.Row,FCloseStopped and
-        (AGame is TRunningGame) and not (TRunningGame(AGame).State in [gosGameOver,gosError]));
+      if WasActive then begin
+        LogResult(RunningGame.Row,FCloseStopped and
+          (AGame is TRunningGame) and not (TRunningGame(AGame).State in [gosGameOver,gosError]));
+        ObserveLaunch(RunningGame,AGame);
+      end;
       RunningGame.Active := False;
     end
     else if (AGame is TRunningGame) and
@@ -4012,6 +4025,7 @@ begin
         FGrid.Cells[TournamentColReason, RunningGame.Row] := 'Unknown result';
     end;
     LogResult(RunningGame.Row,FCloseStopped and not (Game.State in [gosGameOver,gosError]));
+    ObserveLaunch(RunningGame,Game);
     RunningGame.Active := False;
     FNextLaunchTick := TournamentQueueTick + TournamentLaunchStaggerMs;
     FStaggerPublished := False;

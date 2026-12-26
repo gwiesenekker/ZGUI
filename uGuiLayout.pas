@@ -30,7 +30,10 @@ type
 
   // Composite controls own their internal measurements and scrolling. The form
   // treats their declared minimum as a boundary instead of resizing children.
-  TGuiCompositePanel = class(TGuiSplitPanel);
+  TGuiCompositePanel = class(TGuiSplitPanel)
+  public
+    ReserveCurrentHeight: Boolean;
+  end;
 
   // Reuses LCL alignment/child sizing. Only content measurements are refreshed here.
   TGuiLayoutForm = class(TForm)
@@ -65,6 +68,7 @@ function LayoutRow(AParent:TWinControl;const AControls:array of TControl;
 function LayoutFields(AParent:TWinControl;const AControls:array of TControl):TPanel;
 function LayoutStack(AParent:TWinControl):TPanel;
 function LayoutFlow(AParent:TWinControl;const AControls:array of TControl):TFlowPanel;
+procedure LayoutDialogButtons(Form:TCustomForm;Extra:TButton;const Buttons:array of TButton);
 procedure AddDialogButtons(Form:TCustomForm;OnOK,OnCancel:TNotifyEvent;Extra:TButton=nil);
 procedure LayoutExistingFields(AParent:TPanel);
 procedure ScrollLayoutPages(AOwner:TComponent;AControl:TWinControl);
@@ -240,9 +244,34 @@ begin
   end;
 end;
 
+type TDialogButtonPanel = class(TGuiLayoutPanel);
+
+procedure LayoutDialogButtons(Form:TCustomForm;Extra:TButton;const Buttons:array of TButton);
+var Row:TPanel; I:Integer;
+begin
+  Row:=TDialogButtonPanel.Create(Form);
+  Row.BevelOuter:=bvNone;
+  Row.Parent:=Form;
+  Row.Align:=alBottom;
+  Row.BorderSpacing.Around:=8;
+  Row.DisableAlign;
+  try
+    if Extra<>nil then begin
+      Extra.Parent:=Row;
+      Extra.Align:=alLeft;
+    end;
+    for I:=0 to High(Buttons) do begin
+      Buttons[I].Parent:=Row;
+      // LCL orders right-aligned siblings by their initial right edges.
+      Buttons[I].Left:=I*Buttons[I].Width;
+      Buttons[I].Align:=alRight;
+    end;
+  finally Row.EnableAlign;end;
+end;
+
 // A handler owns validation and closing. Without one, return the modal result.
 procedure AddDialogButtons(Form:TCustomForm;OnOK,OnCancel:TNotifyEvent;Extra:TButton);
-var OKButton,CancelButton:TButton;Row:TPanel;Space:TLabel;
+var OKButton,CancelButton:TButton;
 begin
   OKButton:=TDialogCommitButton.Create(Form);
   OKButton.Caption:='OK';
@@ -253,11 +282,7 @@ begin
   CancelButton.Cancel:=True;
   if Assigned(OnCancel) then CancelButton.OnClick:=OnCancel else CancelButton.ModalResult:=mrCancel;
 
-  Space:=TLabel.Create(Form);
-  if Extra=nil then Row:=LayoutRow(Form,[Space,OKButton,CancelButton],0)
-  else Row:=LayoutRow(Form,[Extra,Space,OKButton,CancelButton],1);
-  Row.Align:=alBottom;
-  Row.BorderSpacing.Around:=8;
+  LayoutDialogButtons(Form,Extra,[OKButton,CancelButton]);
 end;
 
 procedure LayoutExistingFields(AParent:TPanel);
@@ -296,7 +321,16 @@ begin
       TButton(Child).AutoSize:=True;
       Child.Constraints.MinWidth:=MeasureGuiText(TButton(Child).Caption,Child.Font).cx+4*Gap(Child);
       Child.Constraints.MinHeight:=TextHeight+2*Gap(Child);
-      ButtonHeight:=Max(ButtonHeight,Max(Child.Height,Child.Constraints.MinHeight));
+      if C is TDialogButtonPanel then begin
+        if Child is TDialogCommitButton then begin
+          Child.Constraints.MaxWidth:=0;
+          Child.Constraints.MinWidth:=DialogCommitWidth(Child);
+          Child.Constraints.MaxWidth:=Child.Constraints.MinWidth;
+          Child.BorderSpacing.Left:=Gap(Child);
+        end;
+        W:=0;H:=0;Child.GetPreferredSize(W,H,True);
+        ButtonHeight:=Max(ButtonHeight,Max(H,Child.Constraints.MinHeight));
+      end else ButtonHeight:=Max(ButtonHeight,Max(Child.Height,Child.Constraints.MinHeight));
       if Child.Align=alNone then Child.Top:=Gap(Child);
     end;
     if (Child is TLabel) and not TLabel(Child).WordWrap then begin
@@ -335,8 +369,6 @@ begin
         if Child is TLabel then W:=MeasureGuiText(TLabel(Child).Caption,Child.Font).cx;
         if Child is TComboBox then W:=Child.Constraints.MinWidth;
         if Child is TButton then W:=MeasureGuiText(TButton(Child).Caption,Child.Font).cx+4*Gap(Child);
-        if Child is TDialogCommitButton then
-          W:=DialogCommitWidth(Child);
         // Leave breathing room after native checkbox captions across themes.
         if Child is TCheckBox then Inc(W,Gap(Child));
         Child.Constraints.MinWidth:=W;
@@ -374,7 +406,8 @@ begin
     C.Constraints.MinHeight:=Required;
   end;
   if (Buttons>0) and (Buttons=C.ControlCount) and (C is TPanel) then begin
-    C.Constraints.MinHeight:=ButtonHeight+2*Gap(C);
+    if C is TDialogButtonPanel then C.Constraints.MinHeight:=ButtonHeight
+    else C.Constraints.MinHeight:=ButtonHeight+2*Gap(C);
     C.Height:=C.Constraints.MinHeight;
   end;
 end;
@@ -414,7 +447,10 @@ function MinimumHeight(C:TWinControl):Integer;
 var I,Edge,Middle,H:Integer;Child:TControl;
 begin
   Result:=C.Constraints.MinHeight;
-  if C is TGuiCompositePanel then Exit;
+  if C is TGuiCompositePanel then begin
+    if TGuiCompositePanel(C).ReserveCurrentHeight then Result:=Max(Result,C.Height);
+    Exit;
+  end;
   if (C is TPanel) and not (C is TMeasuredPanel) then Result:=OriginalMinimum(C).Height;
   if C is TForm then Result:=0;
   if C is TScrollBox then Exit;

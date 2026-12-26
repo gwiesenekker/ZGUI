@@ -1349,13 +1349,21 @@ Use **Reschedule selected game** to clear a game's result and make it pending ag
 checked by default for both games. **Effective** shows the current limit on
 new starts. A reduction lets games already running finish normally.
 
-- Three confirmed failures among the last five game launches halve the
-  effective limit, rounding down. For example, 8 becomes 4. Three failures
-  are enough even if fewer than five launches have been observed.
+- Each tournament adapts independently. Three confirmed failures in up to
+  five recent game launches halve the effective limit, rounding down.
+  For example, 8 becomes 4.
+- The failures must involve at least two registrations or an engine that
+  previously started a game successfully during this run. If only one engine
+  fails and it has never started successfully, ZGUI still reports and retries
+  its failed games. Those failures alone cannot lower the limit, trigger a
+  cooldown or interrupt recovery for healthy pairings.
 - At a limit of 1, three such failures delay further launches for 30 seconds.
   The countdown appears next to **Effective**. Play resumes automatically.
-- Ten consecutive successful launches raise the limit by one, up to your
-  maximum. Each adjustment starts a fresh observation window.
+- ZGUI restores one slot after ten successful launches, up to your maximum.
+  Returning from 1 to 8 requires seven increases, so it takes at least 70
+  successful game launches. A qualifying failure resets progress toward the
+  next increase. Earlier increases remain until another reduction. Each
+  adjustment starts a fresh observation window.
 
 Each game attempt, including an automatic retry, counts once. Success means
 both engines initialized. A crash during play, time forfeit or referee stop
