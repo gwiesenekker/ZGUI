@@ -18,6 +18,13 @@ begin LayoutWatch.Step('');Application.ProcessMessages;end;
 procedure Inspect(C:TWinControl;Root:TForm);
 var I,J:Integer;Child:TControl;W,H:Integer;Path:string;Choice:TComboBox;
 begin
+ if (C=Root) and (Root is TPreferencesForm) then begin
+  Child:=TControl(Root.FindComponent('PreferencesApply'));
+  Check((Root.DefaultControl is TDialogCommitButton) and (Root.CancelControl is TDialogCommitButton)
+    and (Child is TDialogCommitButton),'Preferences uses standard dialog buttons');
+  Check((Root.DefaultControl.Width=Root.CancelControl.Width) and (Child.Width=Root.CancelControl.Width),
+    'Preferences OK, Cancel and Apply have equal widths');
+ end;
  for I:=0 to C.ControlCount-1 do begin
   Child:=C.Controls[I];if not Child.Visible then Continue;
   Path:=Root.Caption+' font='+IntToStr(Root.Font.Size)+' size='+IntToStr(Root.Width)+'x'+IntToStr(Root.Height)+'/'+C.ClassName+'/'+Child.ClassName+':'+Child.Name;

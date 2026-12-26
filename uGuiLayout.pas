@@ -7,6 +7,9 @@ interface
 uses Classes, Controls, ExtCtrls, Forms, StdCtrls;
 
 type
+  // OK, Cancel and Apply share a measured width in dialog rows.
+  TDialogCommitButton = class(TButton);
+
   // Numeric entry widths follow a representative value and the active font.
   // This controls presentation only; existing parsers validate the entered value.
   TGuiNumberEdit = class(TEdit)
@@ -112,7 +115,6 @@ begin inherited Create(AOwner);WidthSample:='999';end;
 
 type
   TGridAccess=class(TCustomGrid);
-  TDialogCommitButton=class(TButton);
   TMeasuredPanel = class(TPanel)
   public
     StretchCells:TList;

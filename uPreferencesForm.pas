@@ -325,17 +325,17 @@ begin
   LDefaultsButton.OnClick:=@DefaultsClick;
   FDefaultsButton:=LDefaultsButton;
 
-  LOkButton:=TButton.Create(Self);
+  LOkButton:=TDialogCommitButton.Create(Self);
   LOkButton.Caption:='OK';LOkButton.Name:='PreferencesOK';
   LOkButton.Default:=True;
   LOkButton.OnClick:=@ApplyClick;
 
-  LCancelButton:=TButton.Create(Self);
+  LCancelButton:=TDialogCommitButton.Create(Self);
   LCancelButton.Caption:='Cancel';LCancelButton.Name:='PreferencesCancel';
   LCancelButton.Cancel:=True;
   LCancelButton.OnClick:=@CancelClick;
 
-  FApplyButton:=TButton.Create(Self);
+  FApplyButton:=TDialogCommitButton.Create(Self);
   FApplyButton.Caption:='&Apply';FApplyButton.Name:='PreferencesApply';
   FApplyButton.Enabled:=False;
   FApplyButton.OnClick:=@ApplyClick;

@@ -6,6 +6,8 @@ ZGUI changes, newest first, starting from the GWDGUI 3.4 baseline.
 
 ### Dialog buttons — 2026-12-26
 
+- In Preferences, **OK**, **Cancel** and **Apply** now share the same width
+  as the corresponding buttons in other dialogs for both games.
 - Chess and draughts now show **OK** before **Cancel** in New Game, position
   setup and engine editors. Enter accepts by default and Escape cancels.
 - **OK** replaces **Launched correctly** when saving engine settings and
