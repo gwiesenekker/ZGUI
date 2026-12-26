@@ -1,63 +1,90 @@
-# ZGUI 1.3 — 25 November 2026
+# ZGUI 1.4
 
-Chess and international draughts in one application, built on GWDGUI's shared
-GUI, game, analysis, tournament and database infrastructure.
+**AI agents and scripts can run chess and international draughts engine tests
+through the command-line interface while you watch the games live.** ZGUI 1.4
+adds parallel matches between two registered engines, automatic recovery from
+launch failures and structured JSON replies for every CLI command.
 
-## Changes since 1.2
+## Automate an engine comparison
 
-- Configure engine-specific environment variables through `gui-environment`,
-  using the Variables/JSON editor. Overrides apply privately to locally launched
-  UCI, Hub and DXP processes; the parent environment is unchanged.
-- Add `configure_engine` to the existing interactive `--cli` and pipe interface.
-  Inspect an existing registration, merge advertised engine options, replace
-  environment overrides or feature flags, load a JSON settings file, and preview
-  changes with `dry_run=true`. The command reuses GUI validation and storage and
-  refuses writes while the engine is in use or its settings window is open.
-- Require one registration per installed engine directory and executable,
-  regardless of options or environment overrides. **Existing conflicting entries
-  are retained but cannot launch.** Use separate actual installations to compare
-  engines/configurations, or remove conflicting duplicate registrations.
-- Fix resizing the tournament cross-table divider after **Engine**, and retain
-  chosen column widths when results or selected participants refresh.
-- Embed the Markdown manual as a resource, retaining the existing searchable
-  Help window and parser. Update the manual with the new configuration commands.
-- Report versions as `1.3-<short Git commit>` in About and `--version` on both
-  platforms. The version command exits without opening the GUI. Build identity
-  can be recovered from checkout metadata without Git, and from Git source archives.
-- Give `build.bat` an SCU-style PowerShell entry point while retaining the existing
-  build-candidate, backup and interrupted/failed-build recovery safeguards.
+Start `./zgui --cli` on Linux or `zgui.exe --cli` on Windows. The normal GUI
+opens. You can type commands in the terminal or have an agent send them through
+a pipe and read the replies.
+
+For example, suppose `list_engines` shows your candidate and baseline as Hub
+engines 3 and 4. With a 79-position draughts ballot, this command schedules
+158 games, reversing colours for each opening and running up to eight games
+at once.
+
+```text
+run_tournament engine1_id=3 engine2_id=4 ballot="ballot2.fen" time=600 moves=75 concurrent=8
+```
+
+The command returns immediately. Use the returned `tournament` ID in subsequent
+queries. For ID 1, the agent can poll the match as follows.
+
+```text
+query_tournament id=1 pairs=true sprt=true
+```
+
+The agent can inspect individual opening pairs, check how many games are
+running and read the same paired GSPRT analysis shown in the tournament tab.
+It can request the event history with `log=true`. If the test reaches a decision
+boundary, the agent can send `stop_tournament id=1`. ZGUI leaves that stopping
+decision to the agent or referee. The same workflow works with two UCI chess
+engines and a chess ballot.
+
+**Breaking change for scripts upgrading from 1.3.** Each interactive or piped
+reply is now one JSON object per line. Parse the entire line and read
+`"status":"OK"` or `"status":"ERROR"`. Remove any code that strips a leading
+`OK` or `ERROR` prefix. For tournament queries, also check `state` to see how
+the match is progressing. A successful query can report a failed tournament.
+
+## Parallel play and recovery
+
+- **Private engine instances.** Register each UCI or Hub engine once. ZGUI
+  prepares separate working directories for concurrent games while keeping
+  the original engine names in results and SPRT statistics. Use
+  `gui-readonly-data` to share immutable files such as tablebases and
+  `gui-exclude-data` to skip unnecessary files such as old logs.
+- **Adaptive concurrency is on by default.** Three launch failures in the last
+  five attempts halve the effective limit. At one game, repeated failures
+  trigger a 30-second pause. Ten consecutive successful launches restore one
+  slot at a time. Running games finish normally. Clear **Adaptive** or use
+  `adaptive_concurrency=false` to keep a fixed limit.
+- **Automatic retries.** ZGUI retries confirmed launch failures once at the
+  end of the schedule or Swiss round. Crashes during play and referee stops
+  are reported separately. The tournament log and CLI show retry outcomes.
+- **Fixed-depth tournaments.** UCI chess and Hub draughts engines can play
+  without clocks using `fixed_depth=N`. Set `fixed_depth_timeout` in seconds
+  to limit each search. Zero means no timeout.
+
+## Engine management and interface
+
+- The GUI and CLI share engine registrations. `list_engines` reports which
+  engines are busy and why. Stopped tournaments pick up edits on the next Play.
+- Tournament files record engine options for each side. ZGUI warns when settings
+  change and flags SPRT comparisons that mix configurations. Environment
+  overrides and options with recognised credential names are omitted.
+- Tournament files retain the complete timestamped event log. Filter game
+  logs by source and tournament logs by severity, choose fonts and colours
+  in Preferences, and right-click either log to save the visible entries.
+- Two-line clocks align remaining and used time. The Preferences dialog now offers
+  **OK**, **Cancel** and **Apply**.
+- `zgui --help` and `zgui help run_tournament` print terminal help without
+  opening the GUI. See **Help → Manual** for the CLI reference and examples.
 
 ## Downloads
 
-Use the Linux or Windows x86_64 portable archive. Both include the manual,
-changelog, license and build information. The Windows archive includes 64-bit
-`sqlite3.dll`; keep it beside `zgui.exe` for database operations. The standalone
-Windows executable requires that DLL separately. Linux requires GTK2 and SQLite3
-available as `libsqlite3.so`.
+Choose the Linux or Windows x86_64 portable archive for the application,
+manual, changelog, licence and build information. The Windows archive includes
+64-bit `sqlite3.dll` for database operations. If you download the standalone
+Windows executable, put the DLL beside `zgui.exe`. Linux requires GTK2 and
+`libsqlite3.so`.
 
-Engines, networks, books, tablebases, local settings and game databases are not
-bundled. No external piece font is required. Back up your own settings and games
-before upgrading; engine paths remain machine-specific.
+Engines, networks, books and tablebases are installed separately. Back up
+your settings and tournaments before upgrading. **SHA1SUMS** and **SHA256SUMS**
+cover the executables, DLL and portable archives.
 
-**SHA1SUMS** and **SHA256SUMS** cover the executables, DLL and portable archives.
-See **BUILD-INFO.txt** for source identity and binary provenance.
-
-## Validation and notes
-
-Source and both reported executable versions identify commit
-`12a407644c0f776258b7ee15b857ca5c49eac608` (`1.3-12a4076`). The Linux application
-passed the shared regression checks and all 33 GUI suites, including 11,258 layout
-checks and 473 tournament-tab checks. The final release-number update passed the
-version/build-info checks and all 33 GUI suites. The Windows executable was built
-by the maintainer; its version and complete embedded manual were verified.
-Comprehensive native Windows console/pipe testing remains outstanding.
-
-In Windows cmd, the prompt can appear before the `--version` output. ZGUI has
-already exited; pressing Enter redraws the prompt. To wait explicitly, use:
-
-```bat
-start "" /b /wait zgui.exe --version
-```
-
-Based on GWDGUI 3.4; distributed under GPLv3. The bundled SQLite runtime is public
-domain; see SQLITE-NOTICE.txt in the Windows archive.
+ZGUI is based on GWDGUI 3.4 and distributed under GPLv3. The bundled SQLite
+runtime is public domain. See SQLITE-NOTICE.txt in the Windows archive.
