@@ -1,6 +1,7 @@
 program tournament_tabs_check;
 {$mode objfpc}{$H+}
 uses {$IFDEF UNIX}cthreads,{$ENDIF} uEngineInstallationFixture, Interfaces,uGuiLayoutTestWatch,
+  {$IFDEF MSWINDOWS}Windows,{$ENDIF}
   {$IFDEF LCLgtk2}Gtk2,Gtk2Proc,Graphics,{$ENDIF} Forms,Classes,SysUtils,Controls,
   StdCtrls,ExtCtrls,ComCtrls,CheckLst,Grids,Dialogs,LCLIntf,FPJSON,JSONParser,uMainForm,
   uTournamentEngineQueue,uTournamentHostForm,uTournamentDialog,uTournamentGridModel,uGamePosition,
@@ -147,6 +148,11 @@ var Main:TMainForm;Host:TTournamentHostForm;Defs:TExternalEngineList;
 procedure CheckTabReady(H:TTournamentHostForm;D:TTournamentDialog);
 {$IFDEF LCLGTK2}var Selector:TComboBox;Wrapper:PGtkWidget;{$ENDIF}
 begin
+ {$IFDEF MSWINDOWS}
+ if H.Visible then
+   Check((Windows.GetWindowLong(H.Handle,Windows.GWL_EXSTYLE) and Windows.WS_EX_COMPOSITED)<>0,
+     'Windows buffers the tournament window and its native child controls together');
+ {$ENDIF}
  {$IFDEF LCLGTK2}
  if H.Visible then begin
   Selector:=TComboBox(D.FindComponent('TournamentVariant'));

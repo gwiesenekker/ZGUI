@@ -4,6 +4,12 @@ ZGUI changes, newest first, starting from the GWDGUI 3.4 baseline.
 
 ## 1.4 — 2026-12-26
 
+### Tournament window on Windows
+
+- Windows now buffers the tournament window and its controls together to
+  reduce visible redraw when opening the window, adding a tab or switching
+  between chess and draughts.
+
 ### Adaptive tournament concurrency — 2026-12-26
 
 - Chess and draughts tournaments now halve the effective concurrency after

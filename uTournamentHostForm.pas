@@ -1,7 +1,8 @@
 unit uTournamentHostForm;
 {$mode objfpc}{$H+}
 interface
-uses Classes,Forms,Controls,ComCtrls,StdCtrls,ExtCtrls,uGamePosition,uTournamentDialog;
+uses Classes,Forms,Controls,ComCtrls,StdCtrls,ExtCtrls,uGamePosition,uTournamentDialog
+  {$IFDEF MSWINDOWS},LCLType{$ENDIF};
 type
   TTournamentTab=class
   public
@@ -64,6 +65,9 @@ type
     function FinishPlans:Boolean;
     function CloseOne(Tab:TTournamentTab):Boolean;
   protected
+    {$IFDEF MSWINDOWS}
+    procedure CreateParams(var Params: LCLType.TCreateParams); override;
+    {$ENDIF}
     {$IFDEF LCLGTK2}
     procedure CreateWnd;override;
     {$ENDIF}
@@ -95,6 +99,15 @@ implementation
 uses SysUtils,Math,Dialogs,FPJSON,uGuiDialogs,uGameGuiProfile,uGameDocumentContext,
   uGuiLayout,
   uTournamentStorage,LazFileUtils{$IFDEF MSWINDOWS},Windows{$ENDIF};
+{$IFDEF MSWINDOWS}
+procedure TTournamentHostForm.CreateParams(var Params: LCLType.TCreateParams);
+begin
+  inherited CreateParams(Params);
+  // Buffer native descendants together, including the first show and the
+  // paints Windows dispatches after the page control resumes redraw.
+  Params.ExStyle := Params.ExStyle or Windows.WS_EX_COMPOSITED;
+end;
+{$ENDIF}
 {$IFDEF LCLGTK2}
 procedure TTournamentHostForm.CreateWnd;
 begin

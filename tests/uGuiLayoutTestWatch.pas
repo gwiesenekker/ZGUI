@@ -46,7 +46,7 @@ begin
 end;
 constructor TGuiLayoutTestWatch.Create(TimeoutMs:QWord);
 begin
- inherited Create(nil);FLock:=TCriticalSection.Create;FControls:=TList.Create;
+ inherited Create(nil);FLock:=SyncObjs.TCriticalSection.Create;FControls:=TList.Create;
  FTimeout:=TimeoutMs;FProgress:=GetTickCount64;FPhase:='initialization';
  FWorker:=TWatchThread.Create(True);TWatchThread(FWorker).Owner:=Self;FWorker.Start;
 end;
