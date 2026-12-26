@@ -185,6 +185,9 @@ begin
   // Selecting the new page here would expose it before final measurement.
   Tab.Page.Visible:=False;
   Dialog.Parent:=Tab.Page;Dialog.Show;Dialog.HandleNeeded;
+  {$IFDEF LCLGTK2}
+  MatchTabBackground(Dialog);
+  {$ENDIF}
   FRevealTab:=Tab;TitleChanged(Dialog);
 end;
 procedure TTournamentHostForm.BeginTabUpdate;

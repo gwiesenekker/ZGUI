@@ -204,6 +204,9 @@ end;
 procedure TSprtPanel.Toggle(Sender:TObject);
 begin
  FExpanded:=not FExpanded;FBody.Visible:=FExpanded;
+ {$IFDEF LCLGTK2}
+ if FExpanded then MatchTabBackground(FBody);
+ {$ENDIF}
  if FExpanded then FHeading.Caption:='SPRT comparison v' else FHeading.Caption:='SPRT comparison >';
  RefreshMeasurements;
 end;

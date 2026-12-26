@@ -70,14 +70,39 @@ procedure LayoutExistingFields(AParent:TPanel);
 procedure ScrollLayoutPages(AOwner:TComponent;AControl:TWinControl);
 
 {$IFDEF LCLGTK2}
+procedure MatchTabBackground(Parent:TWinControl);
 procedure GuardNativeResize(Host:TCustomForm);
 {$ENDIF}
 
 implementation
 
-uses Math, Graphics, ComCtrls, Grids, {$IFDEF LCLGTK2}Gtk2,Gdk2,GLib2,{$ENDIF} uGuiDialogs;
+uses Math, Graphics, ComCtrls, Grids, {$IFDEF LCLGTK2}Gtk2,Gdk2,GLib2,Gtk2Proc,{$ENDIF} uGuiDialogs;
 
 {$IFDEF LCLGTK2}
+// GTK2 wraps buttons and dropdowns in event boxes. Notebook themes can
+// colour those boxes differently from the surrounding form. Only change
+// the wrapper, preserving the native control and its hover/disabled states.
+procedure MatchTabBackground(Parent:TWinControl);
+var Background:TGdkColor;
+  procedure Visit(Container:TWinControl);
+  var I:Integer;Child:TWinControl;Widget:PGtkWidget;
+  begin
+    for I:=0 to Container.ControlCount-1 do begin
+      if not (Container.Controls[I] is TWinControl) then Continue;
+      Child:=TWinControl(Container.Controls[I]);
+      if not Child.HandleAllocated then Continue;
+      if (Child is TButton) or (Child is TComboBox) then begin
+        Widget:=PGtkWidget(Child.Handle);
+        if GTK_IS_EVENT_BOX(Widget) then
+          gtk_widget_modify_bg(Widget,GTK_STATE_NORMAL,@Background);
+      end else Visit(Child);
+    end;
+  end;
+begin
+  Background:=TColorToTGdkColor(ColorToRGB(clForm));
+  Visit(Parent);
+end;
+
 // A queued configure event can carry an obsolete size during startup or
 // when a new tab grows the host. GTK2/LCL then replays the two sizes forever.
 // Let GTK handle the current size, including real below-minimum requests.

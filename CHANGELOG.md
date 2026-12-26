@@ -4,6 +4,11 @@ ZGUI changes, newest first, starting from the GWDGUI 3.4 baseline.
 
 ## Unreleased
 
+### Tournament tab backgrounds — 2026-12-26
+
+- On Linux, tournament buttons and dropdowns now blend into the tab
+  background in both games, including the expanded SPRT panel.
+
 ### Dialog buttons — 2026-12-26
 
 - Confirmation, choice and text dialogs in both games now use the same

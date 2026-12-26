@@ -3033,8 +3033,12 @@ begin
     Exit;
   end;
 
-  if FInvalidationPanel <> nil then
+  if (FInvalidationPanel <> nil) and not FInvalidationPanel.Visible then begin
     FInvalidationPanel.Visible := True;
+    {$IFDEF LCLGTK2}
+    MatchTabBackground(FInvalidationPanel);
+    {$ENDIF}
+  end;
   UpdateButtons;
 end;
 

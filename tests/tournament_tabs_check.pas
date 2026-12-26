@@ -1,7 +1,7 @@
 program tournament_tabs_check;
 {$mode objfpc}{$H+}
 uses {$IFDEF UNIX}cthreads,{$ENDIF} uEngineInstallationFixture, Interfaces,uGuiLayoutTestWatch,
-  {$IFDEF LCLgtk2}Gtk2,Gtk2Proc,{$ENDIF} Forms,Classes,SysUtils,Controls,
+  {$IFDEF LCLgtk2}Gtk2,Gtk2Proc,Graphics,{$ENDIF} Forms,Classes,SysUtils,Controls,
   StdCtrls,ExtCtrls,ComCtrls,CheckLst,Grids,Dialogs,LCLIntf,FPJSON,JSONParser,uMainForm,
   uTournamentHostForm,uTournamentDialog,uTournamentGridModel,uGamePosition,
   uChessPosition,uDraughtsPosition,uGameGuiProfile,uEngineRegistry,uGameSetupTypes,
@@ -145,7 +145,17 @@ var Main:TMainForm;Host:TTournamentHostForm;Defs:TExternalEngineList;
     Root:TGameTree;Page:TTabSheet;Rejected,CanClose:Boolean;L:TStringList;
     Probe:TForm;ProbePanel:TPanel;Decisions:TDecisions;Data:TJSONObject;Combo:TComboBox;Starts:TStarts;
 procedure CheckTabReady(H:TTournamentHostForm;D:TTournamentDialog);
+{$IFDEF LCLGTK2}var Selector:TComboBox;Wrapper:PGtkWidget;{$ENDIF}
 begin
+ {$IFDEF LCLGTK2}
+ if H.Visible then begin
+  Selector:=TComboBox(D.FindComponent('TournamentVariant'));
+  Wrapper:=PGtkWidget(Selector.Handle);
+  if GTK_IS_EVENT_BOX(Wrapper) then
+   Check(TGdkColorToTColor(gtk_widget_get_style(Wrapper)^.bg[GTK_STATE_NORMAL])=ColorToRGB(clForm),
+     'Embedded tournament selector matches the form background');
+ end;
+ {$ENDIF}
  Check((TControlAccess(TControl(H)).AutoSizingLockCount=0) and
   (TControlAccess(TControl(H.Pages)).AutoSizingLockCount=0) and
   (TControlAccess(TControl(D)).AutoSizingLockCount=0),
