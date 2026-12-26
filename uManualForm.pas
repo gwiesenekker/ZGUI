@@ -73,7 +73,7 @@ begin
   KeyPreview := True;
   OnKeyDown := @Keys;
 
-  Bar := TPanel.Create(Self);
+  Bar := TGuiLayoutPanel.Create(Self);
   Bar.Parent := Self;
   Bar.Align := alTop;
   Bar.Height := 54;

@@ -343,8 +343,6 @@ begin
   LButtonPanel:=LayoutRow(Self,[LDefaultsButton,TLabel.Create(Self),
     LOkButton,LCancelButton,FApplyButton],1);
   LButtonPanel.Align:=alBottom;
-  LButtonPanel.ParentBackground:=False;
-  LButtonPanel.Color:=clForm;
   LButtonPanel.BorderSpacing.Around:=8;
   ScrollLayoutPages(Self,LPageControl);
   EnableAutoLayout;

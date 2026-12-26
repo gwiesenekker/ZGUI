@@ -120,7 +120,7 @@ begin
  Canvas.TextOut(R.Left,Height-BottomPad+4,'Opening pairs: '+IntToStr(FReport.Included));
 end;
 function Panel(AOwner:TComponent;Parent:TWinControl):TPanel;
-begin Result:=TPanel.Create(AOwner);Result.Parent:=Parent;Result.BevelOuter:=bvNone;end;
+begin Result:=TGuiLayoutPanel.Create(AOwner);Result.Parent:=Parent;Result.BevelOuter:=bvNone;end;
 constructor TSprtPanel.Create(AOwner:TComponent);
 var I:Integer;
 begin

@@ -15,6 +15,13 @@ type
     constructor Create(AOwner:TComponent); override;
   end;
 
+  // Plain layout containers should match the window even when the theme
+  // gives panels a different background (for example white on GTK2).
+  TGuiLayoutPanel = class(TPanel)
+  public
+    constructor Create(AOwner:TComponent); override;
+  end;
+
   // A splitter-sized pane has a preferred height separate from its minimum.
   TGuiSplitPanel = class(TPanel);
 
@@ -87,6 +94,18 @@ begin
 end;
 {$ENDIF}
 
+procedure UseFormBackground(Panel:TCustomPanel);
+begin
+  Panel.ParentBackground:=False;
+  Panel.Color:=clForm;
+end;
+
+constructor TGuiLayoutPanel.Create(AOwner:TComponent);
+begin
+  inherited Create(AOwner);
+  UseFormBackground(Self);
+end;
+
 constructor TGuiNumberEdit.Create(AOwner:TComponent);
 begin inherited Create(AOwner);WidthSample:='999';end;
 
@@ -127,7 +146,11 @@ begin Result:=Max(4,MeasureGuiText('M',C.Font).cx div 2);end;
 
 function LayoutStack(AParent:TWinControl):TPanel;
 begin
-  Result:=TMeasuredPanel.Create(AParent.Owner);Result.Parent:=AParent;
+  Result:=TMeasuredPanel.Create(AParent.Owner);
+  // Keep the native tab surface behind the Preferences controls.
+  if not ((AParent is TGroupBox) or (AParent is TTabSheet)) then
+    UseFormBackground(Result);
+  Result.Parent:=AParent;
   Result.BevelOuter:=bvNone;Result.Align:=alTop;Result.AutoSize:=True;
 end;
 
@@ -177,7 +200,9 @@ end;
 function LayoutFlow(AParent:TWinControl;const AControls:array of TControl):TFlowPanel;
 var I:Integer;
 begin
-  Result:=TMeasuredFlowPanel.Create(AParent.Owner);Result.Parent:=AParent;
+  Result:=TMeasuredFlowPanel.Create(AParent.Owner);
+  UseFormBackground(Result);
+  Result.Parent:=AParent;
   Result.BevelOuter:=bvNone;Result.Align:=alTop;Result.AutoSize:=True;Result.AutoWrap:=True;
   for I:=0 to High(AControls) do begin
     AControls[I].Parent:=Result;AControls[I].Align:=alNone;

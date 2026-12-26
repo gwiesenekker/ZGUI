@@ -137,7 +137,7 @@ begin
   FIncrementModeCombo.ItemIndex := 0;
   AddLabelledCombo(LContentPanel, 'Increment mode', FIncrementModeCombo, LTop);
 
-  LButtonPanel := TPanel.Create(Self);
+  LButtonPanel := TGuiLayoutPanel.Create(Self);
   LButtonPanel.Parent := Self;
   LButtonPanel.Align := alBottom;
   LButtonPanel.Height := 48;

@@ -507,7 +507,7 @@ begin
   FBallotPositions:=TStringList.Create;
   FPdnWriteLock := TCriticalSection.Create;
 
-  ButtonPanel := TPanel.Create(Self);
+  ButtonPanel := TGuiLayoutPanel.Create(Self);
   ButtonPanel.Parent := Self;
   ButtonPanel.Align := alTop;
   ButtonPanel.Height := 180;
@@ -660,7 +660,7 @@ begin
   end;
 
 
-  FInvalidationPanel := TPanel.Create(Self);
+  FInvalidationPanel := TGuiLayoutPanel.Create(Self);
   FInvalidationPanel.Name := 'TournamentSettingsChanged';
   FInvalidationPanel.Parent := Self;
   FInvalidationPanel.Align := alTop;
@@ -691,7 +691,7 @@ begin
   PanelButton.Caption := 'Apply change';
   PanelButton.OnClick := @ApplyInvalidatingChange;
 
-  ContentPanel := TPanel.Create(Self);
+  ContentPanel := TGuiLayoutPanel.Create(Self);
   ContentPanel.Parent := Self;
   ContentPanel.Align := alClient;
   ContentPanel.BevelOuter := bvNone;
@@ -707,7 +707,7 @@ begin
   FLogPanel.Top:=ContentPanel.ClientHeight;
   FLogPanel.Align:=alBottom;
   FLogPanel.BevelOuter:=bvNone;
-  EnginePanel := TPanel.Create(Self);
+  EnginePanel := TGuiLayoutPanel.Create(Self);
   EnginePanel.Parent := ContentPanel;
   EnginePanel.Align := alLeft;
   EnginePanel.Width := 270;
@@ -725,7 +725,7 @@ begin
   FEngineCheckList.Parent := EnginePanel;
   FEngineCheckList.Align := alClient;
 
-  GridPanel := TPanel.Create(Self);
+  GridPanel := TGuiLayoutPanel.Create(Self);
   GridPanel.Parent := ContentPanel;
   GridPanel.Align := alClient;
   GridPanel.BevelOuter := bvNone;
@@ -737,7 +737,7 @@ begin
   Splitter.Height := 8;
   Splitter.ResizeAnchor := akTop;
 
-  CrossTablePanel := TPanel.Create(Self);
+  CrossTablePanel := TGuiLayoutPanel.Create(Self);
   CrossTablePanel.Parent := GridPanel;
   CrossTablePanel.Align := alTop;
   CrossTablePanel.Height := 100;
@@ -755,7 +755,7 @@ begin
   FCrossTableGrid.Options := FCrossTableGrid.Options - [goEditing] +
     [goColSizing, goFixedColSizing, goRowSelect];
 
-  PairingPanel := TPanel.Create(Self);
+  PairingPanel := TGuiLayoutPanel.Create(Self);
   PairingPanel.Parent := GridPanel;
   PairingPanel.Align := alClient;
   PairingPanel.BevelOuter := bvNone;
@@ -851,7 +851,7 @@ begin
   AcceptInitialSettings;
   NameLabel:=TLabel(ButtonPanel.Controls[0]);FenLabel:=TLabel(ButtonPanel.Controls[2]);
   FenLabel.Name:='TournamentStartingFENLabel';
-  SettingsColumn:=TPanel.Create(Self);SettingsColumn.Parent:=ButtonPanel;
+  SettingsColumn:=TGuiLayoutPanel.Create(Self);SettingsColumn.Parent:=ButtonPanel;
   SettingsColumn.BevelOuter:=bvNone;SettingsColumn.Align:=alTop;
   SettingsColumn.AutoSize:=True;SettingsColumn.Top:=0;
   NameLabel.Name:='TournamentNameLabel';

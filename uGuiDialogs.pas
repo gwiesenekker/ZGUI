@@ -489,6 +489,8 @@ begin
     Dialog.Constraints.MinHeight := 260;
 
     ButtonPanel := TPanel.Create(Dialog);
+    ButtonPanel.ParentBackground := False;
+    ButtonPanel.Color := Dialog.Color;
     ButtonPanel.Parent := Dialog;
     ButtonPanel.Align := alBottom;
     ButtonPanel.Height := 52;

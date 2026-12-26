@@ -44,14 +44,14 @@ begin
  Info.WordWrap:=True;Info.BorderSpacing.Around:=8;
  Info.Caption:='Inherit the current environment and override these variables for this engine only.'+LineEnding+
    'Values are strings. An empty value sets an empty variable; removing a row restores inheritance.';
- Buttons:=TPanel.Create(Self);Buttons.Parent:=Self;Buttons.Align:=alBottom;Buttons.BevelOuter:=bvNone;
+ Buttons:=TGuiLayoutPanel.Create(Self);Buttons.Parent:=Self;Buttons.Align:=alBottom;Buttons.BevelOuter:=bvNone;
  B:=TButton.Create(Self);B.Parent:=Buttons;B.Caption:='Cancel';B.Cancel:=True;B.ModalResult:=mrCancel;CancelButton:=B;
  B:=TButton.Create(Self);B.Parent:=Buttons;B.Caption:='OK';B.Default:=True;B.OnClick:=@Accept;
  LayoutFlow(Buttons,[CancelButton,B]);Buttons.AutoSize:=True;
  FPages:=TPageControl.Create(Self);FPages.Name:='EnvironmentPages';FPages.Parent:=Self;FPages.Align:=alClient;
  TableTab:=TTabSheet.Create(Self);TableTab.PageControl:=FPages;TableTab.Caption:='Variables';
  JsonTab:=TTabSheet.Create(Self);JsonTab.PageControl:=FPages;JsonTab.Caption:='JSON';
- Tools:=TPanel.Create(Self);Tools.Parent:=TableTab;Tools.Align:=alBottom;Tools.BevelOuter:=bvNone;
+ Tools:=TGuiLayoutPanel.Create(Self);Tools.Parent:=TableTab;Tools.Align:=alBottom;Tools.BevelOuter:=bvNone;
  B:=TButton.Create(Self);B.Parent:=Tools;B.Caption:='Add';B.OnClick:=@AddRow;AddButton:=B;
  B:=TButton.Create(Self);B.Parent:=Tools;B.Caption:='Remove';B.OnClick:=@RemoveRow;
  FAddFile:=TButton.Create(Self);FAddFile.Caption:='Add file...';FAddFile.OnClick:=@PickPath;FAddFile.Visible:=False;

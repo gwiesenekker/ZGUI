@@ -84,7 +84,7 @@ begin
   FSelectedPiece:=FAdapter.PalettePiece(0);
   SetLength(FPiecePaintBoxes,FAdapter.PaletteCount);
 
-  LBottomPanel := TPanel.Create(Self);
+  LBottomPanel := TGuiLayoutPanel.Create(Self);
   LBottomPanel.Parent := Self;
   LBottomPanel.Align := alBottom;
   LBottomPanel.Height := 40;
@@ -106,7 +106,7 @@ begin
   LButton.Caption := 'Cancel';
   LButton.OnClick := @CancelClick;
 
-  LControlsPanel := TPanel.Create(Self);
+  LControlsPanel := TGuiLayoutPanel.Create(Self);
   LControlsPanel.Parent := Self;
   LControlsPanel.Align := alTop;
   LControlsPanel.Height := 76;

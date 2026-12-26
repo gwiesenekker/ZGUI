@@ -154,7 +154,7 @@ begin
   FGameSortColumn := dgscId;
   FGameSortDescending := False;
 
-  LRootPanel := TPanel.Create(Self);
+  LRootPanel := TGuiLayoutPanel.Create(Self);
   LRootPanel.Parent := Self;
   LRootPanel.Align := alClient;
   LRootPanel.BevelOuter := bvNone;
@@ -166,13 +166,13 @@ begin
   FStatusLabel.Height := 24;
   FStatusLabel.Layout := tlCenter;
 
-  LTopPanel := TPanel.Create(Self);
+  LTopPanel := TGuiLayoutPanel.Create(Self);
   LTopPanel.Parent := LRootPanel;
   LTopPanel.Align := alTop;
   LTopPanel.Height := 260;
   LTopPanel.BevelOuter := bvNone;
 
-  LFilterPanel := TPanel.Create(Self);
+  LFilterPanel := TGuiLayoutPanel.Create(Self);
   LFilterPanel.Parent := LTopPanel;
   LFilterPanel.Align := alTop;
   LFilterPanel.Height := 36;
@@ -276,12 +276,12 @@ begin
   LSplitter.Align := alTop;
   LSplitter.Height := 8;
 
-  LSearchPanel := TPanel.Create(Self);
+  LSearchPanel := TGuiLayoutPanel.Create(Self);
   LSearchPanel.Parent := LRootPanel;
   LSearchPanel.Align := alClient;
   LSearchPanel.BevelOuter := bvNone;
 
-  LBoardPanel := TPanel.Create(Self);
+  LBoardPanel := TGuiLayoutPanel.Create(Self);
   LBoardPanel.Parent := LSearchPanel;
   LBoardPanel.Align := alRight;
   LBoardPanel.Width := 220;

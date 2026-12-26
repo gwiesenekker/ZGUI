@@ -4,6 +4,14 @@ ZGUI changes, newest first, starting from the GWDGUI 3.4 baseline.
 
 ## Unreleased
 
+### Dialog backgrounds — 2026-12-26
+
+- Chess and draughts dialogs now use the window background behind buttons
+  and labels, removing white strips in New Game, engine settings, Position
+  Setup, tournaments, the database and Help. The main toolbar follows the
+  same theme colour. Input fields, tables and colour previews keep their
+  own backgrounds.
+
 ### Preferences buttons — 2026-12-26
 
 - In chess and draughts, **OK** saves and closes Preferences. **Apply** saves

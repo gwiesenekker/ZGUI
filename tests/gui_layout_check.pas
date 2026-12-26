@@ -21,6 +21,10 @@ begin
  for I:=0 to C.ControlCount-1 do begin
   Child:=C.Controls[I];if not Child.Visible then Continue;
   Path:=Root.Caption+' font='+IntToStr(Root.Font.Size)+' size='+IntToStr(Root.Width)+'x'+IntToStr(Root.Height)+'/'+C.ClassName+'/'+Child.ClassName+':'+Child.Name;
+  if (Child is TGuiLayoutPanel) or ((C is TPreferencesForm) and (Child is TPanel) and (Child.Align=alBottom)) then
+    Check((TPanel(Child).Color=clForm) and not TPanel(Child).ParentBackground,Path+' form background');
+  if Child is TFlowPanel then
+    Check((TFlowPanel(Child).Color=clForm) and not TFlowPanel(Child).ParentBackground,Path+' flow background');
   if not (C is TScrollBox) and not (C is TPageControl) then begin
    Check((Child.Left>=-2) and (Child.Top>=-2) and
     (Child.Left+Child.Width<=C.ClientWidth+2) and

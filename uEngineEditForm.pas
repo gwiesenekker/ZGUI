@@ -186,7 +186,7 @@ begin
   FDirectoryDialog := TSelectDirectoryDialog.Create(Self);
   FDirectoryDialog.Title := 'Select parameter directory';
 
-  LButtonPanel := TPanel.Create(Self);
+  LButtonPanel := TGuiLayoutPanel.Create(Self);
   LButtonPanel.Parent := Self;
   LButtonPanel.Align := alBottom;
   LButtonPanel.Height := 46;
@@ -215,7 +215,7 @@ begin
   FAcceptButton.Caption := 'Launched correctly';
   FAcceptButton.OnClick := @AcceptClick;
 
-  LLeftPanel := TPanel.Create(Self);
+  LLeftPanel := TGuiLayoutPanel.Create(Self);
   LLeftPanel.Parent := Self;
   LLeftPanel.Align := alLeft;
   LLeftPanel.Width := 360;
@@ -229,7 +229,7 @@ begin
   LSplitter.Width := 8;
   LSplitter.ResizeAnchor := akLeft;
 
-  LRightPanel := TPanel.Create(Self);
+  LRightPanel := TGuiLayoutPanel.Create(Self);
   LRightPanel.Parent := Self;
   LRightPanel.Align := alClient;
   LRightPanel.BevelOuter := bvNone;
@@ -405,7 +405,7 @@ begin
   FStdoutMemo.ScrollBars := ssAutoBoth;
   FStdoutMemo.WordWrap := False;
 
-  LParamsPanel := TPanel.Create(Self);
+  LParamsPanel := TGuiLayoutPanel.Create(Self);
   LParamsPanel.Parent := LRightPanel;
   LParamsPanel.Align := alBottom;
   LParamsPanel.Height := 230;

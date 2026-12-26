@@ -25,7 +25,7 @@ begin
     Info.AutoSize:=True;Info.WordWrap:=True;
     Info.Caption:='These settings belong to the GUI and are never sent as engine options.'+LineEnding+
       'Disable pondering takes precedence over the ponder-hit setting. DXP stdout PV does not define an analysis command.';
-    Buttons:=TPanel.Create(Form);Buttons.Parent:=Form;Buttons.Align:=alBottom;Buttons.Height:=46;Buttons.BevelOuter:=bvNone;
+    Buttons:=TGuiLayoutPanel.Create(Form);Buttons.Parent:=Form;Buttons.Align:=alBottom;Buttons.Height:=46;Buttons.BevelOuter:=bvNone;
     B:=TButton.Create(Form);B.Parent:=Buttons;B.Align:=alRight;B.Width:=90;B.Caption:='Cancel';B.ModalResult:=mrCancel;B.Cancel:=True;
     B:=TButton.Create(Form);B.Parent:=Buttons;B.Align:=alRight;B.Width:=90;B.Caption:='OK';B.ModalResult:=mrOk;B.Default:=True;
     List:=TCheckListBox.Create(Form);List.Parent:=Form;List.Align:=alClient;List.BorderSpacing.Around:=Margin;

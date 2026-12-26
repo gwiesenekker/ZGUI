@@ -93,7 +93,7 @@ type
   end;
 implementation
 uses SysUtils,Math,Dialogs,FPJSON,uGuiDialogs,uGameGuiProfile,uGameDocumentContext,
-  {$IFDEF LCLGTK2}uGuiLayout,{$ENDIF}
+  uGuiLayout,
   uTournamentStorage,LazFileUtils{$IFDEF MSWINDOWS},Windows{$ENDIF};
 {$IFDEF LCLGTK2}
 procedure TTournamentHostForm.CreateWnd;
@@ -115,7 +115,7 @@ begin
   Caption:='Tournaments';Width:=1250;Height:=740;Position:=poDesigned;
   OnActivate:=@HostActivated;
   OnCloseQuery:=@HostCloseQuery;OnResize:=@PageChanged;
-  Toolbar:=TPanel.Create(Self);Toolbar.Parent:=Self;Toolbar.Align:=alTop;Toolbar.Height:=40;
+  Toolbar:=TGuiLayoutPanel.Create(Self);Toolbar.Parent:=Self;Toolbar.Align:=alTop;Toolbar.Height:=40;
   Toolbar.BevelOuter:=bvNone;
   B:=TButton.Create(Self);B.Parent:=Toolbar;B.Align:=alLeft;B.AutoSize:=True;
   B.Caption:='New tournament';B.OnClick:=@NewClick;
