@@ -7,6 +7,7 @@ type
   // Public selection offsets match the presenter's zero-based UTF-8 byte ranges.
   TGameNotationView = class(TSynEdit)
   private
+    FUseUiSize:Boolean;
     FDocument: TNotationDocument;
     FNotationHighlighter: TNotationRangeHighlighter;
     function GetByteStart: Integer;
@@ -18,6 +19,7 @@ type
     constructor Create(AOwner: TComponent); override;
     destructor Destroy; override;
     procedure SetPresentation(Presenter: TNotationPresentation);
+    procedure SyncUiSize;
     procedure ApplyAppearance(const AFontName: string; AFontSize: Integer; const Styles: TNotationStyles);
     procedure ApplyStyles(const Styles: TNotationStyles);
     property SelStart: Integer read GetByteStart write SetByteStart;
@@ -26,6 +28,7 @@ type
     property Document: TNotationDocument read FDocument;
   end;
 implementation
+uses Forms,uPreferences;
 constructor TGameNotationView.Create(AOwner: TComponent);
 begin
   inherited;
@@ -62,13 +65,19 @@ begin
     Highlighter := FNotationHighlighter;
   finally EndUpdate; end;
 end;
+procedure TGameNotationView.SyncUiSize;
+begin
+  if FUseUiSize and (Owner is TCustomForm) then
+    Font.Size:=UiFontPointSize(TCustomForm(Owner).Font);
+end;
 procedure TGameNotationView.ApplyAppearance(const AFontName: string; AFontSize: Integer;
   const Styles: TNotationStyles);
 begin
   BeginUpdate;
   try
     if Trim(AFontName) <> '' then Font.Name := AFontName;
-    if AFontSize > 0 then Font.Size := AFontSize;
+    FUseUiSize:=AFontSize=0;
+    if FUseUiSize then SyncUiSize else if AFontSize>0 then Font.Size:=AFontSize;
     ApplyStyles(Styles);
   finally EndUpdate; end;
 end;

@@ -2042,12 +2042,13 @@ The **Notation** tab controls the game moves window. Choose a colour and set
 Customised older shared PV styles are retained for the new source categories
 until you change them; otherwise engine and annotator PVs get distinct defaults.
 
-Use **Font...** on the Notation tab to choose the font family and point size for
-the whole moves window. Monospaced fonts work best. Bold and italic remain
-independent per-category settings. Cancelling the chooser keeps the current
-choice; **Save** applies and remembers it, and **Defaults** restores DejaVu Sans
-Mono 11 pt on Linux or Consolas 11 pt on Windows. This is separate from the
-application's general UI font.
+Use **Font...** on the Notation tab to choose the font for the moves window.
+Monospaced fonts work best. In **Size**, choose `<System size>` to follow the
+interface font size while keeping the chosen typeface, or select or type a
+positive whole number of points. Chess and draughts remember their sizes
+independently. Bold and italic remain independent per-category settings.
+**Save** applies your choices. **Defaults** restores DejaVu Sans Mono 11 pt on
+Linux or Consolas 11 pt on Windows.
 
 The moves window uses SynEdit with wrapping and one font family/size. Changing
 these settings affects only presentation: move/variation/PV clicks, Left/Right navigation, selection/copy and

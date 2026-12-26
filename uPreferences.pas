@@ -28,7 +28,7 @@ type
     ScoreHistoryColors: TScoreHistoryColors;
     NotationStyles: TNotationStyles;
     NotationFontName: string;
-    NotationFontSize: Integer;
+    NotationFontSize: Integer; // Zero follows the UI font size.
     MainBoardLightColor: TColor;
     MainBoardDarkColor: TColor;
     AnalysisBoardLightColor: TColor;
@@ -282,7 +282,7 @@ begin
         APrefs.NotationFontName := Trim(Value.AsString);
       Value := TJSONObject(Data).Find('notation_font_size');
       if (Value <> nil) and (Value.JSONType = jtNumber) and
-        TryStrToInt(Value.AsJSON, FontSize) and (FontSize > 0) then APrefs.NotationFontSize := FontSize;
+        TryStrToInt(Value.AsJSON, FontSize) and (FontSize >= 0) then APrefs.NotationFontSize := FontSize;
       for S := Low(S) to High(S) do
       begin
         // Keep customised legacy shared-PV styles; otherwise use distinct defaults.
@@ -327,7 +327,7 @@ begin
               APrefs.NotationFontName:=Trim(Value.AsString);
             Value:=Layer.Find('notation_font_size');
             if (Value<>nil) and (Value.JSONType=jtNumber) and
-              TryStrToInt(Value.AsJSON,FontSize) and (FontSize>0) then APrefs.NotationFontSize:=FontSize;
+              TryStrToInt(Value.AsJSON,FontSize) and (FontSize>=0) then APrefs.NotationFontSize:=FontSize;
             for S:=Low(S) to High(S) do begin
               Key:='notation_'+IntToStr(Ord(S));
               LoadColor(Layer,Key+'_color',APrefs.NotationStyles[S].Color);

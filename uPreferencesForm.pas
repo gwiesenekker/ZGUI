@@ -30,6 +30,7 @@ type
     FColorDialog: TColorDialog;
     FFontDialog: TFontDialog;
     FNotationFontLabel: TLabel;
+    FNotationSize:TComboBox;
     FLogSizes:array[TLogKind] of TComboBox;
     FLogFontLabels:array[TLogKind] of TLabel;
     FEvaluationMaxEdit: TEdit;
@@ -40,7 +41,7 @@ type
     FNotationBold, FNotationItalic: array[TNotationStyle] of TCheckBox;
     FNotationSamples: array[TNotationStyle] of TLabel;
     function CaptureDraft(ReportError:Boolean=True):Boolean;
-    function ReadLogSize(K:TLogKind;ReportError:Boolean):Boolean;
+    function ReadFontSize(Choice:TComboBox;var Size:Integer;ReportError:Boolean):Boolean;
     procedure UpdateLogFont(K:TLogKind);
     procedure GameChanged(Sender:TObject);
     procedure CloseQueryHandler(Sender:TObject;var CanClose:Boolean);
@@ -121,10 +122,23 @@ var
   LPageControl: TPageControl;
   LTab: TTabSheet;
   LFontButton: TButton;
-  SizeLabel:TLabel;Pt:Integer;
+  SizeLabel:TLabel;
   LDescription:TLabel;LMaxLabel:TLabel;FontRow:TPanel;
   S: TNotationStyle;
   C: TScoreHistoryColor;Role:TLogColor;Kind:TLogKind;
+  function NewSizeChoice(Host:TWinControl;const ControlName:string):TComboBox;
+  var Pt:Integer;
+  begin
+    SizeLabel:=TLabel.Create(Self);SizeLabel.Parent:=Host;SizeLabel.Caption:='Size';
+    Result:=TComboBox.Create(Self);
+    Result.Parent:=Host;
+    Result.Name:=ControlName;
+    Result.Style:=csDropDown;
+    Result.Items.Add(SystemSize);
+    for Pt in PointSizes do Result.Items.Add(IntToStr(Pt)+' pt');
+    Result.ItemIndex:=0;
+    SizeLabel.FocusControl:=Result;
+  end;
 begin
   inherited Create(AOwner);
   Caption := 'Preferences';
@@ -232,7 +246,8 @@ begin
   LFontButton := TButton.Create(Self); LFontButton.Parent := LTab;
   LFontButton.SetBounds(352, 58, 110, 30); LFontButton.Caption := 'Font...';
   LFontButton.Name := 'NotationFontChoose'; LFontButton.OnClick := @ChooseNotationFontClick;
-  FontRow:=LayoutRow(LTab,[FNotationFontLabel,LFontButton],0);FontRow.Top:=60;
+  FNotationSize:=NewSizeChoice(LTab,'NotationFontSize');
+  FontRow:=LayoutRow(LTab,[FNotationFontLabel,LFontButton,SizeLabel,FNotationSize],0);FontRow.Top:=60;
   LGroup.Align:=alTop;LGroup.AutoSize:=True;LGroup.Top:=110;
   for S := Low(S) to High(S) do AddNotationRow(LGroup, S, 30+Ord(S)*46);
 
@@ -264,17 +279,7 @@ begin
       LFontButton.Name:='LogFontChoose'+IntToStr(Ord(Kind));
       LFontButton.Caption:='Font...';LFontButton.Tag:=Ord(Kind);
       LFontButton.OnClick:=@ChooseLogFontClick;
-      SizeLabel:=TLabel.Create(Self);SizeLabel.Parent:=LGroup;SizeLabel.Caption:='Size';
-      FLogSizes[Kind]:=TComboBox.Create(Self);
-      with FLogSizes[Kind] do begin
-        Parent:=LGroup;
-        Name:='LogFontSize'+IntToStr(Ord(Kind));
-        Style:=csDropDown;
-        Items.Add(SystemSize);
-        for Pt in PointSizes do Items.Add(IntToStr(Pt)+' pt');
-        ItemIndex:=0;
-      end;
-      SizeLabel.FocusControl:=FLogSizes[Kind];
+      FLogSizes[Kind]:=NewSizeChoice(LGroup,'LogFontSize'+IntToStr(Ord(Kind)));
       FontRow:=LayoutRow(LGroup,[FLogFontLabels[Kind],LFontButton,SizeLabel,FLogSizes[Kind]],0);
       FontRow.Top:=10;
     end;
@@ -341,18 +346,21 @@ begin
 end;
 
 procedure TPreferencesForm.MeasureLayout;
-var K:TLogKind;W:Integer;Choice:TComboBox;
-begin
-  inherited MeasureLayout;
-  for K:=Low(K) to High(K) do begin
-    Choice:=FLogSizes[K];
-    if Choice=nil then Continue;
+var K:TLogKind;
+  procedure MeasureSizeChoice(Choice:TComboBox);
+  var W:Integer;
+  begin
+    if Choice=nil then Exit;
     // Allow room for the native dropdown arrow and the editable field's insets.
     W:=MeasureGuiText(SystemSize+'MM',Choice.Font).cx+MeasureGuiText('Ag',Choice.Font).cy;
     Choice.Constraints.MaxWidth:=0;
     Choice.Constraints.MinWidth:=W;
     Choice.Constraints.MaxWidth:=W;
   end;
+begin
+  inherited MeasureLayout;
+  MeasureSizeChoice(FNotationSize);
+  for K:=Low(K) to High(K) do MeasureSizeChoice(FLogSizes[K]);
 end;
 
 function TPreferencesForm.SelectNotationFont(AFont: TFont): Boolean;
@@ -361,21 +369,25 @@ begin
   Result := FFontDialog.Execute;
   if Result then AFont.Assign(FFontDialog.Font);
 end;
-procedure TPreferencesForm.UpdateLogFont(K:TLogKind);
+procedure ShowFontSize(Choice:TComboBox;Size:Integer);
 var Value:string;Index:Integer;
 begin
-  FLogFontLabels[K].Caption:=FPreferences.LogFonts[K].Name;
-  if FPreferences.LogFonts[K].Size=0 then Value:=SystemSize
-  else Value:=IntToStr(FPreferences.LogFonts[K].Size)+' pt';
-  Index:=FLogSizes[K].Items.IndexOf(Value);
-  FLogSizes[K].ItemIndex:=Index;
-  if Index<0 then FLogSizes[K].Text:=Value;
+  if Size=0 then Value:=SystemSize else Value:=IntToStr(Size)+' pt';
+  Index:=Choice.Items.IndexOf(Value);
+  Choice.ItemIndex:=Index;
+  if Index<0 then Choice.Text:=Value;
 end;
 
-function TPreferencesForm.ReadLogSize(K:TLogKind;ReportError:Boolean):Boolean;
+procedure TPreferencesForm.UpdateLogFont(K:TLogKind);
+begin
+  FLogFontLabels[K].Caption:=FPreferences.LogFonts[K].Name;
+  ShowFontSize(FLogSizes[K],FPreferences.LogFonts[K].Size);
+end;
+
+function TPreferencesForm.ReadFontSize(Choice:TComboBox;var Size:Integer;ReportError:Boolean):Boolean;
 var Value:string;Pt,I:Integer;Tab:TTabSheet;
 begin
-  Value:=Trim(FLogSizes[K].Text);
+  Value:=Trim(Choice.Text);
   if SameText(Value,SystemSize) then Pt:=0
   else begin
     if (Length(Value)>=2) and SameText(Copy(Value,Length(Value)-1,2),'pt') then
@@ -384,15 +396,16 @@ begin
       if not (Value[I] in ['0'..'9']) then begin Value:='';Break;end;
     if not TryStrToInt(Value,Pt) or (Pt<=0) then begin
       if ReportError then begin
-        Tab:=TTabSheet(FindComponent('LogColorsTab'));
+        if Choice=FNotationSize then Tab:=TTabSheet(FindComponent('NotationTab'))
+        else Tab:=TTabSheet(FindComponent('LogColorsTab'));
         Tab.PageControl.ActivePage:=Tab;
-        ShowGuiOkDialog(Self,'Log font size','Choose '+SystemSize+' or enter a positive whole number of points.');
-        if FLogSizes[K].CanFocus then FLogSizes[K].SetFocus;
+        ShowGuiOkDialog(Self,'Font size','Choose '+SystemSize+' or enter a positive whole number of points.');
+        if Choice.CanFocus then Choice.SetFocus;
       end;
       Exit(False);
     end;
   end;
-  FPreferences.LogFonts[K].Size:=Pt;
+  Size:=Pt;
   Result:=True;
 end;
 
@@ -400,7 +413,7 @@ procedure TPreferencesForm.ChooseLogFontClick(Sender:TObject);
 var K:TLogKind;Selected:TFont;
 begin
   K:=TLogKind(TButton(Sender).Tag);
-  if not ReadLogSize(K,True) then Exit;
+  if not ReadFontSize(FLogSizes[K],FPreferences.LogFonts[K].Size,True) then Exit;
   Selected:=TFont.Create;
   try
     Selected.Name:=FPreferences.LogFonts[K].Name;
@@ -417,9 +430,12 @@ end;
 procedure TPreferencesForm.ChooseNotationFontClick(Sender: TObject);
 var Selected: TFont;
 begin
+  if not ReadFontSize(FNotationSize,FPreferences.NotationFontSize,True) then Exit;
   Selected := TFont.Create;
   try
-    Selected.Name := FPreferences.NotationFontName; Selected.Size := FPreferences.NotationFontSize;
+    Selected.Name:=FPreferences.NotationFontName;
+    if FPreferences.NotationFontSize=0 then Selected.Size:=UiFontPointSize(Font)
+    else Selected.Size:=FPreferences.NotationFontSize;
     if SelectNotationFont(Selected) and (Trim(Selected.Name) <> '') and (Selected.Size > 0) then
     begin
       FPreferences.NotationFontName := Selected.Name; FPreferences.NotationFontSize := Selected.Size;
@@ -429,8 +445,8 @@ begin
 end;
 procedure TPreferencesForm.UpdateNotationFontLabel;
 begin
-  FNotationFontLabel.Caption := Format('Font: %s, %d pt',
-    [FPreferences.NotationFontName, FPreferences.NotationFontSize]);
+  FNotationFontLabel.Caption:=FPreferences.NotationFontName;
+  ShowFontSize(FNotationSize,FPreferences.NotationFontSize);
 end;
 
 procedure TPreferencesForm.AddNotationRow(AParent: TWinControl; AStyle: TNotationStyle; ATop: Integer);
@@ -617,7 +633,9 @@ var
   MaxScore: Double;
   S: TNotationStyle;
 begin
-  for K:=Low(K) to High(K) do if not ReadLogSize(K,ReportError) then Exit(False);
+  if not ReadFontSize(FNotationSize,FPreferences.NotationFontSize,ReportError) then Exit(False);
+  for K:=Low(K) to High(K) do
+    if not ReadFontSize(FLogSizes[K],FPreferences.LogFonts[K].Size,ReportError) then Exit(False);
   Result:=True;
   for S := Low(S) to High(S) do
   begin

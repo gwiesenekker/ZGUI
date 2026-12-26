@@ -94,7 +94,8 @@ begin
       Dialog.ChosenName := DefaultNotationFontName; Dialog.ChosenSize := 17;
       Dialog.AcceptFont := False;
       TButton(Dialog.FindComponent('NotationFontChoose')).Click;
-      Check(Pos('Courier New, 15 pt', TLabel(Dialog.FindComponent('NotationFontSummary')).Caption) > 0,
+      Check((TLabel(Dialog.FindComponent('NotationFontSummary')).Caption='Courier New') and
+        (TComboBox(Dialog.FindComponent('NotationFontSize')).Text='15 pt'),
         'cancelled font chooser preserves font');
       Check(not Receiver.Called, 'editing styles/font does not apply early');
       TButton(Dialog.FindComponent('PreferencesApply')).Click;
@@ -109,6 +110,11 @@ begin
       for S := Low(S) to High(S) do
         Check((Receiver.Preferences.NotationStyles[S].Bold <> Prefs.NotationStyles[S].Bold) and
           (Receiver.Preferences.NotationStyles[S].Italic <> Prefs.NotationStyles[S].Italic), 'Apply collects independent style choices');
+      TComboBox(Dialog.FindComponent('NotationFontSize')).ItemIndex:=0;
+      TButton(Dialog.FindComponent('PreferencesApply')).Click;
+      Check(Receiver.Preferences.NotationFontSize=0,'System size selected');
+      SaveGuiPreferences(Receiver.Preferences);LoadGuiPreferences(Loaded);
+      Check(Loaded.NotationFontSize=0,'System size survives reload');
       TButton(Dialog.FindComponent('PreferencesDefaults')).Click;
       TButton(Dialog.FindComponent('PreferencesApply')).Click;
       Check(Receiver.Preferences.NotationStyles[nsPlayed].Bold and
@@ -140,7 +146,13 @@ begin
       Check((Receiver.ClickCount > 0) and (Receiver.ClickTarget.Kind = nbMainline) and
         (Receiver.ClickTarget.Ply = 2), 'native mouse click resolves the played move');
       View.SelStart := R.Start; View.SelLength := R.Length;
+      Host.Font.Size:=12;
+      View.ApplyAppearance(Prefs.NotationFontName,0,Prefs.NotationStyles);
+      Check(View.Font.Size=12,'System notation size uses UI points');
+      Host.Font.Size:=14;View.SyncUiSize;
+      Check(View.Font.Size=14,'System notation size follows UI changes');
       View.ApplyAppearance(Prefs.NotationFontName, Prefs.NotationFontSize, Prefs.NotationStyles);
+      View.SyncUiSize;
       Application.ProcessMessages;
       Check((View.Font.Name = Prefs.NotationFontName) and (View.Font.Size = Prefs.NotationFontSize),
         'chosen font applies to notation');

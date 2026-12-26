@@ -4,6 +4,12 @@ ZGUI changes, newest first, starting from the GWDGUI 3.4 baseline.
 
 ## Unreleased
 
+### Notation font size — 2026-12-26
+
+- Preferences → Notation now offers `<System size>` alongside fixed point
+  sizes. Chess and draughts can follow the interface font size independently
+  while retaining their chosen typefaces and styles.
+
 ### Tournament option history and CLI updates — 2026-12-26
 
 - Chess and draughts tournaments save readable engine option values by
