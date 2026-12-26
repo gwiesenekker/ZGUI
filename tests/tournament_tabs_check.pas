@@ -122,7 +122,18 @@ begin
  if Game<>nil then Owners.Add(Sender);
 end;
 procedure TDecisions.Show(Sender:TObject);
+const Captions:array[0..2] of string=('Save','Discard','Cancel');
+var F:TForm;I,N,RightEdge:Integer;B:TButton;
 begin
+ F:=TForm(Sender);N:=0;RightEdge:=0;
+ for I:=0 to F.ComponentCount-1 do if F.Components[I] is TButton then begin
+  B:=TButton(F.Components[I]);
+  Check((N<3) and (B.Caption=Captions[N]),'Save, Discard, Cancel in order');
+  Check(B.Width=DialogCommitWidth(F),'Tournament close uses standard button width');
+  Check((B.Left>RightEdge) and (B.Left+B.Width<=F.ClientWidth),'Close buttons fit without overlap');
+  RightEdge:=B.Left+B.Width;Inc(N);
+ end;
+ Check(N=3,'All three close actions present');
  Check(Index<Length(Answers),'No unexpected extra close prompt');
  Check((TForm(Sender).ActiveControl is TButton) and
   (TButton(TForm(Sender).ActiveControl).Caption='Cancel'),'Close defaults to Cancel');

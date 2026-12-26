@@ -5,7 +5,7 @@ unit uGuiDialogs;
 interface
 
 uses
-  Classes, Forms, Types, Dialogs, Graphics, StdCtrls;
+  Classes, Forms, Types, Dialogs, Graphics, StdCtrls, Controls;
 
 {$IFDEF GWDGUI_NONINTERACTIVE_TEST}
 var GuiTestConfirmationResult: Integer = 0;
@@ -20,6 +20,7 @@ var GuiTestConfirmationResult: Integer = 0;
 // Measures explicit lines with the supplied font. CRLF, CR and LF are accepted;
 // a trailing newline contributes one empty line. No automatic wrapping is applied.
 function MeasureGuiText(const AText:string; AFont:TFont):TSize;
+function DialogCommitWidth(Control:TControl;const Action:string='';const Alternative:string=''):Integer;
 function ExecuteGuiFileDialog(Dialog: TOpenDialog): Boolean;
 function ShowGuiChoiceDialog(AOwner: TCustomForm; const ACaption,
   AText: string; AChoices: TStrings; const AAcceptCaption: string = 'OK'): Integer;
@@ -42,7 +43,7 @@ procedure ShowFormCenteredOnOwner(AForm, AOwner: TCustomForm);
 implementation
 
 uses
-  Controls, ExtCtrls, Math, Process, SysUtils, uPlatformProcess;
+  ExtCtrls, Math, Process, SysUtils, uPlatformProcess;
 
 function MeasureGuiText(const AText:string; AFont:TFont):TSize;
 var Bitmap:TBitmap;Text,Line:string;I,Start,LineHeight:Integer;Extent:TSize;
@@ -67,6 +68,17 @@ begin
     end;
     AddLine(Copy(Text,Start,MaxInt));
   finally Bitmap.Free;end;
+end;
+
+function DialogCommitWidth(Control:TControl;const Action,Alternative:string):Integer;
+var Padding:Integer;
+begin
+  Padding:=Max(4,MeasureGuiText('M',Control.Font).cx div 2);
+  Result:=Max(Control.Scale96ToForm(75),MeasureGuiText('Cancel',Control.Font).cx+4*Padding);
+  Result:=Max(Result,MeasureGuiText('Discard',Control.Font).cx+2*Padding);
+  // A longer action such as Play move widens the entire row together.
+  if Action<>'' then Result:=Max(Result,MeasureGuiText(Action,Control.Font).cx+2*Padding);
+  if Alternative<>'' then Result:=Max(Result,MeasureGuiText(Alternative,Control.Font).cx+2*Padding);
 end;
 
 function ExecuteGuiFileDialog(Dialog: TOpenDialog): Boolean;
@@ -334,27 +346,29 @@ end;
 function ShowGuiChoiceDialog(AOwner: TCustomForm; const ACaption,
   AText: string; AChoices: TStrings; const AAcceptCaption: string): Integer;
 var Dialog: TForm; Prompt: TLabel; Choices: TListBox; Button: TButton;
+  W: Integer;
 begin
   Result := -1;
   if (AChoices = nil) or (AChoices.Count = 0) then Exit;
   Dialog := TForm.Create(AOwner);
   try
     Dialog.BorderStyle := bsDialog; Dialog.Caption := ACaption;
-    Dialog.ClientWidth := 460; Dialog.ClientHeight := 290;
+    W:=DialogCommitWidth(Dialog,AAcceptCaption);
+    Dialog.ClientWidth := Max(460,2*W+8+2*DialogMargin); Dialog.ClientHeight := 290;
     Prompt := TLabel.Create(Dialog); Prompt.Parent := Dialog;
-    Prompt.SetBounds(20, 16, 420, 40); Prompt.AutoSize := False;
+    Prompt.SetBounds(20, 16, Dialog.ClientWidth-2*DialogMargin, 40); Prompt.AutoSize := False;
     Prompt.WordWrap := True; Prompt.Caption := AText;
     Choices := TListBox.Create(Dialog); Choices.Parent := Dialog;
-    Choices.Name := 'Choices'; Choices.SetBounds(20, 60, 420, 170);
+    Choices.Name := 'Choices'; Choices.SetBounds(20, 60, Dialog.ClientWidth-2*DialogMargin, 170);
     Choices.Items.Assign(AChoices); Choices.ItemIndex := 0;
     Dialog.ActiveControl := Choices;
     Button := TButton.Create(Dialog); Button.Parent := Dialog;
     Button.Name := 'ChooseButton'; Button.Caption := AAcceptCaption;
-    Button.SetBounds(252, 248, 90, 28); Button.ModalResult := mrOK;
+    Button.SetBounds(Dialog.ClientWidth-DialogMargin-2*W-8, 248, W, 28); Button.ModalResult := mrOK;
     Button.Default := True; Dialog.DefaultControl := Button;
     Button := TButton.Create(Dialog); Button.Parent := Dialog;
     Button.Name := 'CancelButton'; Button.Caption := 'Cancel';
-    Button.SetBounds(350, 248, 90, 28); Button.ModalResult := mrCancel;
+    Button.SetBounds(Dialog.ClientWidth-DialogMargin-W, 248, W, 28); Button.ModalResult := mrCancel;
     Button.Cancel := True; Dialog.CancelControl := Button;
     {$IFDEF GWDGUI_NONINTERACTIVE_TEST}
     if not Assigned(GuiTestChoiceOnShow) then
@@ -370,12 +384,10 @@ function ShowGuiConfirmationDialog(AOwner: TCustomForm; const ACaption,
   AText, AAcceptCaption, ARejectCaption: string; ARejectResult: Integer;
   ADefaultToCancel, AOkOnly: Boolean): Integer;
 var
-  AcceptLeft: Integer;
+  ButtonWidth, ButtonCount, ButtonLeft, RowWidth: Integer;
   Button: TButton;
   ButtonTop: Integer;
-  CancelLeft: Integer;
   Dialog: TForm;
-  RejectLeft: Integer;
   TextHeight: Integer;
   TextWidth: Integer;
   PromptLabel: TLabel;
@@ -392,7 +404,13 @@ begin
   try
     Dialog.BorderStyle := bsDialog;
     Dialog.Caption := ACaption;
-    Dialog.ClientWidth := DialogWidth;
+    ButtonWidth:=DialogCommitWidth(Dialog,AAcceptCaption,ARejectCaption);
+    ButtonCount:=1;
+    if not AOkOnly then Inc(ButtonCount);
+    if ARejectCaption<>'' then Inc(ButtonCount);
+    RowWidth:=ButtonCount*ButtonWidth+(ButtonCount-1)*8;
+    Dialog.ClientWidth:=Max(DialogWidth,RowWidth+2*DialogMargin);
+    ButtonLeft:=Dialog.ClientWidth-DialogMargin-RowWidth;
     Dialog.Color := clBtnFace;
     Dialog.ModalResult := mrCancel;
     TextWidth := Dialog.ClientWidth - (2 * DialogMargin);
@@ -407,18 +425,11 @@ begin
     PromptLabel.WordWrap := True;
     PromptLabel.Caption := AText;
 
-    CancelLeft := Dialog.ClientWidth - DialogMargin - 80;
-    RejectLeft := CancelLeft - 94;
-    AcceptLeft := RejectLeft - 86;
-    if ARejectCaption = '' then
-      AcceptLeft := RejectLeft;
-
-    if AOkOnly then AcceptLeft:=CancelLeft;
     Button := TButton.Create(Dialog);
     Button.Parent := Dialog;
     Button.Caption := AAcceptCaption;
     Button.ModalResult := mrYes;
-    Button.SetBounds(AcceptLeft, ButtonTop, 80, DialogButtonHeight);
+    Button.SetBounds(ButtonLeft, ButtonTop, ButtonWidth, DialogButtonHeight);
     Dialog.DefaultControl := Button;
 
     if ARejectCaption <> '' then
@@ -427,7 +438,8 @@ begin
       Button.Parent := Dialog;
       Button.Caption := ARejectCaption;
       Button.ModalResult := ARejectResult;
-      Button.SetBounds(RejectLeft, ButtonTop, 88, DialogButtonHeight);
+      Inc(ButtonLeft,ButtonWidth+8);
+      Button.SetBounds(ButtonLeft, ButtonTop, ButtonWidth, DialogButtonHeight);
     end;
 
     if AOkOnly then begin
@@ -438,7 +450,8 @@ begin
       Button.Parent := Dialog;
       Button.Caption := 'Cancel';
       Button.ModalResult := mrCancel;
-      Button.SetBounds(CancelLeft, ButtonTop, 80, DialogButtonHeight);
+      Inc(ButtonLeft,ButtonWidth+8);
+      Button.SetBounds(ButtonLeft, ButtonTop, ButtonWidth, DialogButtonHeight);
       Dialog.CancelControl := Button;
       if ADefaultToCancel then
       begin
@@ -500,7 +513,8 @@ begin
     Button.Parent := ButtonPanel;
     Button.Caption := 'OK';
     Button.ModalResult := mrOk;
-    Button.SetBounds(ButtonPanel.ClientWidth - DialogMargin - 80, 12, 80,
+    Button.Width:=DialogCommitWidth(Dialog);
+    Button.SetBounds(ButtonPanel.ClientWidth - DialogMargin - Button.Width, 12, Button.Width,
       DialogButtonHeight);
     Button.Anchors := [akTop, akRight];
     Dialog.DefaultControl := Button;

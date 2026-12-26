@@ -1038,7 +1038,7 @@ begin
   if ShowGuiConfirmationDialog(Self, 'Rebuild position summary',
     'Rebuild the continuation summary used for position search?' + LineEnding +
     'This is normally only needed as a repair action.',
-    'Rebuild', 'Cancel', mrCancel) <> mrYes then
+    'Rebuild', '', mrCancel) <> mrYes then
     Exit;
 
   StartTick := GetTickCount64;

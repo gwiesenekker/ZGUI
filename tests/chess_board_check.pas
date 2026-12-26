@@ -77,6 +77,9 @@ procedure TConfirmation.Shown(Sender: TObject);
 var I,Buttons: Integer;
 begin
   Dialog:=TForm(Sender); Inc(ShownCount);
+  for I:=0 to Dialog.ComponentCount-1 do
+    if Dialog.Components[I] is TButton then
+      Check(TButton(Dialog.Components[I]).Width=DialogCommitWidth(Dialog),'Standard confirmation width');
   Check(Dialog.DefaultControl is TButton,'Confirmation has a real default button');
   Check(TButton(Dialog.DefaultControl).Caption=ExpectedDefault,'Expected default '+ExpectedDefault);
   if ExpectCancelFocus then
@@ -142,6 +145,8 @@ procedure TChoice.Shown(Sender: TObject);
 var List: TListBox;
 begin
   Dialog:=TForm(Sender); List:=TListBox(Dialog.FindComponent('Choices'));
+  Check((Dialog.DefaultControl.Width=Dialog.CancelControl.Width) and
+    (Dialog.DefaultControl.Width>=MeasureGuiText('Play move',Dialog.Font).cx),'Equal choice widths fit Play move');
   Check(Dialog.Caption='Choose move','Neutral chooser caption');
   Check(List.Items.Count=4,'Four promotion choices in existing chooser');
   Check(List.Items[0]='a8=Q+','SAN promotion captions');

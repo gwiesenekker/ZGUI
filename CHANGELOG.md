@@ -6,6 +6,9 @@ ZGUI changes, newest first, starting from the GWDGUI 3.4 baseline.
 
 ### Dialog buttons — 2026-12-26
 
+- Confirmation, choice and text dialogs in both games now use the same
+  button width as Preferences. Longer captions widen the whole row. The
+  database rebuild prompt now shows just one **Cancel** button.
 - In Preferences, **OK**, **Cancel** and **Apply** now share the same width
   as the corresponding buttons in other dialogs for both games.
 - Chess and draughts now show **OK** before **Cancel** in New Game, position

@@ -311,7 +311,7 @@ begin
         if Child is TComboBox then W:=Child.Constraints.MinWidth;
         if Child is TButton then W:=MeasureGuiText(TButton(Child).Caption,Child.Font).cx+4*Gap(Child);
         if Child is TDialogCommitButton then
-          W:=Max(Child.Scale96ToForm(75),MeasureGuiText('Cancel',Child.Font).cx+4*Gap(Child));
+          W:=DialogCommitWidth(Child);
         // Leave breathing room after native checkbox captions across themes.
         if Child is TCheckBox then Inc(W,Gap(Child));
         Child.Constraints.MinWidth:=W;

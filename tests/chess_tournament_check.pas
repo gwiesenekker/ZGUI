@@ -24,6 +24,8 @@ procedure TErrors.View(Sender:TObject);
 var I:Integer;
 begin
  with TForm(Sender) do begin
+   if DefaultControl.Width<>DialogCommitWidth(TForm(Sender)) then
+     raise Exception.Create('Diagnostics OK button width');
    for I:=0 to ComponentCount-1 do if Components[I] is TMemo then
      Viewed:=Pos('fixture initialization failed',TMemo(Components[I]).Text)>0;
    ModalResult:=mrOk;
