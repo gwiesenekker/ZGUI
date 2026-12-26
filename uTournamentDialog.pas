@@ -871,6 +871,8 @@ begin
   PairingActions:=LayoutStack(ButtonPanel);
   with LayoutRow(PairingActions,[CreateButton]) do Top:=0;
   with LayoutRow(PairingActions,[ClearButton]) do Top:=1;
+  CreateButton.BorderSpacing.Top:=Scale96ToForm(8);
+  ClearButton.BorderSpacing.Top:=Scale96ToForm(8);
   FRoundRobinGroup.Name:='TournamentPairingOptions';FRoundRobinGroup.AutoSize:=True;
   with LayoutRow(ButtonPanel,[FRoundRobinGroup,PairingActions,FShuffleOpeningPairs]) do Top:=4;
   with LayoutRow(ButtonPanel,[TimeLabel,FMovesEdit,MovesLabel,FMinutesEdit,FTimeUnitCombo,

@@ -4,6 +4,11 @@ ZGUI changes, newest first, starting from the GWDGUI 3.4 baseline.
 
 ## Unreleased
 
+### Tournament layout — 2026-12-26
+
+- Moved **Create pairing** and **Clear pairing** slightly lower beside the
+  pairing options in chess and draughts tournaments.
+
 ### Tournament scheduling — 2026-12-26
 
 - Chess and draughts tournaments competing for the same engines now get
