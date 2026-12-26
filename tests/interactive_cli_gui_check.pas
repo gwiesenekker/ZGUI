@@ -2,7 +2,7 @@ program interactive_cli_gui_check;
 {$mode objfpc}{$H+}
 uses {$IFDEF UNIX}cthreads,{$ENDIF} uGameRunnerThread,uGameOrchestrator,uAnalyzerRunnerThread,uEngineInstances,uEngineInstallationFixture, uCliProtocolOutput,Interfaces,SynEdit,Forms,Classes,SysUtils,Controls,StdCtrls,
  ExtCtrls,Grids,Dialogs,Menus,uEnginesDialog,FPJSON,JSONParser,uMainForm,uSprtPanel,uSprt,uTournamentDialog,uTournamentHostForm,
- uTournamentStorage,uGamePosition,uChessPosition,uDraughtsPosition,uGameGuiProfile,
+ uTournamentEngineQueue,uTournamentStorage,uGamePosition,uChessPosition,uDraughtsPosition,uGameGuiProfile,
  uEngineRegistry,uEngineParamsJson,uGameSetupTypes,uDraughtsHubEngine,uChessUciEngine,uGuiDialogs,
  uStartupCommand,uRunningGame,uGameTree,uAtomicFile,FileUtil,uTournamentGridModel,uTournamentBallot;
 var Chess,Draughts:TGameVariant;Checks:Integer=0;Directory:string;Main:TMainForm;
@@ -16,7 +16,7 @@ begin
   try
     while not EOF(Input) do begin
       ReadLn(L);
-      if (L='init') and FileExists('fail-test-init') then Halt(42);
+      if ((L='init') or (L='isready')) and FileExists('fail-test-init') then Halt(42);
       if L='level depth=99' then Hang:=True;
       if L='uci' then begin WriteLn('id name Mixed UCI');WriteLn('option name Hash type spin default 16 min 1 max 128');WriteLn('uciok');end
       else if L='hub' then begin WriteLn('id name=Mixed version=1');WriteLn('wait');end
@@ -141,6 +141,48 @@ begin
  Result:=StringReplace(DisplayLine,' [INFO] ',' ',[]);
  Result:=StringReplace(Result,' [WARNING] ',' Warning: ',[]);
  Result:=StringReplace(Result,' [ERROR] ',' Error: ',[]);
+end;
+
+procedure CheckAdaptiveLaunch(V:TGameVariant; First:Integer);
+var Engines:TExternalEngineList;Fixture,Query,Ballot:string;J:TJSONObject;
+ D:TTournamentDialog;Tick:QWord;Paused:Boolean;
+begin
+ Engines:=TExternalEngineList.Create;
+ try
+  LoadExternalEngines(EnginesJsonFileName,Engines);
+  Fixture:=ExtractFilePath(Engines[First-1].ExePath)+'fail-test-init';
+ finally Engines.Free;end;
+ Ballot:=Directory+'/adaptive-'+GameVariantId(V)+'.fen';
+ WriteTextFileAtomically(Ballot,V.DefaultStartingFEN+LineEnding+V.DefaultStartingFEN+LineEnding);
+ WriteTextFileAtomically(Fixture,'fail');
+ try
+  TestTournamentQueueTick:=10000;
+  J:=Response(Format('run_tournament engine1_id=%d engine2_id=%d ballot="%s" concurrent=2',[First,First+1,Ballot]),'OK');
+  try Query:='query_tournament id='+IntToStr(J.Get('tournament',0))+' log=true';finally J.Free;end;
+  D:=Main.TournamentHost.Dialogs[Main.TournamentHost.Count-1];
+  Tick:=GetTickCount64;Paused:=False;
+  while D.IsRunning and (GetTickCount64-Tick<30000) do begin
+   Pump;
+   J:=Response(Query,'OK');
+   try
+    if J.Get('cooldown_seconds',0)>0 then begin
+     Check((J.Get('launch_failures',0)=6) and (J.Get('effective_concurrency',0)=1) and
+       (J.Get('concurrency',0)=2) and J.Get('adaptive_concurrency',False),'Cooldown after reduction '+J.AsJSON);
+     Check(Pos('Effective: 1 (',TLabel(D.FindComponent('TournamentEffectiveConcurrency')).Caption)=1,
+       'GUI and query agree about cooldown');
+     Paused:=True;
+     Inc(TestTournamentQueueTick,30000);
+    end else Inc(TestTournamentQueueTick,1100);
+   finally J.Free;end;
+  end;
+  J:=Response(Query,'OK');
+  try
+   Check(Paused and not D.IsRunning and (J.Get('launch_failures',0)=8) and
+     (J.Get('launch_retries_failed',0)=4) and (J.Get('cooldown_seconds',-1)=0) and
+     (Pos('Concurrent games reduced from 2 to 1',J.Arrays['log'].AsJSON)>0),
+     'Adaptive retry pass finishes for '+V.Name+': '+J.AsJSON);
+  finally J.Free;end;
+ finally TestTournamentQueueTick:=0;DeleteFile(Fixture);end;
 end;
 
 procedure CheckHubLaunchFailure;
@@ -629,10 +671,11 @@ begin
  try
   FileName:=Directory+'/concurrent-'+GameVariantId(V)+'.fen';
   for I:=1 to 5 do Ballot.Add(V.DefaultStartingFEN);Ballot.SaveToFile(FileName);
-  Args:='engine1="'+A+'" engine2="'+B+'" ballot="'+FileName+'" fixed_depth=7 fixed_depth_timeout=60 concurrent=2';
+  Args:='engine1="'+A+'" engine2="'+B+'" ballot="'+FileName+'" fixed_depth=7 fixed_depth_timeout=60 concurrent=2 adaptive_concurrency=false';
   BeforeGames:=Main.TestGameCount;
   J:=Response('run_tournament '+Args,'OK');try Id:=J.Get('tournament',0);finally J.Free;end;
   D:=Main.TournamentHost.Dialogs[Main.TournamentHost.Count-1];StopByCli(Id,D);
+  Check(not TCheckBox(D.FindComponent('TournamentAdaptiveConcurrency')).Checked,'CLI disables adaptive concurrency');
   Check(Main.TestGameCount=BeforeGames,'Immediate Stop cancels preparation before any game starts');
   Grid:=TStringGrid(D.FindComponent('TournamentPairings'));
   for I:=1 to Grid.RowCount-1 do Check(Pos('Preparing engine instances',Grid.Cells[TournamentColReason,I])<>1,'Stopped preparation does not leave a preparing label');
@@ -729,7 +772,11 @@ begin
   Concurrency.Text:='1';for I:=1 to 5 do Pump;
   CheckCopyReports(2);
   J:=Response('query_tournament id='+IntToStr(Id),'OK');
-  try Check(J.Get('games_active',0)>=2,'Decreasing concurrency does not stop running games');finally J.Free;end;
+  try
+   Check(J.Get('games_active',0)>=2,'Decreasing concurrency does not stop running games');
+   Check((J.Get('concurrency',0)=1) and (J.Get('effective_concurrency',0)=1) and
+     not J.Get('adaptive_concurrency',True),'Query reflects manual limit and fixed mode');
+  finally J.Free;end;
   StopByCli(Id,D);
   SavedName:=D.SaveFileName;
   Grid:=TStringGrid(D.FindComponent('TournamentPairings'));
@@ -741,11 +788,17 @@ begin
    PairText:=TJSONArray(J.Find('pairs')).AsJSON;SprtText:=TJSONObject(J.Find('sprt')).AsJSON;
   finally J.Free;end;
   Ballot.LoadFromFile(SavedName);Snapshot:=TJSONObject(GetJSON(Ballot.Text));
-  try Check(Snapshot.Find('instance_generations')<>nil,'Save persists logical configuration generations');finally Snapshot.Free;end;
+  try
+   Check(Snapshot.Find('instance_generations')<>nil,'Save persists logical configuration generations');
+   Check(not Snapshot.Get('adaptive_concurrency',True),'Save persists fixed concurrency');
+  finally Snapshot.Free;end;
   Check(Pos('run-{',Ballot.Text)=0,'Normal saved records contain no ephemeral instance directories');
+  TCheckBox(D.FindComponent('TournamentAdaptiveConcurrency')).Checked:=True;
   D.LoadTournamentFromFile(SavedName);
   J:=Response('query_tournament id='+IntToStr(Id)+' pairs=true sprt=true','OK');
-  try Check((TJSONArray(J.Find('pairs')).AsJSON=PairText) and
+  try
+   Check(not J.Get('adaptive_concurrency',True),'Reload restores fixed concurrency');
+   Check((TJSONArray(J.Find('pairs')).AsJSON=PairText) and
    (TJSONObject(J.Find('sprt')).AsJSON=SprtText),'Saved replay preserves pair evidence and the same SPRT analysis');
   finally J.Free;end;
   J:=Response('configure_engine engine="'+A+'" environment=''{"ZGUI_TEST":"changed"}''','OK');J.Free;
@@ -977,6 +1030,7 @@ begin
    Error('run_tournament engine1_id=1 engine2_id=2 shuffle_opening_pairs=','BAD_ARGUMENT');
    Error('run_tournament engine1_id=1 engine2_id=2 shuffle_opening_pairs=true','BAD_ARGUMENT','Shuffle opening pairs requires an opening ballot');
    Error('run_tournament engine1_id=1 engine2_id=2 time=0','CONFIGURE');
+   Error('run_tournament engine1_id=1 engine2_id=2 adaptive_concurrency=maybe','BAD_ARGUMENT');
    Error('run_tournament engine1_id=1 engine2_id=2 concurrent=0','CONFIGURE');
    Error('query_tournament id=999','UNKNOWN_TOURNAMENT');
    Error('query_tournament id=999 sprt=maybe','BAD_ARGUMENT');
@@ -995,6 +1049,7 @@ begin
    LocaleSettings;RelativeBallot;ConfigurationChecks;RegistryChecks;Check(Main.TournamentHost.Count=0,'Registry errors create no tabs');
    Match(Chess,'CLI Chess 0','CLI Chess 1');Match(Draughts,'CLI Draughts 2','CLI Draughts 3');
    ConcurrentMatch(Chess,'CLI Chess 0','CLI Chess 1');ConcurrentMatch(Draughts,'CLI Draughts 2','CLI Draughts 3');
+   CheckAdaptiveLaunch(Chess,1);CheckAdaptiveLaunch(Draughts,3);
    OptionAndRenameCheck;CheckDepthTimeout(1);CheckDepthTimeout(3);CheckHubLaunchFailure;
    GuiTestConfirmationOnShow:=@Probe.Show;
    try ShowGuiOkDialog(Main,'Modal test','Commands must return BUSY');finally GuiTestConfirmationOnShow:=nil;end;

@@ -304,6 +304,7 @@ begin
   CheckField(Data, 'pdn_published_hash', [jtString]);
   CheckInteger(Data, 'moves_per_period', 0);
   CheckInteger(Data, 'concurrent_games', 1);
+  CheckField(Data,'adaptive_concurrency',[jtBoolean]);
   CheckField(Data, 'minutes_per_period', [jtNumber]);
   CheckField(Data, 'increment_seconds', [jtNumber]);
   Value := Data.Find('minutes_per_period');

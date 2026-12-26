@@ -208,7 +208,7 @@ begin
    TokenizeCommand(Line,Tokens);if Tokens.Count=0 then Fail('BAD_ARGUMENT','Empty command');
    Name:=LowerCase(Tokens[0]);Spec:=TCommandDefinition.Create(Name);
    if Name='run_tournament' then AddParams(['engine1','engine2','engine1_id','engine2_id','engine1_key','engine2_key',
-      'name','ballot','shuffle_opening_pairs','fixed_depth','fixed_depth_timeout','time','moves','increment','concurrent','allow_shared_executable',
+      'name','ballot','shuffle_opening_pairs','fixed_depth','fixed_depth_timeout','time','moves','increment','concurrent','adaptive_concurrency','allow_shared_executable',
       'time_forfeit','time_forfeit_id','time_forfeit_key','adjudication_time','adjudication_threshold'])
    else if Name='configure_engine' then AddParams(['engine','engine_id','engine_key','options','environment','feature_flags','file','dry_run'])
    else if (Name='query_tournament') or (Name='stop_tournament') then begin
@@ -276,6 +276,7 @@ begin
      Settings.HasMoves:=Cmd.HasArgument('moves');if Settings.HasMoves then Settings.Moves:=IntegerValue('moves');
      Settings.HasIncrement:=Cmd.HasArgument('increment');if Settings.HasIncrement then Settings.Increment:=Number('increment');
      Settings.HasConcurrency:=Cmd.HasArgument('concurrent');if Settings.HasConcurrency then Settings.Concurrency:=IntegerValue('concurrent');
+     Settings.DisableAdaptiveConcurrency:=Cmd.HasArgument('adaptive_concurrency') and not QueryFlag('adaptive_concurrency');
      Settings.TimeForfeit:=DefaultTimeForfeit;
      Settings.HasTimeForfeit:=Cmd.HasArgument('time_forfeit') or Cmd.HasArgument('time_forfeit_id') or Cmd.HasArgument('time_forfeit_key') or Cmd.HasArgument('adjudication_time') or Cmd.HasArgument('adjudication_threshold');
      try

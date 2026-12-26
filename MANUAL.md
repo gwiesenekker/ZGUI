@@ -924,7 +924,7 @@ Tournament settings use six rows:
 3. Time controls.
 4. Time forfeit and adjudication inputs.
 5. Pairing options, with Create pairing above Clear pairing beside the radio group.
-6. Play, concurrent games, Stop, Save and Load.
+6. Play, concurrent games, Adaptive, the effective limit, Stop, Save and Load.
 
 Labels, inputs and buttons are vertically aligned using their measured sizes.
 The FEN minimum width follows its text and font; the FEN and ballot-path fields
@@ -1342,6 +1342,33 @@ reason, only the declaration is shown. Further edits replace that declaration.
 Clearing the override with `*` restores the played result and its reason.
 Older numeric “Operator set result to …” annotations are recognized on loading.
 Use **Reschedule selected game** to clear a game's result and make it pending again.
+
+#### Adaptive concurrency
+
+**Concurrent games** sets the maximum for this tournament. **Adaptive** is
+checked by default for both games. **Effective** shows the current limit on
+new starts. A reduction lets games already running finish normally.
+
+- Three confirmed failures among the last five game launches halve the
+  effective limit, rounding down. For example, 8 becomes 4. Three failures
+  are enough even if fewer than five launches have been observed.
+- At a limit of 1, three such failures delay further launches for 30 seconds.
+  The countdown appears next to **Effective**. Play resumes automatically.
+- Ten consecutive successful launches raise the limit by one, up to your
+  maximum. Each adjustment starts a fresh observation window.
+
+Each game attempt, including an automatic retry, counts once. Success means
+both engines initialized. A crash during play, time forfeit or referee stop
+does not count as a launch failure. ZGUI uses launch outcomes only. Heavy
+CPU load alone will not trigger a reduction, and the copy budget still
+needs to cover the configured maximum. The log shows reductions and cooldowns
+as warnings and increases as information.
+
+Clear **Adaptive** to keep a fixed limit. Changing the maximum or toggling
+**Adaptive** restores the configured limit and clears the recent window and
+cooldown. Tournament files save the maximum and checkbox. Older files default
+to Adaptive on. Each new Play or reload starts fresh with no previous launch
+failures counted for adaptation. Saved game records and retry history remain.
 
 #### Automatic retry after an engine launch failure
 
@@ -2198,7 +2225,7 @@ an ordinary double round-robin; a ballot creates two colour-reversed game rows p
 position, preserving the position's side to move and duplicate entries.
 
 Optional settings: `name`, `ballot`, `shuffle_opening_pairs`, `fixed_depth`, `fixed_depth_timeout`, `time` (seconds per period), `moves` (zero for
-sudden death), `increment` (fractional seconds allowed) and `concurrent`. Omitted
+sudden death), `increment` (fractional seconds allowed), `concurrent` and `adaptive_concurrency`. Omitted
 clock settings use the selected game's existing GUI defaults. Use a decimal point
 in commands even if GUI edits use a decimal comma. Relative paths use the launch
 directory. Each participant must have its own installed directory and executable.
@@ -2506,6 +2533,7 @@ spaces. Supply exactly one selector for each engine:
 | `time=300` | Positive finite number of seconds per time-control period, not minutes. Omitted: selected game's GUI default. |
 | `moves=75` | Nonnegative integer moves per period; 0 means sudden death. Omitted: selected game's GUI default. |
 | `increment=3` | Nonnegative finite increment in seconds; decimal values such as 0.5 are accepted. Omitted: selected game's GUI default. |
+| `adaptive_concurrency=true` | Enable automatic reductions, cooldowns and recovery. Default true. Use false for a fixed limit. |
 | `concurrent=1` | Positive integer maximum simultaneous games. Default: 1. Values above 1 prepare private UCI/Hub instances automatically; preparation and available resources can limit admission. DXP multiplication is currently unsupported. |
 | `allow_shared_executable=true` | Deprecated compatibility syntax (true/false). It does not permit sharing an installed directory or executable. |
 | `time_forfeit=loss` | Default rules-based timeout policy, including chess timeout draws. Alternatively, use a unique compatible Hub/UCI engine name for symmetric evaluation adjudication. |
@@ -2534,6 +2562,10 @@ Query response fields are:
 | `command`, `tournament` | Command name and tournament's session ID. |
 | `state`, `reason` | Current state and its explanation. |
 | `games_total`, `games_completed`, `games_active`, `games_pending`, `unresolved_games` | Counts of all games, known effective results, active games, pending games and unresolved stopped/failed games. |
+| `concurrency`, `effective_concurrency` | Configured maximum and current limit for new starts. |
+| `adaptive_concurrency` | Whether automatic adjustment is enabled. |
+| `launch_failures` | Confirmed failed game launch attempts in this run, including failed retries, even in fixed mode. |
+| `cooldown_seconds` | Seconds left before automatic resumption, rounded up. Zero outside a cooldown. |
 | `launch_retries_pending` | Games awaiting automatic rescheduling after an engine launch failure. |
 | `launch_retries_succeeded` | Automatically retried games in which both engines initialized. |
 | `launch_retries_failed` | Automatically retried games in which an engine failed to launch again. |
@@ -2627,7 +2659,7 @@ Add `sprt=true` to include the `sprt` object described above.
 
 ```text
 query_tournament id=1 pairs=true log=true
-{ "state" : "running", "reason" : "", "games_total" : 2, "games_completed" : 0, "games_active" : 1, "games_pending" : 1, "launch_retries_pending" : 0, "launch_retries_succeeded" : 0, "launch_retries_failed" : 0, "games_crashed" : 0, "games_stopped_by_referee" : 0, "unresolved_games" : 0, "wins" : 0, "draws" : 0, "losses" : 0, "referee_results" : 0, "pairs_total" : 1, "pairs_completed" : 0, "pairs" : [{ "pair" : 1, "fen" : "W:W31-50:B1-20", "games" : [1, 2], "results" : [null, null] }], "log" : ["2026-12-25 10:00:00.010 Pairing created. Games scheduled: 2", "2026-12-25 10:00:00.020 Play started - Trial", "2026-12-25 10:00:00.050 Game 1 started: GWD candidate vs GWD baseline"], "command" : "query_tournament", "tournament" : 1, "status" : "OK" }
+{ "state" : "running", "reason" : "", "games_total" : 2, "games_completed" : 0, "games_active" : 1, "games_pending" : 1, "concurrency" : 1, "adaptive_concurrency" : true, "effective_concurrency" : 1, "launch_failures" : 0, "cooldown_seconds" : 0, "launch_retries_pending" : 0, "launch_retries_succeeded" : 0, "launch_retries_failed" : 0, "games_crashed" : 0, "games_stopped_by_referee" : 0, "unresolved_games" : 0, "wins" : 0, "draws" : 0, "losses" : 0, "referee_results" : 0, "pairs_total" : 1, "pairs_completed" : 0, "pairs" : [{ "pair" : 1, "fen" : "W:W31-50:B1-20", "games" : [1, 2], "results" : [null, null] }], "log" : ["2026-12-25 10:00:00.010 Pairing created. Games scheduled: 2", "2026-12-25 10:00:00.020 Play started - Trial", "2026-12-25 10:00:00.050 Game 1 started: GWD candidate vs GWD baseline"], "command" : "query_tournament", "tournament" : 1, "status" : "OK" }
 ```
 
 **Request a stop.** The reply acknowledges the request. Query again until

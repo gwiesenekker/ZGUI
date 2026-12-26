@@ -28,6 +28,7 @@ begin
       '  list_engines'+LineEnding+
       '  run_tournament engine1_id=1 engine2_id=2 time=300 moves=0'+LineEnding+
       'Use two engine IDs for the same game. Time is in seconds.'+LineEnding+
+      'Use concurrent=8 for up to eight games. Adaptive concurrency defaults to true. Disable with adaptive_concurrency=false.'+LineEnding+
       'Use the returned tournament ID to check progress or stop play:'+LineEnding+
       '  query_tournament id=1 log=true'+LineEnding+
       '  stop_tournament id=1'

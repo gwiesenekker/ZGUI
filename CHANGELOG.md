@@ -4,6 +4,17 @@ ZGUI changes, newest first, starting from the GWDGUI 3.4 baseline.
 
 ## Unreleased
 
+### Adaptive tournament concurrency — 2026-12-26
+
+- Chess and draughts tournaments now halve the effective concurrency after
+  three launch failures in five attempts. At one game they wait 30 seconds
+  before trying again. Ten successful launches in a row restore one slot.
+- The tournament tab shows the effective limit and cooldown. Adaptive mode
+  defaults to on. Clear **Adaptive** or use `adaptive_concurrency=false` in
+  `run_tournament` to keep a fixed limit.
+- `query_tournament` reports both limits, adaptive mode, failed launches and
+  cooldown seconds. The tournament log records each automatic adjustment.
+
 ### Tournament layout — 2026-12-26
 
 - Moved **Create pairing** and **Clear pairing** slightly lower beside the

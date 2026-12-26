@@ -5,7 +5,7 @@ unit uTournamentDialog;
 interface
 
 uses
-  uTournamentEvents, uGameInterruption, uLogMenu, uPreferences, FPJSON,uEngineInstances,uTimeForfeit, uTournamentFileLocks,uSprt,uSprtPanel,uTournamentPairResults,
+  uTournamentConcurrency, uTournamentEvents, uGameInterruption, uLogMenu, uPreferences, FPJSON,uEngineInstances,uTimeForfeit, uTournamentFileLocks,uSprt,uSprtPanel,uTournamentPairResults,
   CheckLst, uGuiLayout, Classes, Contnrs, Controls, ExtCtrls, Forms, Grids, StdCtrls, SysUtils,
   Menus, SyncObjs, Types, uEngineRegistry, uGameSetupTypes, uTournamentGameRecord,
   uGameGuiProfile,uGamePosition,uGameOrchestrator;
@@ -15,7 +15,7 @@ const RefereeStopText='Referee stopped tournament';
 type
   TTournamentRunningGame = class
   public
-    Active,RefereeStop:Boolean;
+    Active,RefereeStop,LaunchObserved:Boolean;
     PendingCapture: Boolean;
     CaptureError: string;
     GameId: Integer;
@@ -27,7 +27,7 @@ type
   TTournamentMatchSettings=record
     Engine1Key,Engine2Key,Name,Ballot:string;
     HasTime,HasMoves,HasIncrement,HasConcurrency:Boolean;
-    ShuffleOpeningPairs:Boolean;
+    ShuffleOpeningPairs,DisableAdaptiveConcurrency:Boolean;
     Seconds,Increment:Double;
     Moves,Concurrency,FixedDepth,DepthTimeoutSeconds:Integer;
     TimeForfeit:TTimeForfeitSettings;
@@ -105,6 +105,9 @@ type
     FStorageError, FLastSaveFailure: string;
     FGrid: TStringGrid;
     FConcurrentGamesEdit: TEdit;
+    FAdaptive: TCheckBox;
+    FEffective: TLabel;
+    FConcurrency: TTournamentConcurrency;
     FIncrementEdit: TEdit;
     FIncrementModeCombo: TComboBox;
     FEventLog:TFilteredLog;
@@ -196,6 +199,10 @@ type
     function FindTournamentGameByRow(ARow: Integer): TTournamentRunningGame;
     function HasNonByeResults: Boolean;
     function MaxConcurrentGames: Integer;
+    procedure ConcurrencyChanged(Sender: TObject);
+    procedure ResetConcurrency;
+    procedure UpdateEffectiveLimit;
+    procedure ObserveLaunch(Running: TTournamentRunningGame; Game: TObject);
     procedure HighlightRow(ARow: Integer);
     procedure InvalidateTournamentResults(Sender: TObject);
     function IsRowRunning(ARow: Integer): Boolean;
@@ -597,6 +604,17 @@ begin
   FConcurrentGamesEdit.Name:='TournamentConcurrentGames';FConcurrentGamesEdit.Text := '1';
   FConcurrentGamesEdit.SetBounds(640, 98, 120, 24);
   FConcurrentGamesEdit.Parent := ButtonPanel;
+  FAdaptive:=TCheckBox.Create(Self);
+  FAdaptive.Name:='TournamentAdaptiveConcurrency';
+  FAdaptive.Caption:='Adaptive';
+  FAdaptive.Checked:=True;
+  FAdaptive.ShowHint:=True;
+  FAdaptive.Hint:='Reduce concurrency after repeated launch failures and increase it again after successful launches.';
+  FEffective:=TournamentLabel(Self,'Effective: 1');
+  FEffective.Name:='TournamentEffectiveConcurrency';
+  FConcurrentGamesEdit.OnChange:=@ConcurrencyChanged;
+  FAdaptive.OnChange:=@ConcurrencyChanged;
+  ResetConcurrency;
   LabelControl := TLabel.Create(Self);
   LabelControl.Parent := ButtonPanel;
   LabelControl.SetBounds(640, 82, 120, 18);
@@ -881,7 +899,7 @@ begin
   with LayoutRow(ButtonPanel,[TournamentLabel(Self,'Time forfeit:'),FTimeForfeitCombo,
     TournamentLabel(Self,'Adjudication time:'),FAdjudicationTime,TournamentLabel(Self,'seconds; threshold:'),
     FAdjudicationThreshold,TournamentLabel(Self,'cp')]) do Top:=3;
-  with LayoutRow(ButtonPanel,[FStartStopButton,ConcurrentLabel,FConcurrentGamesEdit,
+  with LayoutRow(ButtonPanel,[FStartStopButton,ConcurrentLabel,FConcurrentGamesEdit,FAdaptive,FEffective,
     FStopButton,SaveButton,LoadButton]) do Top:=5;
   ButtonPanel.AutoSize:=True;
   UpdateButtons;RefreshSprt;
@@ -1036,7 +1054,7 @@ begin
     FIncrementEdit.Text:=FloatToStr(FProfile.DefaultClock.IncrementSeconds);
     if FProfile.DefaultClock.IncrementMode=cimAfterMoveLimit then FIncrementModeCombo.ItemIndex:=1
     else FIncrementModeCombo.ItemIndex:=0;
-    FConcurrentGamesEdit.Text:='1';FRoundRobinGroup.ItemIndex:=0;
+    FConcurrentGamesEdit.Text:='1';FAdaptive.Checked:=True;FRoundRobinGroup.ItemIndex:=0;
     if FGameCombo<>nil then FGameCombo.ItemIndex:=FGameCombo.Items.IndexOfObject(FVariant);
     ClearTournamentPairingGrid(FGrid);PopulateEngines(CurrentEngineRegistry);SetForfeit(DefaultTimeForfeit);
     FGrid.PopupMenu.Items[1].Caption:=TournamentResultText(trWhiteWin,FProfile.FileFormat);
@@ -1114,7 +1132,7 @@ begin
   try
     CollectSelectedEngines(Selected);
     Result := TournamentSignature + '|' + FTournamentNameEdit.Text + '|' +
-      FConcurrentGamesEdit.Text + '|' + Selected.Text+'|'+FBallotFileName+'|'+FBallotPositions.Text;
+      FConcurrentGamesEdit.Text + '|' + BoolToStr(FAdaptive.Checked,True)+'|'+Selected.Text+'|'+FBallotFileName+'|'+FBallotPositions.Text;
   finally Selected.Free; end;
 end;
 
@@ -1191,6 +1209,7 @@ end;
 
 procedure TTournamentDialog.ClearTournamentGameRefs;
 begin
+  ResetConcurrency;
   FreeAndNil(FInstances);FInstanceGenerations:='';FInstanceError:='';FInstanceEvidenceAmended:=False;
   FGameRecords.Clear;
   FLogTimer.Enabled:=False;FLogDirty:=False;FLogSaveError:='';FLastSaveFailure:='';
@@ -1597,6 +1616,7 @@ var R:TTournamentGameRecord;Info:TGameInterruption;
 begin
   if (ARunningGame = nil) or not (AGame is TRunningGame) then Exit;
   try
+    ObserveLaunch(ARunningGame,AGame);
     R:=GameRecord(ARunningGame.Row);
     CaptureGameOptions(ARunningGame.Row,AGame);
     R.LaunchDiagnostics:=TRunningGame(AGame).LaunchDiagnostics;
@@ -2024,6 +2044,7 @@ begin
     if Settings.HasTime then begin FTimeUnitCombo.ItemIndex:=1;FMinutesEdit.Text:=FloatToStr(Settings.Seconds);end;
     if Settings.HasMoves then FMovesEdit.Text:=IntToStr(Settings.Moves);
     if Settings.HasIncrement then FIncrementEdit.Text:=FloatToStr(Settings.Increment);
+    FAdaptive.Checked:=not Settings.DisableAdaptiveConcurrency;
     if Settings.HasConcurrency then FConcurrentGamesEdit.Text:=IntToStr(Settings.Concurrency);
     if Settings.HasTimeForfeit then SetForfeit(Settings.TimeForfeit);
     ReadSettings;MaxConcurrentGames;
@@ -2196,6 +2217,12 @@ begin
  end;
  Result:=TJSONObject.Create;Result.Add('state',State);Result.Add('reason',Reason);Result.Add('games_total',Total);
  Result.Add('games_completed',Done);Result.Add('games_active',ActiveCount);Result.Add('games_pending',Pending);
+ Result.Add('concurrency',FConcurrency.Maximum);
+ Result.Add('adaptive_concurrency',FAdaptive.Checked);
+ Result.Add('effective_concurrency',FConcurrency.Limit);
+ Result.Add('launch_failures',FConcurrency.Failures);
+ Result.Add('cooldown_seconds',0);
+ if FRunning then Result.Integers['cooldown_seconds']:=FConcurrency.CooldownSeconds(TournamentQueueTick);
  Result.Add('launch_retries_pending',Retries);
  Result.Add('launch_retries_succeeded',Recovered);
  Result.Add('launch_retries_failed',Failed);
@@ -2761,6 +2788,7 @@ begin
     else Data.Add('time_unit','minutes');
     Data.Add('increment_seconds', Clock.IncrementSeconds);
     Data.Add('concurrent_games', MaxConcurrentGames);
+    Data.Add('adaptive_concurrency',FAdaptive.Checked);
     if FIncrementModeCombo.ItemIndex = 1 then
       Data.Add('increment_mode', 'after-move-limit')
     else
@@ -2900,6 +2928,7 @@ begin
     SetForfeit(ReadTimeForfeit(Data.Find('time_forfeit')));
     FIncrementEdit.Text := FloatToStr(TJSONObject(Data).Get('increment_seconds', FProfile.DefaultClock.IncrementSeconds));
     FConcurrentGamesEdit.Text := IntToStr(TJSONObject(Data).Get('concurrent_games', 1));
+    FAdaptive.Checked:=Data.Get('adaptive_concurrency',True);
     if SameText(TJSONObject(Data).Get('increment_mode', 'from-start'),
       'after-move-limit') then
       FIncrementModeCombo.ItemIndex := 1
@@ -3153,6 +3182,52 @@ begin
   Result := True;
 end;
 
+procedure TTournamentDialog.ResetConcurrency;
+begin
+  FConcurrency:=Default(TTournamentConcurrency);
+  ConcurrencyChanged(nil);
+end;
+
+procedure TTournamentDialog.ConcurrencyChanged(Sender: TObject);
+var Limit: Integer;
+begin
+  if not TryStrToInt(Trim(FConcurrentGamesEdit.Text),Limit) or (Limit<1) then Exit;
+  FConcurrency.Configure(Limit,FAdaptive.Checked);
+  UpdateEffectiveLimit;
+end;
+
+procedure TTournamentDialog.UpdateEffectiveLimit;
+var S: string; Remaining: Integer;
+begin
+  S:='Effective: '+IntToStr(FConcurrency.Limit);
+  Remaining:=FConcurrency.CooldownSeconds(TournamentQueueTick);
+  if FRunning and (Remaining>0) then S:=S+Format(' (%d s)',[Remaining]);
+  if FEffective.Caption=S then Exit;
+  FEffective.Caption:=S;
+  if FEffective.Parent<>nil then InvalidateLayout;
+end;
+
+procedure TTournamentDialog.ObserveLaunch(Running: TTournamentRunningGame; Game: TObject);
+var PriorLimit: Integer; G: TRunningGame;
+begin
+  if Running.LaunchObserved or not Running.Active or Running.RefereeStop or
+    FCloseStopped or not (Game is TRunningGame) then Exit;
+  G:=TRunningGame(Game);
+  if not G.EnginesReady and ((G.Lifecycle<>rglFinished) or (G.LaunchDiagnostics='')) then Exit;
+  Running.LaunchObserved:=True;
+  PriorLimit:=FConcurrency.Limit;
+  case FConcurrency.Observe(G.EnginesReady,TournamentQueueTick) of
+    ccReduced: LogEvent(Format('Three launch failures in the last five attempts. Concurrent games reduced from %d to %d.',
+      [PriorLimit,FConcurrency.Limit]),lsWarning);
+    ccRecovered: LogEvent(Format('Ten consecutive successful launches. Concurrent games increased from %d to %d.',
+      [PriorLimit,FConcurrency.Limit]));
+    ccCooldown: LogEvent(Format('Repeated launch failures at one concurrent game. Delaying further launches for %d seconds.',
+      [LaunchCooldownSeconds]),lsWarning);
+    else Exit;
+  end;
+  ConcurrencyChanged(nil);
+end;
+
 function TTournamentDialog.MaxConcurrentGames: Integer;
 begin
   if not TryStrToInt(Trim(FConcurrentGamesEdit.Text),Result) or (Result<1) then
@@ -3209,6 +3284,7 @@ begin
     if FStorageError<>'' then begin AMessage:=FStorageError;Exit(tsrFailed);end;
     FInstanceError:='';FreeAndNil(FInstances);
     for Row:=1 to FGameRecords.Count do GameRecord(Row).PlayEvent:=peNone;
+    ResetConcurrency;
     FRetryPass:=False;
     FreeAndNil(FReservedInstallations);
     FCloseStopped:=False;FRunning:=True;FNextLaunchTick:=0;
@@ -3797,7 +3873,8 @@ begin
   ClearStaleRunningReasons;
   StartedAny := False;
   try
-    MaxGames := MaxConcurrentGames;
+    FConcurrency.Configure(MaxConcurrentGames,FAdaptive.Checked);
+    MaxGames := FConcurrency.Limit;
     if not PrepareInstances then Exit;
   except on E: Exception do begin
     FStorageError := E.Message; FRunning := False;
@@ -3805,6 +3882,9 @@ begin
     LeaveEngineQueue; UpdateButtons; Exit;
   end; end;
   if ActiveRunningGameCount >= MaxGames then begin LeaveEngineQueue; Exit; end;
+  // Back off without holding a turn or delaying the final summary.
+  if (FConcurrency.CooldownSeconds(TournamentQueueTick)>0) and
+     (FindNextUnplayedRow<>0) then begin LeaveEngineQueue; Exit; end;
   // Avoid rescanning every pairing on each timer tick during the same delay.
   if FStaggerPublished and (TournamentQueueTick < FNextLaunchTick) then Exit;
 
@@ -3899,6 +3979,7 @@ begin
     end;
     CaptureGameOptions(RunningGame.Row,Game);
     if Game.Lifecycle <> rglFinished then begin
+      ObserveLaunch(RunningGame,Game);
       if (GameRecord(RunningGame.Row).LaunchRetry=lrScheduled) and Game.EnginesReady then begin
         GameRecord(RunningGame.Row).LaunchRetry:=lrSucceeded;
         AutoSaveTournament;
@@ -3970,6 +4051,8 @@ begin
   FTournamentNameEdit.ReadOnly:=FReadOnly;FStartingFENEdit.ReadOnly:=FReadOnly;
   FMovesEdit.ReadOnly:=FReadOnly;FMinutesEdit.ReadOnly:=FReadOnly;
   FIncrementEdit.ReadOnly:=FReadOnly;FConcurrentGamesEdit.ReadOnly:=FReadOnly;
+  FAdaptive.Enabled:=not FReadOnly;
+  UpdateEffectiveLimit;
   FEngineCheckList.Enabled:=not FReadOnly;
   UpdateDepthControls;
   FAdjudicationTime.Enabled:=FTimeForfeitCombo.Enabled and (FTimeForfeitCombo.ItemIndex>0);
