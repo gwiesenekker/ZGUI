@@ -2140,10 +2140,10 @@ Check reports for sensitive engine output before sharing a tournament file.
 
 ## 11. Command-line interface
 
-For machine-readable replies, start ZGUI with `--cli`. All five interactive
+For machine-readable replies, start ZGUI with `--cli`. All six interactive
 commands return one JSON object per line, including when piped. The
 `status` field is `"OK"` on success or `"ERROR"` on failure.
-See **Example replies for all five interactive commands** below.
+See **Example replies for all six interactive commands** below.
 
 ### Getting help in a terminal
 
@@ -2212,8 +2212,8 @@ versions do not participate in this protection.
 Run `zgui --cli` to open the normal GUI with a `zgui>` terminal prompt. On Windows,
 interactive input gets its own console window so it does not compete with cmd or
 PowerShell. When input is redirected, ZGUI preserves the pipe/file handles and
-prints no prompt. Close ZGUI through its GUI; the dedicated console's close menu
-is disabled to preserve the normal save and stop handling.
+prints no prompt. Use `shutdown` when idle or close the main GUI window.
+The dedicated console's close menu is disabled.
 
 The initial commands are:
 
@@ -2406,13 +2406,34 @@ same conditional automatic-follow rule as Game History.
 button for that CLI-created tournament. The acknowledgement contains
 `status` set to `"OK"`, `command` and `tournament`. ZGUI replies before the
 engines finish. Poll
-`query_tournament id=N` until `games_active` reaches zero and the state is no
-longer `stopping`. Stopped active games use **Referee stopped tournament** and
+`query_tournament id=N` until `finalized` is true, checking `storage_error`
+on each reply. Stopped active games use **Referee stopped tournament** and
 remain unresolved for referee action; completed results and unplayed rows are
 preserved. The tab stays open. Stopping a queued tournament removes its waiting
 request without launching its games. Repeated stops are harmless. Other
 tournaments continue. Unknown, closed or replaced tournament IDs are refused,
 and an open modal dialog returns `BUSY`, just as for other commands.
+
+**Finishing an automated run**
+
+1. Poll `query_tournament id=N` for each match. A match can report
+   `completed` as soon as the last result arrives, while the scheduler
+   still needs to release engine instances and save the last log entries.
+2. If `storage_error` contains a message, investigate the capture or save
+   problem in ZGUI before exiting. Otherwise wait for `finalized` to become
+   true. Check `state` separately. A stopped match or a match needing
+   referee attention can be finalized with games still unresolved.
+3. Send `shutdown` on its own line. Read the JSON acknowledgement and then
+   wait for the process to exit. In Python, call `p.wait()` after the
+   successful reply. Keep reading replies if the command is refused.
+
+`shutdown` checks the whole application. It returns `BUSY` if a tournament
+is waiting, playing or stopping, or if a game, annotator, import or modal
+dialog is active. Close open engine, preference and setup editors first.
+Close GUI tournaments with data, edited tabs and standalone
+games or boards with content through the GUI first. ZGUI flushes outstanding
+tournament log writes and returns `STORAGE` if it cannot safely finish saving.
+An error leaves the session open. There is no force option.
 
 Each nonblank command receives one UTF-8 line containing a JSON object.
 Lists are JSON arrays in that one response. Prompts go to stderr only
@@ -2434,8 +2455,8 @@ are escapes; other backslashes remain literal. Single quotes preserve all
 backslashes, useful for UNC paths: `ballot='\\server\share\my ballot.fen'`.
 Commands are single-line, at most 64 KiB, with LF or CRLF endings. Invalid UTF-8,
 NUL bytes, malformed quoting and oversized lines are rejected; processing resumes
-at the next line. There is no shell execution, completion/history, CLI quit
-command or automatic SPRT stopping in this version.
+at the next line. There is no shell execution, completion/history or automatic
+SPRT stopping in this version.
 
 Stable error codes: `BAD_ARGUMENT`, `UNKNOWN_ENGINE`, `AMBIGUOUS_ENGINE`,
 `GAME_MISMATCH`, `BUSY`, `CONFIGURE`, `PAIRING`, `STORAGE`,
@@ -2535,7 +2556,8 @@ on Windows or `./zgui --cli` on Linux. The same commands work through pipes.
 | `configure_engine` | One engine selector; optional `options`, `environment`, `feature_flags`, `file`, `dry_run` | Inspect or update an existing engine using the GUI settings storage. |
 | `run_tournament` | Two engine selectors; optional settings below | Create and start a two-engine match in a normal tournament tab. Returns immediately with a tournament ID. |
 | `query_tournament` | Required `id=N`; optional `pairs=true`, `sprt=true`, `log=true` (all default false) | Read the current state of the CLI-created tournament with that returned ID. Repeat to monitor progress. |
-| `stop_tournament` | Required `id=N` | Request the GUI Stop action for that tournament; return immediately and keep its tab/results. Query to monitor shutdown. |
+| `stop_tournament` | Required `id=N` | Request the GUI Stop action for that tournament; return immediately and keep its tab/results. Query to monitor the stop. |
+| `shutdown` | None | Flush pending tournament logs and close idle ZGUI after sending the reply. |
 
 Parameters for `run_tournament` use `name=value` syntax. Quote values containing
 spaces. Supply exactly one selector for each engine:
@@ -2584,6 +2606,9 @@ Query response fields are:
 | `status` | Whether the command succeeded (`"OK"`) or failed (`"ERROR"`). |
 | `command`, `tournament` | Command name and tournament's session ID. |
 | `state`, `reason` | Current state and its explanation. |
+| `finalized` | True when scheduling and stopping are idle, games and private instance cleanup have finished, and the results and log are saved. Resuming play can change this back to false. |
+| `storage_pending` | True while tournament log entries still need writing. A failed write can leave this true. |
+| `storage_error` | Empty string on success. A capture or save problem prevents finalization, even when the query itself succeeds. |
 | `games_total`, `games_completed`, `games_active`, `games_pending`, `unresolved_games` | Counts of all games, known effective results, active games, pending games and unresolved stopped/failed games. |
 | `concurrency`, `effective_concurrency` | Configured maximum and current limit for new starts. |
 | `trouble_level` | Concurrency where a trial failed, or 0 when no such limit is remembered. |
@@ -2617,8 +2642,8 @@ the interactive prompt, are:
 
 Use `./zgui` instead of `zgui.exe` on Linux. Do not combine startup modes. The
 interactive run_tournament command creates a match; its startup namesake takes
-only a saved file. There are no interactive quit, engine-registration or SPRT commands. Use
-stop_tournament or the GUI to stop tournaments; close ZGUI through its GUI.
+only a saved file. Use `stop_tournament` to stop one tournament and `shutdown`
+to exit the application when all tournaments are idle.
 
 Interactive `run_tournament` also accepts `time_forfeit=loss` (default) or a unique
 Hub/UCI engine name, `adjudication_time=1.0` (seconds), and
@@ -2626,7 +2651,7 @@ Hub/UCI engine name, `adjudication_time=1.0` (seconds), and
 Use `time_forfeit_id` or `time_forfeit_key` instead of its name if ambiguous.
 See **Time forfeit adjudication** in section 7 for the outcome and reason rules.
 
-#### Example replies for all five interactive commands
+#### Example replies for all six interactive commands
 
 Parse the entire line as JSON and check `status`. If you used an older
 version of ZGUI, remove any code that splits off a leading status word.
@@ -2683,15 +2708,22 @@ Add `sprt=true` to include the `sprt` object described above.
 
 ```text
 query_tournament id=1 pairs=true log=true
-{ "state" : "running", "reason" : "", "games_total" : 2, "games_completed" : 0, "games_active" : 1, "games_pending" : 1, "concurrency" : 1, "adaptive_concurrency" : true, "effective_concurrency" : 1, "trouble_level" : 0, "launch_failures" : 0, "cooldown_seconds" : 0, "launch_retries_pending" : 0, "launch_retries_succeeded" : 0, "launch_retries_failed" : 0, "games_crashed" : 0, "games_stopped_by_referee" : 0, "unresolved_games" : 0, "wins" : 0, "draws" : 0, "losses" : 0, "referee_results" : 0, "pairs_total" : 1, "pairs_completed" : 0, "pairs" : [{ "pair" : 1, "fen" : "W:W31-50:B1-20", "games" : [1, 2], "results" : [null, null] }], "log" : ["2026-12-25 10:00:00.010 Pairing created. Games scheduled: 2", "2026-12-25 10:00:00.020 Play started - Trial", "2026-12-25 10:00:00.050 Game 1 started: GWD candidate vs GWD baseline"], "command" : "query_tournament", "tournament" : 1, "status" : "OK" }
+{ "state" : "running", "reason" : "", "games_total" : 2, "storage_pending" : false, "storage_error" : "", "finalized" : false, "games_completed" : 0, "games_active" : 1, "games_pending" : 1, "concurrency" : 1, "adaptive_concurrency" : true, "effective_concurrency" : 1, "trouble_level" : 0, "launch_failures" : 0, "cooldown_seconds" : 0, "launch_retries_pending" : 0, "launch_retries_succeeded" : 0, "launch_retries_failed" : 0, "games_crashed" : 0, "games_stopped_by_referee" : 0, "unresolved_games" : 0, "wins" : 0, "draws" : 0, "losses" : 0, "referee_results" : 0, "pairs_total" : 1, "pairs_completed" : 0, "pairs" : [{ "pair" : 1, "fen" : "W:W31-50:B1-20", "games" : [1, 2], "results" : [null, null] }], "log" : ["2026-12-25 10:00:00.010 Pairing created. Games scheduled: 2", "2026-12-25 10:00:00.020 Play started - Trial", "2026-12-25 10:00:00.050 Game 1 started: GWD candidate vs GWD baseline"], "command" : "query_tournament", "tournament" : 1, "status" : "OK" }
 ```
 
 **Request a stop.** The reply acknowledges the request. Query again until
-`games_active` is zero and `state` has left `stopping`.
+`finalized` is true, checking for a nonempty `storage_error` first.
 
 ```text
 stop_tournament id=1
 { "command" : "stop_tournament", "tournament" : 1, "status" : "OK" }
+```
+
+**Exit when idle.** This is the last reply in a successful session.
+
+```text
+shutdown
+{ "command" : "shutdown", "state" : "shutting_down", "status" : "OK" }
 ```
 
 **Handle an error.** If the session has no tournament 99, the reply includes

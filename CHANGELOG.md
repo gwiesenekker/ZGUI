@@ -2,6 +2,15 @@
 
 ZGUI changes, newest first, starting from the GWDGUI 3.4 baseline.
 
+## Unreleased
+
+- `query_tournament` now reports `finalized`, `storage_pending` and
+  `storage_error` for chess and draughts. Scripts can wait for cleanup and
+  the final log write after the last result or a referee stop.
+- The interactive `shutdown` command flushes pending tournament logs and
+  acknowledges the request before ZGUI exits. It refuses to interrupt
+  active games or tournaments and leaves the session open on save errors.
+
 ## 1.4 — 2026-12-26
 
 ### Tournament window on Windows

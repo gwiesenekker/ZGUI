@@ -86,7 +86,7 @@ type
     FVariant:TGameVariant;
     FProfile:TGameGuiProfile;
     FAcceptedTournamentSignature: string;
-    FInitialSettingsSignature: string;
+    FInitialSettingsSignature, FSavedSettingsSignature: string;
     FBlackEngines: TStringList;
     FClosing: Boolean;
     FCrossTableGrid: TStringGrid;
@@ -245,6 +245,8 @@ type
     procedure TimerTick(Sender: TObject);
     function TournamentSignature: string;
     function SettingsSignature: string;
+    function PersistenceError(IncludeLog:Boolean):string;
+    function PlayIdle:Boolean;
     procedure UpdateButtons;
     procedure UpdateCrossTable;
   protected
@@ -254,6 +256,7 @@ type
     procedure ConfigureNewTournament(const Settings:TTournamentMatchSettings);
     function CreatePairing(out AMessage:string;CommandMode:Boolean=False):Boolean;
     function MatchSnapshot(const Engine1Key,Engine2Key:string;IncludePairs:Boolean=False):TJSONObject;
+    function PrepareCliShutdown(out Problem:string):Boolean;
     function AbandonUnpublished:Boolean;
     procedure StopTournament;
     function SprtSnapshot:TJSONObject;
@@ -2192,6 +2195,35 @@ begin
  end;
  SetLength(Result,N);
 end;
+function TTournamentDialog.PersistenceError(IncludeLog:Boolean):string;
+var I:Integer;
+begin
+  Result:=FStorageError;
+  if IncludeLog and (Result='') then Result:=FLogSaveError;
+  for I:=0 to FGameRecords.Count-1 do begin
+    if Result<>'' then Exit;
+    Result:=TTournamentGameRecord(FGameRecords[I]).CaptureError;
+  end;
+end;
+
+function TTournamentDialog.PlayIdle:Boolean;
+begin
+  // The last score can arrive before the scheduler emits its summary.
+  Result:=not IsRunning and not FRefereeStopPending and (FInstances=nil);
+end;
+
+function TTournamentDialog.PrepareCliShutdown(out Problem:string):Boolean;
+begin
+  Problem:='';
+  Result:=PlayIdle;
+  if not Result then Exit;
+  LogTimerTick(nil);
+  Problem:=PersistenceError(True);
+  if (Problem='') and (FLogDirty or (FFileName='')) then
+    Problem:='Tournament has unsaved data';
+  if Problem='' then Result:=SettingsSignature=FSavedSettingsSignature;
+end;
+
 function TTournamentDialog.MatchSnapshot(const Engine1Key,Engine2Key:string;IncludePairs:Boolean):TJSONObject;
 var Row,Total,Done,ActiveCount,Pending,Unresolved,Retries,Recovered,Failed,Crashed,Stopped,Wins,Draws,Losses,Manual,Pairs,I,N:Integer;
  R:TTournamentGameRecord;FirstReason,AttentionReason,Reason,State,Err:string;
@@ -2202,7 +2234,7 @@ begin
  Rows:=ComparisonRows;
  OpeningPairs:=CollectComparisonPairs(Rows,Engine1Key,Engine2Key,FBallotPositions,True);
  Done:=0;ActiveCount:=0;Pending:=0;Unresolved:=0;Crashed:=0;Stopped:=0;Retries:=0;Recovered:=0;Failed:=0;Wins:=0;Draws:=0;Losses:=0;Manual:=0;Pairs:=0;
- FirstReason:='';AttentionReason:='';Err:=FStorageError;
+ FirstReason:='';AttentionReason:='';Err:=PersistenceError(False);
  for Row:=1 to Total do begin
   R:=TTournamentGameRecord(FGameRecords[Row-1]);
   if R.Crashed then Inc(Crashed);
@@ -2215,7 +2247,6 @@ begin
   Score:=CandidateScore(Rows[Row-1].Outcome,Rows[Row-1].WhiteKey=Engine1Key);Known:=Score>=0;
   Reason:=Trim(FGrid.Cells[TournamentColReason,Row]);
   if (FirstReason='') and (Reason<>'') then FirstReason:=Reason;
-  if (Err='') and (R.CaptureError<>'') then Err:=R.CaptureError;
   if Known then begin
    Inc(Done);if R.ManualResult<>'' then Inc(Manual);
    if Score=0.5 then Inc(Draws) else if Score=1 then Inc(Wins) else Inc(Losses);
@@ -2234,6 +2265,11 @@ begin
   else if Unresolved>0 then begin State:='attention';Reason:=AttentionReason;end else State:='stopped';
  end;
  Result:=TJSONObject.Create;Result.Add('state',State);Result.Add('reason',Reason);Result.Add('games_total',Total);
+ // Preserve the established game state on a log-only failure.
+ if Err='' then Err:=FLogSaveError;
+ Result.Add('storage_pending',FLogDirty);
+ Result.Add('storage_error',Err);
+ Result.Add('finalized',PlayIdle and (ActiveCount=0) and not FLogDirty and (Err='') and (FFileName<>''));
  Result.Add('games_completed',Done);Result.Add('games_active',ActiveCount);Result.Add('games_pending',Pending);
  Result.Add('concurrency',FConcurrency.Maximum);
  Result.Add('adaptive_concurrency',FAdaptive.Checked);
@@ -2853,6 +2889,7 @@ begin
     FLogDirty:=False;FLogSaveError:='';FLogTimer.Enabled:=False;
     FFileName := ExpandFileName(AFileName);
     FPdnFileName := NextPdnFileName;
+    FSavedSettingsSignature:=SettingsSignature;
   finally
     Data.Free;
   end;
@@ -3519,6 +3556,7 @@ begin
   end;
   FinishRefereeStop;
   if SaveNow then AutoSaveTournament;
+  ReleaseIdleInstances;
 end;
 
 procedure TTournamentDialog.RegisterRunningGame(ARow: Integer; AGame: TObject);
@@ -4006,8 +4044,11 @@ var
   I: Integer;
   RunningGame: TTournamentRunningGame;
 begin
-  if (not FRunning) and (ActiveRunningGameCount = 0) then
+  if (not FRunning) and (ActiveRunningGameCount = 0) then begin
+    ReleaseIdleInstances;
+    FTimer.Enabled:=False;
     Exit;
+  end;
 
   for I := FRunningGames.Count - 1 downto 0 do
   begin

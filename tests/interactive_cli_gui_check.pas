@@ -947,6 +947,22 @@ begin
    J:=Response('stop_tournament id='+IntToStr(Id),'OK');J.Free;
    L.LoadFromFile(Name);Check(L.Text=Before,'Repeated Stop leaves stopped results and file unchanged');
    PairDetails(Id,D,V,A);
+   Check(RenameFile(Name,Name+'.backup'),'Preserve tournament before blocking save');
+   try
+     Check(CreateDir(Name),'Block tournament JSON replacement');
+     try
+       Grid.Row:=1;D.SetSelectedResult(V.ResultText(goDraw));
+       J:=Response('query_tournament id='+IntToStr(Id),'OK');
+       try
+         Check(not J.Get('finalized',True) and J.Get('storage_pending',False) and
+           (J.Get('storage_error','')<>''),'Unsaved game and log block finalization');
+       finally J.Free;end;
+     finally RemoveDir(Name);end;
+   finally Check(RenameFile(Name+'.backup',Name),'Restore tournament');end;
+   D.SaveTournamentToFile(Name);
+   J:=Response('query_tournament id='+IntToStr(Id),'OK');
+   try Check(J.Get('finalized',False) and (J.Get('storage_error','missing')=''),'Saved idle tournament recovers');
+   finally J.Free;end;
    Grid.Row:=1;D.RescheduleSelectedGame(nil);
    J:=Response('query_tournament id='+IntToStr(Id),'OK');
    try Check((J.Get('games_completed',0)=24) and (J.Get('pairs_completed',0)=11),'Counts decrease after GUI reschedule');finally J.Free;end;
@@ -969,7 +985,10 @@ begin
    finally Doc.Free;end;
    D.LoadTournamentFromFile(Name);
    J:=Response('query_tournament id='+IntToStr(Id),'OK');
-   try Check((J.Get('state','')='error') and (Pos('Injected',J.Get('reason',''))>0),'Query exposes capture error and reason');finally J.Free;end;
+   try
+     Check((J.Get('state','')='error') and (Pos('Injected',J.Get('reason',''))>0),'Query exposes capture error and reason');
+     Check(not J.Get('finalized',True) and (Pos('Injected',J.Get('storage_error',''))>0),'Failed capture prevents finalization');
+   finally J.Free;end;
    Doc:=ReadTournamentDocument(Name,GameGuiProfileFor(V).FileFormat);
    try
      Obj:=TJSONObject(TJSONArray(Doc.Find('games')).Objects[0].Find('record'));

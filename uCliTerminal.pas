@@ -11,6 +11,7 @@ type
     FReply:string;
   public
     Line:string;
+    StopAfterReply:Boolean;
     constructor Create(const Text:string);
     destructor Destroy;override;
     procedure AddRef;
@@ -240,7 +241,11 @@ begin
    Request.AddRef;
    if not FQueue.TryPost(Request) then begin Request.Release;Exit(False);end;
    while not Terminated do
-     if Request.Await(Response,50) then Exit(WriteResponse(Response+#10));
+     if Request.Await(Response,50) then begin
+       Result:=WriteResponse(Response+#10);
+       if Request.StopAfterReply then Result:=False;
+       Exit;
+     end;
    Result:=False;
  finally Request.Release;end;
 end;

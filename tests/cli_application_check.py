@@ -135,6 +135,44 @@ with tempfile.TemporaryDirectory(prefix='zgui-cli-application-') as tmp:
    check(c.p.returncode==0,'GUI shutdown cancels '+('blocked output' if blocked else 'idle input'))
   finally:c.cleanup()
  if actual and os.name=='posix':
+  # Keep stdin open through wait(). Only a successful shutdown ends the session.
+  for engine,fen in [(1,'7k/5Q2/6K1/8/8/8/8/8 w - - 0 1'),(3,'W:W28:B23')]:
+   folder=root/f'finish-{engine}';folder.mkdir();exe=folder/'zgui';shutil.copy2(actual,exe)
+   shutil.copy2(pathlib.Path(helper).parent/'engines.json',folder/'engines.json')
+   ballot=folder/'finish.fen';ballot.write_text(fen+'\n')
+   c=Client(str(exe),['--cli'],folder)
+   try:
+    c.command('list_engines')
+    check(c.command('shutdown force=true','ERROR')['code']=='BAD_ARGUMENT','shutdown takes no arguments')
+    match=c.command(f'run_tournament engine1_id={engine} engine2_id={engine+1} ballot="{ballot}" concurrent=2 time=120 allow_shared_executable=true')
+    check(c.command('shutdown','ERROR')['code']=='BUSY','active tournament refuses shutdown')
+    end=time.monotonic()+25
+    while True:
+     q=c.command('query_tournament id=1 log=true')
+     check(not q['storage_error'],'no storage errors during play')
+     if q['finalized']:break
+     if time.monotonic()>end:raise AssertionError(str(q))
+     time.sleep(.08)
+    check(q['state']=='completed' and not q['storage_pending'] and 'instance_preparation' not in q,'finalized after cleanup')
+    saved=pathlib.Path(match['file'])
+    doc=json.loads(saved.read_text())
+    check(doc['event_log'][-1]['message'].startswith('Play ended') and len(doc['event_log'])==len(q['log']),'last event persisted before finalized')
+    if engine==3:
+     c.command('run_tournament engine1_id=3 engine2_id=4 concurrent=2 time=120')
+     c.command('stop_tournament id=2')
+     end=time.monotonic()+15
+     while True:
+      q=c.command('query_tournament id=2')
+      if q['finalized']:break
+      if time.monotonic()>end:raise AssertionError(str(q))
+      time.sleep(.08)
+     check(q['state'] in ('attention','stopped') and not q['games_active'],'stopped match can finalize without results')
+    reply=c.command('shutdown')
+    check(reply==dict(status='OK',command='shutdown',state='shutting_down'),'shutdown acknowledgement')
+    check(c.p.wait(timeout=8)==0,'clean exit without EOF or dialogs')
+    c.check_tail()
+    check(json.loads(saved.read_text())==doc,'shutdown preserves finalized document')
+   finally:c.cleanup()
   # Run the identical release binary in a private directory, never the user's configs.
   folder=root/'actual';folder.mkdir();exe=folder/'zgui';shutil.copy2(actual,exe)
   shutil.copy2(pathlib.Path(helper).parent/'engines.json',folder/'engines.json')

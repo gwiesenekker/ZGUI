@@ -222,6 +222,9 @@ type
     FStandaloneWhitePlayerName: string;
     FTournamentHost:TTournamentHostForm;
     FCliTerminal:TCliTerminal;
+    FCliShutdown:Boolean;
+    function EngineEditorOpen:Boolean;
+    function CliShutdownProblem:string;
     procedure DrainCliRequest;
   private
     FInteractiveCommands:TInteractiveCommands;
@@ -3442,7 +3445,9 @@ var I,Response,Live:Integer;C:TGameUiContext;Tree:TGameTree;
     if Response=mrYes then Result:=SaveTreeWithDialog(ATree);
   end;
 begin
-  CanClose:=False;if FClosing then begin CanClose:=True;Exit;end;
+  CanClose:=False;
+  if FCliShutdown then begin CanClose:=FCliTerminal.Finished;Exit;end;
+  if FClosing then begin CanClose:=True;Exit;end;
   CaptureGameContext;
   if FGameContexts<>nil then for I:=0 to FGameContexts.Count-1 do begin
     C:=TGameUiContext(FGameContexts[I]);
@@ -5968,19 +5973,23 @@ begin
  finally Keys.Free;Busy.Free;end;
 end;
 
-function TMainForm.CliEngineBusyReason(Engine:TExternalEngineDefinition):string;
-var I:Integer; Editing:Boolean; Keys,EditorKeys:TStringList;
+function TMainForm.EngineEditorOpen:Boolean;
+var I:Integer;
 begin
-  Result:=EngineConfigurationInUse(Engine);
-  if (Result<>'') or (FEnginesDialog=nil) then Exit;
-
-  // The dialog holds a draft of the registry. Only external writes must
-  // check that draft, otherwise the editor would lock its own rows.
-  Editing:=FEnginesDialog.Visible;
+  Result:=FEnginesDialog<>nil;
+  if not Result or FEnginesDialog.Visible then Exit;
   for I:=0 to FEnginesDialog.ComponentCount-1 do
     if (FEnginesDialog.Components[I] is TCustomForm) and
-       TCustomForm(FEnginesDialog.Components[I]).Visible then Editing:=True;
-  if not Editing then Exit;
+       TCustomForm(FEnginesDialog.Components[I]).Visible then Exit;
+  Result:=False;
+end;
+
+function TMainForm.CliEngineBusyReason(Engine:TExternalEngineDefinition):string;
+var I:Integer;Keys,EditorKeys:TStringList;
+begin
+  Result:=EngineConfigurationInUse(Engine);
+  // Only external writes must check the editor's draft.
+  if (Result<>'') or not EngineEditorOpen then Exit;
   Keys:=TStringList.Create;
   EditorKeys:=TStringList.Create;
   try
@@ -6208,7 +6217,17 @@ var
     PendingSnapshots[I].Message := AMessage;
   end;
 begin
+  // Keep the transport alive until its last response has been written.
+  if FCliShutdown then begin
+    if FCliTerminal.Finished and not FClosing then Close;
+    Exit;
+  end;
   if not FClosing then DrainCliRequest;
+  if FCliShutdown then begin
+    Enabled:=False;
+    FTournamentHost.Enabled:=False;
+    Exit;
+  end;
   if FGuiEventQueue = nil then
     Exit;
 
@@ -6385,6 +6404,28 @@ begin
   except on E:Exception do begin FreeAndNil(FCliTerminal);MessageText:=E.Message;end;end;
 end;
 
+function TMainForm.CliShutdownProblem:string;
+var I:Integer;C:TGameUiContext;Game:TRunningGame;
+begin
+  if EngineEditorOpen then Exit('Close the Engines dialog first');
+  if (FPreferencesForm<>nil) and FPreferencesForm.Visible then Exit('Close Preferences first');
+  CaptureGameContext;
+  for I:=0 to FGames.Count-1 do begin
+    Game:=TRunningGame(FGames[I]);
+    if Game.Lifecycle<>rglFinished then Exit('A game is still active');
+    if Game.TournamentRecordKey='' then Exit('Close standalone games first');
+  end;
+  for I:=0 to FGameContexts.Count-1 do begin
+    C:=TGameUiContext(FGameContexts[I]);
+    if ((C.FSetupForm<>nil) and C.FSetupForm.Visible) or
+       ((C.FPositionSetupForm<>nil) and C.FPositionSetupForm.Visible) then Exit('Close the setup dialog first');
+    if (C.FDatabaseForm<>nil) and C.FDatabaseForm.ImportBusy then Exit('Database import is active');
+    if (C.FAnalyzerRunner<>nil) or (C.FMctsRunner<>nil) then Exit('Close active annotators first');
+    if GameTreeHasContent(C.FGameTree) then Exit('Close standalone board content first');
+  end;
+  Result:='';
+end;
+
 procedure TMainForm.DrainCliRequest;
 var Request:TCliLineRequest;Response:string;
 begin
@@ -6392,6 +6433,8 @@ begin
   try
     try Response:=InteractiveCommand(Request.Line);
     except on E:Exception do Response:=CliError('INTERNAL',E.Message);end;
+    FCliShutdown:=(FInteractiveCommands<>nil) and FInteractiveCommands.ShutdownRequested;
+    Request.StopAfterReply:=FCliShutdown;
     Request.Reply(Response);
   finally Request.Release;end;
 end;
@@ -6405,6 +6448,7 @@ begin
   EnsureTournamentHost;
   if FInteractiveCommands=nil then begin
     FInteractiveCommands:=TInteractiveCommands.Create(FTournamentHost,FCliBaseDirectory);
+    FInteractiveCommands.OnShutdownCheck:=@CliShutdownProblem;
     FInteractiveCommands.OnTournament:=@CliTournamentOpened;
     FInteractiveCommands.OnEngineBusyCheck:=@CliEngineBusyReason;
   end;

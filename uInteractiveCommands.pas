@@ -3,6 +3,7 @@ unit uInteractiveCommands;
 interface
 uses Classes,SysUtils,FPJSON,uEngineRegistry,uCliCommand,uTournamentHostForm,uTournamentDialog;
 type
+  TCliShutdownCheck=function:string of object;
   TCliEngineBusyCheck=function(Engine:TExternalEngineDefinition):string of object;
   TCliTournamentEvent=procedure(Dialog:TTournamentDialog) of object;
   { GUI-thread-only adapter. Tournament state stays in the real host/dialog. }
@@ -14,9 +15,11 @@ type
     FBaseDirectory:string;
     FEngineKeys:TStringList;
     FBindings:array of TBinding;
-    FExecuting:Boolean;
+    FExecuting,FShutdownRequested:Boolean;
+    FOnShutdownCheck:TCliShutdownCheck;
     FOnTournament:TCliTournamentEvent;
     FOnEngineBusyCheck:TCliEngineBusyCheck;
+    procedure PrepareShutdown;
     function BusyReason(Engine:TExternalEngineDefinition):string;
     function ConfigureEngine(Engine:TExternalEngineDefinition;Engines:TExternalEngineList;Cmd:TCliCommand):TJSONObject;
     function EngineId(const Key:string):Integer;
@@ -25,6 +28,8 @@ type
     destructor Destroy;override;
     function Execute(const Line:string):string;
     property OnEngineBusyCheck:TCliEngineBusyCheck read FOnEngineBusyCheck write FOnEngineBusyCheck;
+    property OnShutdownCheck:TCliShutdownCheck read FOnShutdownCheck write FOnShutdownCheck;
+    property ShutdownRequested:Boolean read FShutdownRequested;
     property OnTournament:TCliTournamentEvent read FOnTournament write FOnTournament;
   end;
 function CliError(const Code,MessageText:string;const Command:string=''):string;
@@ -139,6 +144,28 @@ begin
  finally Patch.Free;Names.Free;end;
 end;
 
+procedure TInteractiveCommands.PrepareShutdown;
+var I,K:Integer;Dialog:TTournamentDialog;Bound:Boolean;Problem:string;
+begin
+  if not Assigned(FOnShutdownCheck) then Fail('BUSY','Shutdown unavailable');
+  Problem:=FOnShutdownCheck();
+  if Problem<>'' then Fail('BUSY',Problem);
+  for I:=0 to FHost.Count-1 do begin
+    Dialog:=FHost.Dialogs[I];
+    if Dialog=nil then Continue;
+    if Dialog.IsRunning then Fail('BUSY','Tournament still active: '+Dialog.TournamentName);
+    if not Dialog.HasTournamentData then Continue;
+    Bound:=False;
+    for K:=0 to High(FBindings) do
+      if (FBindings[K].Uuid=Dialog.TournamentIdentity) and
+         (FHost.DialogById(FBindings[K].TabId)=Dialog) then begin Bound:=True;Break;end;
+    if not Bound then Fail('BUSY','Close the GUI tournament first: '+Dialog.TournamentName);
+    if not Dialog.PrepareCliShutdown(Problem) then
+      Fail('BUSY','Tournament still busy or edited: '+Dialog.TournamentName);
+    if Problem<>'' then Fail('STORAGE',Dialog.TournamentName+': '+Problem);
+  end;
+end;
+
 function TInteractiveCommands.Execute(const Line:string):string;
 var Tokens:TStringList;Spec:TCommandDefinition;Binder:TCommandBinder;Cmd:TCliCommand;
  Registry:IEngineRegistryView;Draft,Engines:TExternalEngineList;J,Item:TJSONObject;Items:TJSONArray;Name,Msg,Key,Phase:string;
@@ -215,7 +242,7 @@ begin
      Spec.Arguments.Add(TParameterDefinition.Create('id',True));
      if Name='query_tournament' then AddParams(['pairs','sprt','log']);
    end
-   else if Name<>'list_engines' then Fail('BAD_ARGUMENT','Unknown interactive command: '+Name);
+   else if (Name<>'list_engines') and (Name<>'shutdown') then Fail('BAD_ARGUMENT','Unknown interactive command: '+Name);
    Binder:=TCommandBinder.Create(Spec,bmExecution);
    for I:=1 to Tokens.Count-1 do Binder.Feed(Tokens[I]);Binder.FinishTokens;
    for I:=0 to Binder.Count-1 do if not Binder.Supplied[I] and Binder.ParameterAt(I).Required then
@@ -226,7 +253,10 @@ begin
      IncludeSprt:=QueryFlag('sprt');
      IncludeLog:=QueryFlag('log');
    end;
-   if Name='configure_engine' then begin
+   if Name='shutdown' then begin
+     PrepareShutdown;
+     J.Add('state','shutting_down');
+   end else if Name='configure_engine' then begin
      Registry:=CurrentEngineRegistry;Draft:=Registry.Draft;Engines:=Draft;A:=Resolve('engine');
      Item:=ConfigureEngine(A,Engines,Cmd);J.Free;J:=Item;J.Add('command',Name);
      Key:=EngineIdentityKey(A);J.Add('id',EngineId(Key));J.Add('key',Key);J.Add('name',EngineRegistrationName(A));J.Add('protocol',A.KindText);
@@ -347,6 +377,7 @@ begin
      end;end;
    end;
    Result:=ProtocolReply(J,cliOK);
+   FShutdownRequested:=Name='shutdown';
   except
    on E:ECliRequest do Result:=CliError(E.Code,E.Message,Name);
    on E:Exception do Result:=CliError('BAD_ARGUMENT',E.Message,Name);

@@ -31,7 +31,8 @@ begin
       'Use concurrent=8 for up to eight games. Adaptive concurrency defaults to true. Disable with adaptive_concurrency=false.'+LineEnding+
       'Use the returned tournament ID to check progress or stop play:'+LineEnding+
       '  query_tournament id=1 log=true'+LineEnding+
-      '  stop_tournament id=1'
+      '  stop_tournament id=1'+LineEnding+
+      'Wait for finalized=true on all tournaments, then enter shutdown to exit.'
   else
     Result:='ZGUI command-line help'+LineEnding+LineEnding+
       '  zgui                           Open the chess and draughts GUI'+LineEnding+
@@ -42,7 +43,7 @@ begin
       '  zgui help run_tournament       Print tournament usage and exit'+LineEnding+LineEnding+
       'Commands in --cli mode (one JSON reply per command):'+LineEnding+
       '  list_engines, configure_engine, run_tournament, query_tournament,'+LineEnding+
-      '  stop_tournament';
+      '  stop_tournament, shutdown';
 end;
 function ToolkitOption(const Token:string;out NeedsValue:Boolean):Boolean;
 var Key:string;P:Integer;
