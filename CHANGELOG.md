@@ -4,6 +4,12 @@ ZGUI changes, newest first, starting from the GWDGUI 3.4 baseline.
 
 ## Unreleased
 
+### Preferences buttons — 2026-12-26
+
+- In chess and draughts, **OK** saves and closes Preferences. **Apply** saves
+  without closing and is enabled only for pending changes. **Cancel** or Escape
+  discards only unapplied edits. Closing with **X** still asks before discarding edits.
+
 ### Notation font size — 2026-12-26
 
 - Preferences → Notation now offers `<System size>` alongside fixed point

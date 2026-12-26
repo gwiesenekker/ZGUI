@@ -160,19 +160,19 @@ begin
   TournamentSize:=TComboBox(D.FindComponent('LogFontSize1'));
   Check((GameSize.Text='11 pt') and (TournamentSize.Text='<System size>'),'Stored and automatic sizes displayed');
   GameSize.ItemIndex:=0;TournamentSize.Text:='17';
-  Button(D,'Save').Click;
+  Button(D,'&Apply').Click;
   Check((R.Prefs.LogFonts[lkGame].Size=0) and (R.Prefs.LogFonts[lkTournament].Size=17),'Automatic game and custom tournament sizes');
   Check((R.Prefs.LogFonts[lkGame].Name=P.LogFonts[lkGame].Name) and
     (R.Prefs.LogColors[lcRunner]=P.LogColors[lcRunner]),'System size leaves typeface and colours alone');
   D.StartEdit(R.Prefs);
   Check(TournamentSize.Text='17 pt','Custom size restored');
   GameSize.ItemIndex:=GameSize.Items.IndexOf('12 pt');TournamentSize.ItemIndex:=0;
-  Button(D,'Save').Click;
+  Button(D,'&Apply').Click;
   Check((R.Prefs.LogFonts[lkGame].Size=12) and (R.Prefs.LogFonts[lkTournament].Size=0),'Preset game and automatic tournament sizes');
   I:=R.Called;GuiTestConfirmationResult:=mrOK;
   try
-    GameSize.Text:='0';Button(D,'Save').Click;
-    GameSize.Text:='9.5';Button(D,'Save').Click;
+    GameSize.Text:='0';Button(D,'&Apply').Click;
+    GameSize.Text:='9.5';Button(D,'&Apply').Click;
     Check(R.Called=I,'Invalid sizes do not save');
   finally GuiTestConfirmationResult:=0;end;
   D.StartEdit(P);
@@ -192,13 +192,13 @@ begin
   D.AcceptChoice:=False;D.PointSize:=18;TButton(D.FindComponent('LogFontChoose0')).Click;
   D.AcceptChoice:=False;D.Chosen:=clYellow;
   TButton(D.FindComponent('ScoreColorChoose0')).Click;
-  Button(D,'Save').Click;
+  Button(D,'&Apply').Click;
   Check((R.Prefs.LogFonts[lkGame].Size=14) and (R.Prefs.LogFonts[lkTournament].Size=16),'Independent log font choices and cancellation');
   for Role:=Low(Role) to High(Role) do Check(R.Prefs.LogColors[Role]=RGBToColor(7,80+Ord(Role),11),'Independent log picker');
   for C:=Low(C) to High(C) do Check(R.Prefs.ScoreHistoryColors[C]=RGBToColor(100+Ord(C),80,90),'Picker maps to independent score role');
   D.StartEdit(P);D.AcceptChoice:=True;D.Chosen:=clYellow;TButton(D.FindComponent('ScoreColorChoose0')).Click;
-  I:=R.Called;Button(D,'Close').Click;Check(R.Called=I,'Cancel does not publish draft');
-  D.StartEdit(P);Button(D,'Defaults').Click;Button(D,'Save').Click;
+  I:=R.Called;Button(D,'Cancel').Click;Check(R.Called=I,'Cancel does not publish draft');
+  D.StartEdit(P);Button(D,'Defaults').Click;Button(D,'&Apply').Click;
   for C:=Low(C) to High(C) do Check(R.Prefs.ScoreHistoryColors[C]=DefaultScoreHistoryColors[C],'Global Defaults restores palette');
   Check(R.Prefs.MainBoardDarkColor=DefaultGuiPreferences.MainBoardDarkColor,'Defaults still restores other preferences');
  finally D.Free;R.Free;end;
@@ -233,7 +233,7 @@ begin
   Check(F<>nil,'Existing Preferences path');
   // Deliver via the existing callback, keeping the score signature unchanged.
   for C:=Low(C) to High(C) do P.ScoreHistoryColors[C]:=RGBToColor(7,31+Ord(C),67);
-  Old:=S.AnnotationsText;F.StartEdit(P);Button(F,'Save').Click;
+  Old:=S.AnnotationsText;F.StartEdit(P);Button(F,'&Apply').Click;
   for C:=Low(C) to High(C) do Check(S.ScoreColors[C]=P.ScoreHistoryColors[C],'Main palette updates outside score signature');
   Check(S.AnnotationsText=Old,'Colour update does not reparse or change scores');
   Pop:=nil;

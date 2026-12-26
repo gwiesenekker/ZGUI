@@ -22,7 +22,7 @@ begin
 end;
 var D:TPreferencesForm;R:TReceiver;Edits:TGamePreferencesEdits;
   A,B,Legacy:TGuiPreferences;Lines:TStringList;Data:TJSONData;
-  Selector:TComboBox;Bold:TCheckBox;Main:TMainForm;Popout:TGameBoardControl;I,J:Integer;Chess,Draughts:TGameVariant;
+  OKButton,CancelButton,ApplyButton:TButton;Selector:TComboBox;Bold:TCheckBox;Main:TMainForm;Popout:TGameBoardControl;I,J:Integer;Chess,Draughts:TGameVariant;
 begin
   RequireDerivedFormResource:=False;Application.Initialize;Application.CaptureExceptions:=False;
   Chess:=TChessVariant.Create;Draughts:=TDraughtsVariant.Create;
@@ -51,6 +51,11 @@ begin
     Edits[1].GameId:='draughts';Edits[1].Preferences:=Legacy;
     R:=TReceiver.Create;D:=TPreferencesForm.Create(nil);D.OnGamesAccepted:=@R.Accepted;
     D.StartGameEdits(Edits,'chess');D.Show;Application.ProcessMessages;
+    OKButton:=TButton(D.FindComponent('PreferencesOK'));
+    CancelButton:=TButton(D.FindComponent('PreferencesCancel'));
+    ApplyButton:=TButton(D.FindComponent('PreferencesApply'));
+    Check(OKButton.Default and CancelButton.Cancel and not ApplyButton.Enabled,'Default, escape and clean state');
+    Check((OKButton.Left<CancelButton.Left) and (CancelButton.Left<ApplyButton.Left),'OK, Cancel, Apply order');
     Selector:=TComboBox(D.FindComponent('PreferencesGameSelector'));
     Check(TComboBox(D.FindComponent('NotationFontSize')).Text='19 pt','Custom notation size displayed');
     TComboBox(D.FindComponent('NotationFontSize')).ItemIndex:=0;
@@ -63,7 +68,12 @@ begin
     Selector.ItemIndex:=0;Selector.OnChange(Selector);
     Check(Bold.Checked<>A.NotationStyles[TNotationStyle(0)].Bold,'Chess draft survives section changes');
     TButton(D.FindComponent('PreferencesApply')).Click;
-    Check(R.Count=2,'One Save accepts both changed sections');
+    Check(R.Count=2,'One Apply accepts both changed sections');
+    Check(D.Visible and not ApplyButton.Enabled,'Apply stays open and resets dirty state');
+    Bold.Checked:=not Bold.Checked;
+    Check(ApplyButton.Enabled,'Edit enables Apply');
+    Bold.Checked:=not Bold.Checked;
+    Check(not ApplyButton.Enabled,'Undo disables Apply');
     LoadGuiPreferences(A,'chess');LoadGuiPreferences(B,'draughts');
     Check((A.NotationFontSize=0) and (B.NotationFontSize=13),'System size is independent per game');
     Check((A.LogFonts[lkGame].Size=17) and (A.LogFonts[lkTournament].Size=0) and
@@ -76,7 +86,7 @@ begin
     Check(D.Visible,'Close Cancel retains draft window');
     Selector.ItemIndex:=0;Selector.OnChange(Selector);
     Check(Bold.Checked<>A.NotationStyles[TNotationStyle(0)].Bold,'Close Cancel retains other draft');
-    GuiTestConfirmationResult:=mrYes;D.Close;Check(not D.Visible,'Discard closes editor');
+    CancelButton.Click;Check(not D.Visible,'Cancel discards edits without a second prompt');
     LoadGuiPreferences(Legacy,'chess');Check(SameGuiPreferences(A,Legacy),'Discard does not save');
     FreeAndNil(D);
     // Exact U22: open in chess, switch main window to draughts, then Save.
@@ -110,7 +120,9 @@ begin
     Check(Popout.BoardLightColor=clRed,'Chess popout starts with chess colour');
     TButton(D.FindComponent('PreferencesDefaults')).Click;
     Main.SelectGameVariant(Draughts);
-    TButton(D.FindComponent('PreferencesApply')).Click;
+    Check(TButton(D.FindComponent('PreferencesApply')).Enabled,'Defaults enables Apply');
+    TButton(D.FindComponent('PreferencesOK')).Click;
+    Check(not D.Visible,'OK saves and closes');
     Check(Popout.BoardLightColor=clRed,'Inactive chess popout is not repainted on Save');
     Check(TGameBoardControl(Main.FindComponent('MainBoard')).BoardLightColor=B.MainBoardLightColor,
       'Saving chess defaults preserves active draughts board');

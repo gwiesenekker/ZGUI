@@ -874,10 +874,9 @@ replacing it with a pawn score. This applies in both graph and bar modes.
 Choose **File > Preferences > Score history** to change the eight colours,
 including missing-score marks and the selected-move line. These settings apply
 to both the main graph and its popout, and can help distinguish scores when the
-default red/green colours are difficult to tell apart. **Save** applies and saves
-the choices for every edited game section. **Close** asks before discarding unsaved
-changes. **Chess defaults** or **Draughts defaults** restores all preferences for
-the selected game, not just this tab; use Save to keep them.
+default red/green colours are difficult to tell apart. Choose **Apply** or **OK** to save
+changes for both games. **Chess defaults** or **Draughts defaults** resets
+all tabs for the selected game.
 
 The evaluation bar uses the displayed game position's score, including the root
 and real variations, preferring its annotator score and then its playing-engine
@@ -1987,10 +1986,17 @@ that game's appearance. The existing pages are reused for each game; switching
 sections keeps both drafts and does not change the main board's selected game.
 The dialog initially selects the game currently shown in the main window.
 
+- **OK** saves changes for both games and closes Preferences. Enter activates
+  OK by default.
+- **Cancel** or Escape discards edits made since opening Preferences or last
+  choosing **Apply**. The window's **X** asks for confirmation if edits remain.
+- **Apply** saves changes for both games and keeps Preferences open. It is
+  available only while there are unsaved changes.
+
 On **Logs**, the game and tournament logs each have a **Font...** button and
 a **Size** dropdown. Choose `<System size>` to follow the interface font size
 without changing the typeface or colours. For a fixed size, select a preset
-or type a positive whole number such as `17` or `17 pt`. Click **Save**.
+or type a positive whole number such as `17` or `17 pt`. Click **Apply** or **OK**.
 Changing one log leaves the other unchanged.
 
 Both logs default to the system size, using Consolas on Windows and DejaVu Sans
@@ -2047,19 +2053,17 @@ Monospaced fonts work best. In **Size**, choose `<System size>` to follow the
 interface font size while keeping the chosen typeface, or select or type a
 positive whole number of points. Chess and draughts remember their sizes
 independently. Bold and italic remain independent per-category settings.
-**Save** applies your choices. **Defaults** restores DejaVu Sans Mono 11 pt on
+**Defaults** restores DejaVu Sans Mono 11 pt on
 Linux or Consolas 11 pt on Windows.
 
 The moves window uses SynEdit with wrapping and one font family/size. Changing
 these settings affects only presentation: move/variation/PV clicks, Left/Right navigation, selection/copy and
 saved game files keep their existing meaning. Colours and styles apply when you choose
-**Save**; editing the dialog or choosing **Defaults** alone does not apply them.
+**Apply** or **OK**. Editing the dialog or choosing **Defaults** alone does not apply them.
 
 Use **Chess defaults** or **Draughts defaults** to reset only the selected game's
-draft. **Save** applies and persists every changed game section together. Settings
+draft. Settings
 for an inactive game take effect when you select that game in the main window.
-**Close**, including the window's close button, asks **Discard / Cancel** when
-there are unsaved changes in either section; Cancel keeps both drafts.
 
 Preferences are stored in `prefs.json` beside the ZGUI executable, under
 `game_preferences.chess` and `game_preferences.draughts`. Existing root settings
@@ -2069,7 +2073,7 @@ Board orientation remains shared.
 ### Engine diagnostics
 
 On **Engines**, set **Buffer per output stream (KiB)** from 1 to 256 and
-choose **Save**. The default is 16. The setting is shared by chess and
+choose **Apply** or **OK**. The default is 16. The setting is shared by chess and
 draughts and stored as `engine_diagnostic_kib` in `prefs.json`. Changes
 apply to newly launched engines. Running engines keep their original limit.
 

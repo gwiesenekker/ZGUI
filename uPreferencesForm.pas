@@ -23,7 +23,9 @@ type
     FBufferEdit:TSpinEdit;
     FOriginalBuffer:Integer;
     FGameSelector:TComboBox;
-    FDefaultsButton:TButton;
+    FDefaultsButton,FApplyButton:TButton;
+    FLoading,FButtonClose:Boolean;
+    FOriginalSingle:TGuiPreferences;
     FGameDrafts,FOriginals:TGamePreferencesEdits;
     FSelectedGame:Integer;
     FOnGamesAccepted:TGamePreferencesAcceptedEvent;
@@ -40,6 +42,8 @@ type
     FSwatches: array[0..LogColorBase+Ord(High(TLogColor))] of TPanel;
     FNotationBold, FNotationItalic: array[TNotationStyle] of TCheckBox;
     FNotationSamples: array[TNotationStyle] of TLabel;
+    procedure EditChanged(Sender:TObject);
+    procedure LoadControls(const Values:TGuiPreferences);
     function CaptureDraft(ReportError:Boolean=True):Boolean;
     function ReadFontSize(Choice:TComboBox;var Size:Integer;ReportError:Boolean):Boolean;
     procedure UpdateLogFont(K:TLogKind);
@@ -114,7 +118,7 @@ end;
 
 constructor TPreferencesForm.Create(AOwner: TComponent);
 var
-  LApplyButton: TButton;
+  LOkButton: TButton;
   LButtonPanel: TPanel;
   LCancelButton: TButton;
   LDefaultsButton: TButton;
@@ -137,6 +141,8 @@ var
     Result.Items.Add(SystemSize);
     for Pt in PointSizes do Result.Items.Add(IntToStr(Pt)+' pt');
     Result.ItemIndex:=0;
+    Result.OnChange:=@EditChanged;
+    Result.OnSelect:=@EditChanged;
     SizeLabel.FocusControl:=Result;
   end;
 begin
@@ -154,13 +160,6 @@ begin
   FColorDialog := TColorDialog.Create(Self);
   FFontDialog := TFontDialog.Create(Self);
   FFontDialog.Options := [fdNoStyleSel];
-
-  LButtonPanel := TPanel.Create(Self);
-  LButtonPanel.Parent := Self;
-  LButtonPanel.Align := alBottom;
-  LButtonPanel.Height := 52;
-  LButtonPanel.BevelOuter := bvNone;
-  LButtonPanel.BorderSpacing.Around := 8;
 
   FGameSelector:=TComboBox.Create(Self);
   FGameSelector.Parent:=Self;FGameSelector.Align:=alTop;
@@ -205,7 +204,7 @@ begin
 
   LTab := TTabSheet.Create(Self);
   LTab.PageControl := LPageControl;
-  LTab.Caption := 'Evaluation';
+  LTab.Caption := 'Evaluation';LTab.Name:='EvaluationTab';
 
   LGroup := TGroupBox.Create(Self);
   LGroup.Parent := LTab;
@@ -217,6 +216,7 @@ begin
   FEvaluationMaxEdit := TGuiNumberEdit.Create(Self);
   TGuiNumberEdit(FEvaluationMaxEdit).WidthSample:='999.99';
   FEvaluationMaxEdit.Parent := LGroup;
+  FEvaluationMaxEdit.OnChange:=@EditChanged;
   FEvaluationMaxEdit.SetBounds(250, 28, 80, 24);
 
   LMaxLabel:=TLabel.Create(Self);LMaxLabel.Caption:='Max score';
@@ -229,6 +229,7 @@ begin
   FEvaluationScaleGroup.Columns := 2;
   FEvaluationScaleGroup.Items.Add('Linear');
   FEvaluationScaleGroup.Items.Add('Logarithmic');
+  FEvaluationScaleGroup.OnSelectionChanged:=@EditChanged;
   FEvaluationScaleGroup.Align:=alTop;FEvaluationScaleGroup.AutoSize:=True;
   LGroup.AutoSize:=True;
 
@@ -307,6 +308,7 @@ begin
   FBufferEdit.MaxValue:=MaxDiagnosticKiB;
   FOriginalBuffer:=DiagnosticKiB;
   FBufferEdit.Value:=FOriginalBuffer;
+  FBufferEdit.OnChange:=@EditChanged;
   FBufferEdit.BorderSpacing.Around:=8;
   FBufferEdit.Align:=alTop;
   FBufferEdit.Top:=50;
@@ -318,29 +320,32 @@ begin
   LDescription.Caption:=Format('Range 1 to %d KiB. Default %d KiB.',[MaxDiagnosticKiB,DefaultDiagnosticKiB])+
     LineEnding+'Applies to new engine launches.';
 
-  LDefaultsButton := TButton.Create(Self);
-  LDefaultsButton.Parent := LButtonPanel;
-  LDefaultsButton.Align := alLeft;
-  LDefaultsButton.Width := 96;
-  LDefaultsButton.Caption := 'Defaults'; LDefaultsButton.Name := 'PreferencesDefaults';
-  LDefaultsButton.OnClick := @DefaultsClick;
+  LDefaultsButton:=TButton.Create(Self);
+  LDefaultsButton.Caption:='Defaults';LDefaultsButton.Name:='PreferencesDefaults';
+  LDefaultsButton.OnClick:=@DefaultsClick;
   FDefaultsButton:=LDefaultsButton;
 
-  LCancelButton := TButton.Create(Self);
-  LCancelButton.Parent := LButtonPanel;
-  LCancelButton.Align := alRight;
-  LCancelButton.Width := 96;
-  LCancelButton.Caption := 'Close';
-  LCancelButton.OnClick := @CancelClick;
+  LOkButton:=TButton.Create(Self);
+  LOkButton.Caption:='OK';LOkButton.Name:='PreferencesOK';
+  LOkButton.Default:=True;
+  LOkButton.OnClick:=@ApplyClick;
 
-  LApplyButton := TButton.Create(Self);
-  LApplyButton.Parent := LButtonPanel;
-  LApplyButton.Align := alRight;
-  LApplyButton.Width := 96;
-  LApplyButton.BorderSpacing.Right := 8;
-  LApplyButton.Caption := 'Save'; LApplyButton.Name := 'PreferencesApply';
-  LApplyButton.OnClick := @ApplyClick;
-  LButtonPanel.AutoSize:=True;
+  LCancelButton:=TButton.Create(Self);
+  LCancelButton.Caption:='Cancel';LCancelButton.Name:='PreferencesCancel';
+  LCancelButton.Cancel:=True;
+  LCancelButton.OnClick:=@CancelClick;
+
+  FApplyButton:=TButton.Create(Self);
+  FApplyButton.Caption:='&Apply';FApplyButton.Name:='PreferencesApply';
+  FApplyButton.Enabled:=False;
+  FApplyButton.OnClick:=@ApplyClick;
+
+  LButtonPanel:=LayoutRow(Self,[LDefaultsButton,TLabel.Create(Self),
+    LOkButton,LCancelButton,FApplyButton],1);
+  LButtonPanel.Align:=alBottom;
+  LButtonPanel.ParentBackground:=False;
+  LButtonPanel.Color:=clForm;
+  LButtonPanel.BorderSpacing.Around:=8;
   ScrollLayoutPages(Self,LPageControl);
   EnableAutoLayout;
 end;
@@ -422,7 +427,7 @@ begin
     if SelectNotationFont(Selected) and (Trim(Selected.Name)<>'') and (Selected.Size>0) then begin
       FPreferences.LogFonts[K].Name:=Selected.Name;
       FPreferences.LogFonts[K].Size:=Selected.Size;
-      UpdateLogFont(K);
+      UpdateLogFont(K);EditChanged(Sender);
     end;
   finally Selected.Free;end;
 end;
@@ -439,7 +444,7 @@ begin
     if SelectNotationFont(Selected) and (Trim(Selected.Name) <> '') and (Selected.Size > 0) then
     begin
       FPreferences.NotationFontName := Selected.Name; FPreferences.NotationFontSize := Selected.Size;
-      UpdateNotationFontLabel;
+      UpdateNotationFontLabel;EditChanged(Sender);
     end;
   finally Selected.Free; end;
 end;
@@ -479,7 +484,7 @@ begin
   if AParent is TGroupBox then TGroupBox(AParent).AutoSize:=True;
 end;
 procedure TPreferencesForm.NotationChanged(Sender: TObject);
-begin UpdateNotationSamples; end;
+begin UpdateNotationSamples;EditChanged(Sender);end;
 procedure TPreferencesForm.UpdateNotationSamples;
 var S: TNotationStyle; Style: TFontStyles;
 begin
@@ -582,27 +587,42 @@ begin
 end;
 
 procedure TPreferencesForm.StartEdit(const APreferences: TGuiPreferences);
-var S: TNotationStyle;K:TLogKind;
 begin
-  FPreferences := APreferences;
-  for K:=Low(K) to High(K) do UpdateLogFont(K);
-  UpdateNotationFontLabel;
-  for S := Low(S) to High(S) do
-  begin
-    FNotationBold[S].Checked := FPreferences.NotationStyles[S].Bold;
-    FNotationItalic[S].Checked := FPreferences.NotationStyles[S].Italic;
-  end;
-  if FEvaluationMaxEdit <> nil then
-    FEvaluationMaxEdit.Text := FormatFloat('0.###',
-      FPreferences.EvaluationMaxScore);
-  if FEvaluationScaleGroup <> nil then
-  begin
-    if FPreferences.EvaluationScale = ssLinear then
-      FEvaluationScaleGroup.ItemIndex := 0
-    else
-      FEvaluationScaleGroup.ItemIndex := 1;
-  end;
-  UpdateSwatches;
+  if Length(FGameDrafts)=0 then FOriginalSingle:=APreferences;
+  LoadControls(APreferences);
+end;
+
+procedure TPreferencesForm.EditChanged(Sender:TObject);
+begin
+  if FLoading or (FApplyButton=nil) or (csDestroying in ComponentState) then Exit;
+  FApplyButton.Enabled:=HasUnsavedChanges;
+end;
+
+procedure TPreferencesForm.LoadControls(const Values:TGuiPreferences);
+var S:TNotationStyle;K:TLogKind;
+begin
+  FLoading:=True;
+  try
+    FPreferences:=Values;
+    for K:=Low(K) to High(K) do UpdateLogFont(K);
+    UpdateNotationFontLabel;
+    for S := Low(S) to High(S) do
+    begin
+      FNotationBold[S].Checked := FPreferences.NotationStyles[S].Bold;
+      FNotationItalic[S].Checked := FPreferences.NotationStyles[S].Italic;
+    end;
+    if FEvaluationMaxEdit <> nil then
+      FEvaluationMaxEdit.Text := FloatToStr(FPreferences.EvaluationMaxScore);
+    if FEvaluationScaleGroup <> nil then
+    begin
+      if FPreferences.EvaluationScale = ssLinear then
+        FEvaluationScaleGroup.ItemIndex := 0
+      else
+        FEvaluationScaleGroup.ItemIndex := 1;
+    end;
+    UpdateSwatches;
+  finally FLoading:=False;end;
+  EditChanged(nil);
 end;
 
 procedure TPreferencesForm.ChooseColorClick(Sender: TObject);
@@ -617,20 +637,19 @@ begin
   if SelectColor(Chosen) then
   begin
     SetColorByIndex(Index, Chosen);
-    UpdateSwatches;
+    UpdateSwatches;EditChanged(Sender);
   end;
 end;
 
 procedure TPreferencesForm.DefaultsClick(Sender: TObject);
 begin
-  // StartEdit fills the reusable controls; it does not replace the edit session.
-  StartEdit(DefaultGuiPreferences);
+  LoadControls(DefaultGuiPreferences);
 end;
 
 function TPreferencesForm.CaptureDraft(ReportError:Boolean):Boolean;
 var
   K:TLogKind;
-  MaxScore: Double;
+  MaxScore: Double;Tab:TTabSheet;
   S: TNotationStyle;
 begin
   if not ReadFontSize(FNotationSize,FPreferences.NotationFontSize,ReportError) then Exit(False);
@@ -642,10 +661,16 @@ begin
     FPreferences.NotationStyles[S].Bold := FNotationBold[S].Checked;
     FPreferences.NotationStyles[S].Italic := FNotationItalic[S].Checked;
   end;
-  if (FEvaluationMaxEdit <> nil) and
-    TryStrToFloat(Trim(FEvaluationMaxEdit.Text), MaxScore) and
-    (MaxScore > 0.0) then
-    FPreferences.EvaluationMaxScore := MaxScore;
+  if not TryStrToFloat(Trim(FEvaluationMaxEdit.Text),MaxScore) or
+    IsNan(MaxScore) or IsInfinite(MaxScore) or (MaxScore<=0) then begin
+    if ReportError then begin
+      Tab:=TTabSheet(FindComponent('EvaluationTab'));Tab.PageControl.ActivePage:=Tab;
+      ShowGuiOkDialog(Self,'Evaluation','Enter a positive number for Max score.');
+      if FEvaluationMaxEdit.CanFocus then FEvaluationMaxEdit.SetFocus;
+    end;
+    Exit(False);
+  end;
+  FPreferences.EvaluationMaxScore:=MaxScore;
   if FEvaluationScaleGroup <> nil then
   begin
     if FEvaluationScaleGroup.ItemIndex = 0 then
@@ -665,18 +690,20 @@ begin
   if not CaptureDraft then Exit;
   if Length(FGameDrafts)=0 then begin
     if Assigned(FOnAccepted) then FOnAccepted(Self,FPreferences);
-    Exit;
-  end;
-  Edits:=nil;
-  for I:=0 to High(FGameDrafts) do
-    if not SameGuiPreferences(FGameDrafts[I].Preferences,FOriginals[I].Preferences) then begin
-      N:=Length(Edits);SetLength(Edits,N+1);Edits[N]:=FGameDrafts[I];
-    end;
-  if ((Length(Edits)>0) or (BufferKiB<>FOriginalBuffer)) and Assigned(FOnGamesAccepted) then begin
-    FOnGamesAccepted(Self,Edits);
-    FOriginalBuffer:=BufferKiB;
+    FOriginalSingle:=FPreferences;
+  end else begin
+    Edits:=nil;
+    for I:=0 to High(FGameDrafts) do
+      if not SameGuiPreferences(FGameDrafts[I].Preferences,FOriginals[I].Preferences) then begin
+        N:=Length(Edits);SetLength(Edits,N+1);Edits[N]:=FGameDrafts[I];
+      end;
+    if ((Length(Edits)>0) or (BufferKiB<>FOriginalBuffer)) and Assigned(FOnGamesAccepted) then
+      FOnGamesAccepted(Self,Edits);
     FOriginals:=Copy(FGameDrafts,0,Length(FGameDrafts));
   end;
+  FOriginalBuffer:=BufferKiB;
+  FApplyButton.Enabled:=False;
+  if Sender<>FApplyButton then CancelClick(Sender);
 end;
 
 procedure TPreferencesForm.StartGameEdits(const Edits:TGamePreferencesEdits;const ActiveGameId:string);
@@ -714,13 +741,14 @@ var I:Integer;
 begin
   if not CaptureDraft(False) then Exit(True);
   Result:=BufferKiB<>FOriginalBuffer;
+  if Length(FGameDrafts)=0 then Exit(Result or not SameGuiPreferences(FOriginalSingle,FPreferences));
   for I:=0 to High(FGameDrafts) do
     if not SameGuiPreferences(FGameDrafts[I].Preferences,FOriginals[I].Preferences) then Exit(True);
 end;
 
 procedure TPreferencesForm.CloseQueryHandler(Sender:TObject;var CanClose:Boolean);
 begin
-  CanClose:=not HasUnsavedChanges;
+  CanClose:=FButtonClose or not HasUnsavedChanges;
   if not CanClose then CanClose:=ShowGuiConfirmationDialog(Self,'Preferences',
     'Discard unsaved preferences for all games?','Discard','',mrCancel,True)=mrYes;
   if CanClose then begin
@@ -730,7 +758,8 @@ end;
 
 procedure TPreferencesForm.CancelClick(Sender: TObject);
 begin
-  Close;
+  FButtonClose:=True;
+  try Close;finally FButtonClose:=False;end;
 end;
 
 end.
