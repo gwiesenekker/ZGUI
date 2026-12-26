@@ -50,8 +50,10 @@ the match is progressing. A successful query can report a failed tournament.
 - **Adaptive concurrency is on by default.** Three launch failures in the last
   five attempts halve the effective limit, or trigger a 30-second pause at
   one game. Failures confined to one engine that has never started successfully
-  in this run do not slow down other pairings. Ten successful launches
-  without a qualifying failure restore one slot. Running games finish normally. Clear **Adaptive** or use
+  in this run do not slow down other pairings. ZGUI tries one more slot after
+  a successful launch streak or ten minutes of stable play. A failed trial
+  restores the previous limit and delays another attempt. Running games
+  finish normally. Clear **Adaptive** or use
   `adaptive_concurrency=false` to keep a fixed limit.
 - **Automatic retries.** ZGUI retries confirmed launch failures once at the
   end of the schedule or Swiss round. Crashes during play and referee stops

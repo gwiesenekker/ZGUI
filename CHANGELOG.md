@@ -8,8 +8,12 @@ ZGUI changes, newest first, starting from the GWDGUI 3.4 baseline.
 
 - Chess and draughts tournaments now halve the effective concurrency after
   three launch failures in five attempts. At one game they wait 30 seconds
-  before trying again. Ten successful launches without a qualifying failure
-  restore one slot.
+  before trying again.
+- Recovery now tries one extra slot after a successful launch streak scaled
+  to the current limit, or after ten minutes with a successful launch and
+  no qualifying failures. A failed trial returns to the previous limit and
+  makes further attempts less frequent. `query_tournament` reports the
+  remembered limit as `trouble_level`, or 0 when none is remembered.
 - Failures confined to one registration that has never started successfully
   in this run still count in launch statistics, but no longer reduce concurrency,
   delay other games or interrupt recovery. The log shows the failed game before

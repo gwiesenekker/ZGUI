@@ -1349,9 +1349,9 @@ Use **Reschedule selected game** to clear a game's result and make it pending ag
 checked by default for both games. **Effective** shows the current limit on
 new starts. A reduction lets games already running finish normally.
 
-- Each tournament adapts independently. Three confirmed failures in up to
-  five recent game launches halve the effective limit, rounding down.
-  For example, 8 becomes 4.
+- Each tournament adapts independently. At an established limit, three
+  qualifying failures in the last five attempts halve the effective limit,
+  rounding down. For example, 8 becomes 4.
 - The failures must involve at least two registrations or an engine that
   previously started a game successfully during this run. If only one engine
   fails and it has never started successfully, ZGUI still reports and retries
@@ -1359,11 +1359,26 @@ new starts. A reduction lets games already running finish normally.
   cooldown or interrupt recovery for healthy pairings.
 - At a limit of 1, three such failures delay further launches for 30 seconds.
   The countdown appears next to **Effective**. Play resumes automatically.
-- ZGUI restores one slot after ten successful launches, up to your maximum.
-  Returning from 1 to 8 requires seven increases, so it takes at least 70
-  successful game launches. A qualifying failure resets progress toward the
-  next increase. Earlier increases remain until another reduction. Each
-  adjustment starts a fresh observation window.
+- ZGUI tries one more slot after a run of successful launches equal to the
+  current limit, with a minimum of three. Moving from 2 to 3 takes three
+  successes. Moving from 5 to 6 takes five. A qualifying failure resets the
+  streak.
+- For long games ZGUI can also try one more slot after ten minutes at the
+  same limit if at least one game launched successfully there and no
+  qualifying launch failed. Each increase needs a fresh success. Neither
+  route can exceed your configured maximum.
+- Every increase is a trial. One qualifying failure during the trial returns
+  to the previous limit. The trial ends after as many successes as the new
+  limit, with a minimum of three. The initial limit and limits reached by
+  reducing concurrency are already established.
+- ZGUI remembers a failed trial as the **trouble level**. At first it requires
+  four times the usual successes to try that level or higher, and the
+  ten-minute shortcut is disabled for those increases. For example, after
+  stepping back from 5 to 4, the next target is 16 successful launches.
+  Repeated failed trials double the multiplier up to 16. Every ten minutes
+  without a qualifying failure halves it. At 1, ZGUI forgets the trouble
+  level. Halving concurrency or establishing a limit above the trouble
+  level also clears it.
 
 Each game attempt, including an automatic retry, counts once. Success means
 both engines initialized. A crash during play, time forfeit or referee stop
@@ -1373,8 +1388,8 @@ needs to cover the configured maximum. The log shows reductions and cooldowns
 as warnings and increases as information.
 
 Clear **Adaptive** to keep a fixed limit. Changing the maximum or toggling
-**Adaptive** restores the configured limit and clears the recent window and
-cooldown. Tournament files save the maximum and checkbox. Older files default
+**Adaptive** restores the configured limit and clears the recovery history, trouble
+level and cooldown. Tournament files save the maximum and checkbox. Older files default
 to Adaptive on. Each new Play or reload starts fresh with no previous launch
 failures counted for adaptation. Saved game records and retry history remain.
 
@@ -2571,6 +2586,7 @@ Query response fields are:
 | `state`, `reason` | Current state and its explanation. |
 | `games_total`, `games_completed`, `games_active`, `games_pending`, `unresolved_games` | Counts of all games, known effective results, active games, pending games and unresolved stopped/failed games. |
 | `concurrency`, `effective_concurrency` | Configured maximum and current limit for new starts. |
+| `trouble_level` | Concurrency where a trial failed, or 0 when no such limit is remembered. |
 | `adaptive_concurrency` | Whether automatic adjustment is enabled. |
 | `launch_failures` | Confirmed failed game launch attempts in this run, including failed retries, even in fixed mode. |
 | `cooldown_seconds` | Seconds left before automatic resumption, rounded up. Zero outside a cooldown. |
@@ -2667,7 +2683,7 @@ Add `sprt=true` to include the `sprt` object described above.
 
 ```text
 query_tournament id=1 pairs=true log=true
-{ "state" : "running", "reason" : "", "games_total" : 2, "games_completed" : 0, "games_active" : 1, "games_pending" : 1, "concurrency" : 1, "adaptive_concurrency" : true, "effective_concurrency" : 1, "launch_failures" : 0, "cooldown_seconds" : 0, "launch_retries_pending" : 0, "launch_retries_succeeded" : 0, "launch_retries_failed" : 0, "games_crashed" : 0, "games_stopped_by_referee" : 0, "unresolved_games" : 0, "wins" : 0, "draws" : 0, "losses" : 0, "referee_results" : 0, "pairs_total" : 1, "pairs_completed" : 0, "pairs" : [{ "pair" : 1, "fen" : "W:W31-50:B1-20", "games" : [1, 2], "results" : [null, null] }], "log" : ["2026-12-25 10:00:00.010 Pairing created. Games scheduled: 2", "2026-12-25 10:00:00.020 Play started - Trial", "2026-12-25 10:00:00.050 Game 1 started: GWD candidate vs GWD baseline"], "command" : "query_tournament", "tournament" : 1, "status" : "OK" }
+{ "state" : "running", "reason" : "", "games_total" : 2, "games_completed" : 0, "games_active" : 1, "games_pending" : 1, "concurrency" : 1, "adaptive_concurrency" : true, "effective_concurrency" : 1, "trouble_level" : 0, "launch_failures" : 0, "cooldown_seconds" : 0, "launch_retries_pending" : 0, "launch_retries_succeeded" : 0, "launch_retries_failed" : 0, "games_crashed" : 0, "games_stopped_by_referee" : 0, "unresolved_games" : 0, "wins" : 0, "draws" : 0, "losses" : 0, "referee_results" : 0, "pairs_total" : 1, "pairs_completed" : 0, "pairs" : [{ "pair" : 1, "fen" : "W:W31-50:B1-20", "games" : [1, 2], "results" : [null, null] }], "log" : ["2026-12-25 10:00:00.010 Pairing created. Games scheduled: 2", "2026-12-25 10:00:00.020 Play started - Trial", "2026-12-25 10:00:00.050 Game 1 started: GWD candidate vs GWD baseline"], "command" : "query_tournament", "tournament" : 1, "status" : "OK" }
 ```
 
 **Request a stop.** The reply acknowledges the request. Query again until

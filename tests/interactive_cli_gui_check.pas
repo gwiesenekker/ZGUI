@@ -9,11 +9,20 @@ var Chess,Draughts:TGameVariant;Checks:Integer=0;Directory:string;Main:TMainForm
 procedure Check(B:Boolean;const S:string);
 begin Inc(Checks);if not B then raise Exception.Create(S);end;
 procedure Peer;
-var L,Mode,Move,Fen,Raw,Whites,Blacks:string;P:TGamePosition;Parts:TStringList;I,N:Integer;Active,Hang:Boolean;
+var Gate:string;Slot:Integer;Deadline:QWord;
+    L,Mode,Move,Fen,Raw,Whites,Blacks:string;P:TGamePosition;Parts:TStringList;I,N:Integer;Active,Hang:Boolean;
 begin
   Hang:=False;Mode:=ParamStr(2);Parts:=TStringList.Create;Active:=False;
   if Mode='uci' then P:=TChessPosition.Create else P:=TDraughtsPosition.Create;
   try
+    Gate:='';Slot:=-1;
+    if FileExists('test-capacity') then begin
+      // Only the first two private slots can initialise. Hold both games
+      // until the test releases slot zero for a fresh successful launch.
+      Slot:=StrToInt(Copy(GetCurrentDir,LastDelimiter('-',GetCurrentDir)+1,MaxInt));
+      if Slot>=2 then Halt(42);
+      Parts.LoadFromFile('test-capacity');Gate:=Parts[0];
+    end;
     while not EOF(Input) do begin
       ReadLn(L);
       if ((L='init') or (L='isready')) and FileExists('fail-test-init') then Halt(42);
@@ -46,6 +55,15 @@ begin
         if Mode='uci' then WriteLn('info depth 8 score cp 42 pv '+Move)
         else WriteLn('info depth=8 score=0.42 pv="'+Move+'"');
         Flush(Output);
+        if Gate<>'' then begin
+          if (Slot<>0) or FileExists(Gate+'.used') then Continue;
+          Deadline:=GetTickCount64+35000;
+          while not FileExists(Gate) do begin
+            if GetTickCount64>=Deadline then Halt(44);
+            Sleep(20);
+          end;
+          RenameFile(Gate,Gate+'.used');
+        end;
         if (Pos('analyze',L)=0) and (ParamStr(3)<>'hold') then begin
           Sleep(180);
           if Mode='uci' then WriteLn('bestmove '+Move) else WriteLn('done move='+Move);
@@ -141,6 +159,66 @@ begin
  Result:=StringReplace(DisplayLine,' [INFO] ',' ',[]);
  Result:=StringReplace(Result,' [WARNING] ',' Warning: ',[]);
  Result:=StringReplace(Result,' [ERROR] ',' Error: ',[]);
+end;
+
+procedure CheckAdaptiveRecovery;
+const Mate='7k/5Q2/6K1/8/8/8/8/8 w - - 0 1';
+var Engines:TExternalEngineList;Fixture:array[0..1] of string;
+ Gate,Ballot,Query,Lines:string;J:TJSONObject;Entries:TJSONArray;Found:Boolean;D:TTournamentDialog;
+ I,Id,Stage:Integer;Started:QWord;
+begin
+ Engines:=TExternalEngineList.Create;
+ try
+  LoadExternalEngines(EnginesJsonFileName,Engines);
+  for I:=0 to 1 do Fixture[I]:=ExtractFilePath(Engines[I].ExePath)+'test-capacity';
+ finally Engines.Free;end;
+ Gate:=Directory+'/release-one';Ballot:=Directory+'/capacity.fen';
+ Lines:='';for I:=1 to 6 do Lines+=Mate+LineEnding;
+ WriteTextFileAtomically(Ballot,Lines);
+ try
+  for I:=0 to 1 do WriteTextFileAtomically(Fixture[I],Gate);
+  TestTournamentQueueTick:=10000;
+  J:=Response('run_tournament engine1_id=1 engine2_id=2 ballot="'+Ballot+'" concurrent=4 time=600','OK');
+  try Id:=J.Get('tournament',0);finally J.Free;end;
+  Query:='query_tournament id='+IntToStr(Id)+' log=true';
+  D:=Main.TournamentHost.Dialogs[Main.TournamentHost.Count-1];
+  Started:=GetTickCount64;Stage:=0;
+  repeat
+   Pump;Inc(TestTournamentQueueTick,100);
+   J:=Response(Query,'OK');
+   try
+    case Stage of
+     0: if J.Get('effective_concurrency',0)=2 then begin
+       Check(J.Get('launch_failures',0)=3,'Three initial failures halve capacity');
+       WriteTextFileAtomically(Gate,'release');Stage:=1;
+     end;
+     1: if (J.Get('games_completed',0)=1) and (J.Get('games_active',0)=2) then begin
+       Inc(TestTournamentQueueTick,600000);Stage:=2;
+     end;
+     2: if J.Get('trouble_level',0)=3 then begin
+       Check((J.Get('launch_failures',0)=4) and (J.Get('effective_concurrency',0)=2) and
+         (J.Get('games_active',0)=2),'Failed trial restores two active games');
+       Stage:=3;
+     end;
+    end;
+    if not D.IsRunning or (GetTickCount64-Started>30000) then
+      raise Exception.Create('Recovery stalled at '+IntToStr(Stage)+' '+J.AsJSON);
+   finally J.Free;end;
+  until Stage=3;
+  StopByCli(Id,D);
+  J:=ReadTournamentDocument(D.SaveFileName,GameGuiProfileFor(Chess).FileFormat);
+  try
+   Entries:=J.Arrays['event_log'];Found:=False;
+   for I:=0 to Entries.Count-1 do
+     if Pos('Concurrent games back to 2',Entries.Objects[I].Get('message',''))>0 then
+       Found:=Entries.Objects[I].Get('severity','')='warning';
+   Check(Found and (Pos('Ten minutes without launch failures',Entries.AsJSON)>0),
+     'Saved timed recovery and step-back warning');
+  finally J.Free;end;
+ finally
+  TestTournamentQueueTick:=0;
+  for I:=0 to 1 do DeleteFile(Fixture[I]);
+ end;
 end;
 
 procedure CheckAdaptiveLaunch(V:TGameVariant; First:Integer);
@@ -1054,7 +1132,7 @@ begin
    LocaleSettings;RelativeBallot;ConfigurationChecks;RegistryChecks;Check(Main.TournamentHost.Count=0,'Registry errors create no tabs');
    Match(Chess,'CLI Chess 0','CLI Chess 1');Match(Draughts,'CLI Draughts 2','CLI Draughts 3');
    ConcurrentMatch(Chess,'CLI Chess 0','CLI Chess 1');ConcurrentMatch(Draughts,'CLI Draughts 2','CLI Draughts 3');
-   CheckAdaptiveLaunch(Chess,1);CheckAdaptiveLaunch(Draughts,3);
+   CheckAdaptiveLaunch(Chess,1);CheckAdaptiveLaunch(Draughts,3);CheckAdaptiveRecovery;
    OptionAndRenameCheck;CheckDepthTimeout(1);CheckDepthTimeout(3);CheckHubLaunchFailure;
    GuiTestConfirmationOnShow:=@Probe.Show;
    try ShowGuiOkDialog(Main,'Modal test','Commands must return BUSY');finally GuiTestConfirmationOnShow:=nil;end;

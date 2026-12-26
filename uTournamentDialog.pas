@@ -202,6 +202,7 @@ type
     procedure ConcurrencyChanged(Sender: TObject);
     procedure ResetConcurrency;
     procedure UpdateEffectiveLimit;
+    procedure ReportConcurrencyChange(Change: TConcurrencyChange; PriorLimit: Integer);
     procedure ObserveLaunch(Running: TTournamentRunningGame; Game: TObject);
     procedure HighlightRow(ARow: Integer);
     procedure InvalidateTournamentResults(Sender: TObject);
@@ -2220,6 +2221,7 @@ begin
  Result.Add('concurrency',FConcurrency.Maximum);
  Result.Add('adaptive_concurrency',FAdaptive.Checked);
  Result.Add('effective_concurrency',FConcurrency.Limit);
+ Result.Add('trouble_level',FConcurrency.TroubleLevel);
  Result.Add('launch_failures',FConcurrency.Failures);
  Result.Add('cooldown_seconds',0);
  if FRunning then Result.Integers['cooldown_seconds']:=FConcurrency.CooldownSeconds(TournamentQueueTick);
@@ -3225,16 +3227,25 @@ begin
       EngineIdentityKey(EngineForRow(Running.Row,False)));
   end else
     Change:=FConcurrency.Observe(False,TournamentQueueTick,G.Interruption.EngineKey,'');
+  ReportConcurrencyChange(Change,PriorLimit);
+end;
+
+procedure TTournamentDialog.ReportConcurrencyChange(Change: TConcurrencyChange; PriorLimit: Integer);
+begin
   case Change of
     ccReduced: LogEvent(Format('Three launch failures in the last five attempts. Concurrent games reduced from %d to %d.',
       [PriorLimit,FConcurrency.Limit]),lsWarning);
-    ccRecovered: LogEvent(Format('Ten consecutive successful launches. Concurrent games increased from %d to %d.',
+    ccRecovered: LogEvent(Format('Successful launches. Concurrent games increased from %d to %d.',
       [PriorLimit,FConcurrency.Limit]));
+    ccTimedRecovery: LogEvent(Format('Ten minutes without launch failures at %d concurrent games. Trying %d.',
+      [PriorLimit,FConcurrency.Limit]));
+    ccStepBack: LogEvent(Format('Launch failed after raising to %d. Concurrent games back to %d. Current target for the next attempt is %d successful launches.',
+      [PriorLimit,FConcurrency.Limit,FConcurrency.Needed]),lsWarning);
     ccCooldown: LogEvent(Format('Repeated launch failures at one concurrent game. Delaying further launches for %d seconds.',
       [LaunchCooldownSeconds]),lsWarning);
     else Exit;
   end;
-  ConcurrencyChanged(nil);
+  UpdateEffectiveLimit;
 end;
 
 function TTournamentDialog.MaxConcurrentGames: Integer;
@@ -3887,8 +3898,10 @@ begin
   StartedAny := False;
   try
     FConcurrency.Configure(MaxConcurrentGames,FAdaptive.Checked);
-    MaxGames := FConcurrency.Limit;
     if not PrepareInstances then Exit;
+    MaxGames := FConcurrency.Limit;
+    ReportConcurrencyChange(FConcurrency.Tick(TournamentQueueTick),MaxGames);
+    MaxGames := FConcurrency.Limit;
   except on E: Exception do begin
     FStorageError := E.Message; FRunning := False;
     LogEvent('Scheduling failed: '+FStorageError,lsError);
