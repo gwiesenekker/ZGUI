@@ -20,7 +20,9 @@ begin
   W:=0;for I:=0 to 2 do W:=Max(W,MeasureGuiText(List.Items[I],List.Font).cx);
   Check(List.ClientWidth>W,'Known flag captions fit the measured viewport');
   Inc(Calls);List.Checked[0]:=True;List.Checked[2]:=True;
-  if Cancel then F.ModalResult:=mrCancel else F.ModalResult:=mrOk;
+  Check((F.DefaultControl is TButton) and (F.CancelControl is TButton),'Enter and Escape buttons');
+  Check(F.DefaultControl.Left<F.CancelControl.Left,'OK before Cancel');
+  if Cancel then TButton(F.CancelControl).Click else TButton(F.DefaultControl).Click;
 end;
 var Probe:TProbe;Value,Original:string;Flags:TStringList;P,Loaded:TEngineParamArray;
     D:TExternalEngineDefinition;V:TChessVariant;Editor:TEngineEditForm;Grid:TStringGrid;

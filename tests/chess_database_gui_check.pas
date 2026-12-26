@@ -123,7 +123,7 @@ var Form:TDatabaseForm;Moves,GameList:TStringGrid;B:TGameBoardControl;Edit:TEdit
    FindPosition(ChessStartingFEN);Menu(Form,'Setup position...').Click;Pump;Dialog:=nil;Draft:=nil;
    for I:=0 to Form.ComponentCount-1 do if Form.Components[I] is TPositionSetupForm then Dialog:=TPositionSetupForm(Form.Components[I]);
    for I:=0 to Dialog.ComponentCount-1 do if Dialog.Components[I] is TEdit then Draft:=TEdit(Dialog.Components[I]);
-   Draft.Text:=StartWithCounters;Button(Dialog,'Apply');OldFen:=B.Position.ToFEN;OriginalFen:=Edit.Text;
+   Draft.Text:=StartWithCounters;Button(Dialog,'OK');OldFen:=B.Position.ToFEN;OriginalFen:=Edit.Text;
    Unchanged('Setup invalidates the old continuation position');Form.SearchCurrentPosition;Expected.LoadFromFEN(StartWithCounters);Advance('e4','e2e4');
    // Searching replaces result objects, but displayed SAN is not the canonical move source.
    FindPosition(ChessStartingFEN);Moves.Cells[0,MoveRow(Moves,'e4')]:='display text only';
@@ -250,11 +250,11 @@ begin
   Setup:=nil;for I:=0 to F.ComponentCount-1 do if F.Components[I] is TPositionSetupForm then Setup:=TPositionSetupForm(F.Components[I]);
   Check(Setup<>nil,'Existing setup dialog reused');SetupFen:=nil;
   for I:=0 to Setup.ComponentCount-1 do if Setup.Components[I] is TEdit then SetupFen:=TEdit(Setup.Components[I]);
-  SetupFen.Text:='4k3/8/8/8/8/8/8/4K3 w - - 0 37';Button(Setup,'Apply');Pump;
+  SetupFen.Text:='4k3/8/8/8/8/8/8/4K3 w - - 0 37';Button(Setup,'OK');Pump;
   Check(not Setup.Visible,'Valid database setup accepted');
   Check(Board.Position.ToFEN=SetupFen.Text,'Setup updates the database search board');
   Menu(F,'Setup position...').Click;Pump;SetupFen.Text:='8/8/8/8/8/8/8/4K3 w - - 0 1';
-  Before:=Board.Position.ToFEN;Button(Setup,'Apply');
+  Before:=Board.Position.ToFEN;Button(Setup,'OK');
   Check(Setup.Visible and (Board.Position.ToFEN=Before),'Invalid setup keeps dialog and search position');Button(Setup,'Cancel');
   // Use the real main-window Open database action and its wired selection path.
   GuiTestFileName:=DbName;GuiTestFileDialogResult:=1;Menu(Main,'&Open database...').Click;Pump;

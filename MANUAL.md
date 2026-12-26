@@ -156,7 +156,7 @@ Register a chess engine through the existing editor:
    an unresponsive handshake. The parameter grid retains saved values and shows
    advertised check, spin, combo, string and button options. Double-click a button
    option's value cell to invoke it once. Buttons are never replayed on startup.
-4. Click **Launched correctly** to save, then right-click the analysis area and
+4. Click **OK** to save, then right-click the analysis area and
    select the engine under **Open Annotator**. The existing seconds field controls
    each finite analysis search. Browsing a different position stops the old search
    before starting another. Use **Close Annotator** to release the engine.
@@ -191,7 +191,7 @@ In the engine editor:
 3. Enter the Hub ID and any required launch arguments.
 4. Click **Launch engine**.
 5. Review the startup log and parameters reported by the engine.
-6. Click **Launched correctly** to save the registration and parameter values.
+6. Click **OK** to save the registration and parameter values.
 
 ZGUI starts the executable in the executable's own directory, initiates the
 Hub protocol, applies the configured non-GUI parameters, and initializes the
@@ -217,7 +217,7 @@ For a DXP engine:
    - `connect`: ZGUI connects to the configured host and port.
 7. Enter any required launch arguments.
 8. Click **Launch engine** and inspect the connection log.
-9. Click **Launched correctly** after the test succeeds.
+9. Click **OK** after the test succeeds.
 
 Use a separate port for each simultaneously active DXP connection. Enable
 `gui-dxp-supports-fischer` only when the engine really supports Fischer
@@ -493,7 +493,8 @@ The Starting FEN field selects the initial position; leave the game's default
 FEN for the normal start. Only compatible engines are offered.
 
 The same engine instance cannot play both sides, and an engine that is already
-busy is not available. Click the dialog's start button to create the game.
+busy is not available. Choose **OK** to create the game or **Cancel** to leave
+the current game unchanged. Enter activates **OK** by default. Escape cancels.
 
 Engine startup and initialization happen before the game clock is charged. The
 playing clock starts when the game itself starts, so engine load time is also
@@ -1730,7 +1731,9 @@ Explicit comparison settings are saved in optional versioned `sprt_view` metadat
 inside tournament JSON; reopening reconstructs the graph and first crossing.
 Older tournament files without this block open with exploratory defaults. Older
 ZGUI versions may drop this view metadata when resaving; game records are unaffected.
-An unchanged Apply preserves the existing design declaration.
+In **SPRT settings**, **OK** accepts the values and closes the dialog. **Cancel**
+leaves the settings unchanged. Accepting unchanged settings preserves the
+existing design declaration.
 
 The calculation is independently implemented and checked against the logistic
 likelihood reference in [Fishtest's statistical documentation](https://official-stockfish.github.io/docs/fishtest-wiki/Fishtest-Mathematics.html).
@@ -1842,20 +1845,20 @@ The FEN field shows the displayed position. Right-click the main board to:
 In **Setup position**, select a piece type and click board squares to place or
 remove it. Choose the side to move. **Start** restores the normal starting
 position, **Clear** empties the board, and the FEN action parses the text entered
-in the FEN box. **Apply** sends the resulting position back to the main window;
+in the FEN box. **OK** sends the resulting position back to the main window and closes the dialog.
 **Cancel** leaves the current position unchanged.
 
 For chess, the same window has twelve pieces in two columns (White and Black).
 The setup board always faces White, even if the main board is flipped. Incomplete
-boards are allowed while editing, but **Apply** requires a valid chess FEN. No
+boards are allowed while editing, but **OK** requires a valid chess FEN. No
 playable position or running game changes until replacement is accepted.
 
 The FEN box is also the editor for castling rights, en passant and move counters.
-**Paste FEN** reads this box, rather than the clipboard. Chess Apply also reads
+**Paste FEN** reads this box, rather than the clipboard. In chess, **OK** also reads
 pending text edits; draughts retains its existing behavior of requiring Paste FEN
 first. Invalid text stays available for correction. If board editing would
 replace pending typed text, a confirmation defaults to Cancel. After cancelling,
-use Paste FEN or Apply to read the text, edit the text to reconsider, or use
+use Paste FEN or **OK** to read the text, edit the text to reconsider, or use
 Start/Clear to replace it; further square clicks do not repeat the prompt.
 
 Placing/removing a chess piece clears en passant and resets the halfmove counter,
@@ -2396,7 +2399,7 @@ Use `configure_engine` to inspect or update one existing registration before a
 benchmark. It uses the GUI's option schemas, validation and settings storage;
 it does not launch an engine, create a registration, change its executable or
 edit its INI file. Register the installed copy and use **Launch engine** and
-**Launched correctly** once to capture its advertised options first. Separate
+**OK** once to capture its advertised options first. Separate
 benchmark configurations require separate installed directories and executables.
 
 ```text
@@ -2759,7 +2762,7 @@ described in `tests/CLI_WINDOWS_TRANSPORT_CHECK.md`.
 Check the selected game first: UCI engines are offered for chess; Hub/DXP for
 draughts. The engine may also be reserved by another game or loaded as an annotator.
 Stop the other use or register a separate engine instance. Also check that the
-engine test was completed with **Launched correctly**.
+registration was saved with **OK** after testing the engine.
 
 ### An engine does not start
 

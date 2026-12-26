@@ -77,7 +77,7 @@ begin
    M:=TMemo(F.FindComponent('HubInitializationMemo'));Row:=InitRow(F,Grid);
    Check((Row<0) and not M.IsVisible,'Retired gui-hub-init has no Hub editor control');
    Check(not EngineParamShouldSendToHub('gui-hub-init'),'Legacy GUI setting is not an engine option');
-   Click(F,'Launch engine');Click(F,'Launched correctly');
+   Click(F,'Launch engine');Click(F,'OK');
    Trace:=TStringList.Create;
    try
     Trace.LoadFromFile(TraceName);N:=0;

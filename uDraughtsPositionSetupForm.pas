@@ -27,7 +27,7 @@ type
     FSideGroup: TRadioGroup;
     procedure FenChanged(Sender:TObject);
     function AllowBoardEdit:Boolean;
-    procedure ApplyClick(Sender: TObject);
+    procedure OkClick(Sender: TObject);
     procedure BoardMouseDown(Sender: TObject; Button: TMouseButton;
       Shift: TShiftState; X, Y: Integer);
     procedure CancelClick(Sender: TObject);
@@ -60,8 +60,6 @@ uses
 
 constructor TPositionSetupForm.Create(AOwner:TComponent;AVariant:TGameVariant);
 var
-  LApplyButton: TButton;
-  LBottomPanel: TPanel;
   LButton: TButton;
   LControlsPanel: TPanel;
   LStartButton,LClearButton,LPasteButton:TButton;
@@ -84,27 +82,7 @@ begin
   FSelectedPiece:=FAdapter.PalettePiece(0);
   SetLength(FPiecePaintBoxes,FAdapter.PaletteCount);
 
-  LBottomPanel := TGuiLayoutPanel.Create(Self);
-  LBottomPanel.Parent := Self;
-  LBottomPanel.Align := alBottom;
-  LBottomPanel.Height := 40;
-  LBottomPanel.BevelOuter := bvNone;
-  LBottomPanel.BorderSpacing.Around := 6;
-
-  LApplyButton := TButton.Create(Self);
-  LApplyButton.Parent := LBottomPanel;
-  LApplyButton.Align := alRight;
-  LApplyButton.Width := 100;
-  LApplyButton.Caption := 'Apply';
-  LApplyButton.OnClick := @ApplyClick;
-
-  LButton := TButton.Create(Self);
-  LButton.Parent := LBottomPanel;
-  LButton.Align := alRight;
-  LButton.Width := 100;
-  LButton.BorderSpacing.Right := 8;
-  LButton.Caption := 'Cancel';
-  LButton.OnClick := @CancelClick;
+  AddDialogButtons(Self,@OkClick,@CancelClick);
 
   LControlsPanel := TGuiLayoutPanel.Create(Self);
   LControlsPanel.Parent := Self;
@@ -193,7 +171,7 @@ begin
   FBoardControl.OnMouseDown := @BoardMouseDown;
   with LayoutRow(LControlsPanel,[LStartButton,LClearButton]) do Top:=0;
   with LayoutRow(LControlsPanel,[FFenEdit,LPasteButton],0) do Top:=1;
-  LControlsPanel.AutoSize:=True;LBottomPanel.AutoSize:=True;
+  LControlsPanel.AutoSize:=True;
   EnableAutoLayout;
   UpdatePiecePaletteLayout;
 end;
@@ -272,7 +250,7 @@ begin
   FDirtyPrompted:=False;FTypedFenDirty:=True;
   if FAdapter.IsChessSetup then begin
    FPaletteLabel.Caption:='FEN edited';
-   FPaletteLabel.Hint:='Use Paste FEN or Apply to read the text; Start/Clear replaces it.';
+   FPaletteLabel.Hint:='Use Paste FEN or OK to read the text; Start/Clear replaces it.';
    FPaletteLabel.ShowHint:=True;
   end;
  end;
@@ -424,7 +402,7 @@ begin
   UpdatePiecePalette;
 end;
 
-procedure TPositionSetupForm.ApplyClick(Sender: TObject);
+procedure TPositionSetupForm.OkClick(Sender: TObject);
 var Fen:string;Accepted:Boolean;P:TGamePosition;
 begin
  try

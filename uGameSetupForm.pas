@@ -58,8 +58,7 @@ implementation
 
 constructor TGameSetupForm.Create(AOwner:TComponent;AVariant:TGameVariant);
 var
-  LButtonPanel: TPanel; LContentPanel: TScrollBox;
-  LCancelButton, LOkButton: TButton;
+  LContentPanel: TScrollBox;
   LTop,I: Integer;
 begin
   inherited Create(AOwner);
@@ -137,28 +136,7 @@ begin
   FIncrementModeCombo.ItemIndex := 0;
   AddLabelledCombo(LContentPanel, 'Increment mode', FIncrementModeCombo, LTop);
 
-  LButtonPanel := TGuiLayoutPanel.Create(Self);
-  LButtonPanel.Parent := Self;
-  LButtonPanel.Align := alBottom;
-  LButtonPanel.Height := 48;
-  LButtonPanel.BevelOuter := bvNone;
-  LButtonPanel.BorderSpacing.Around := 8;
-
-  LCancelButton := TButton.Create(Self);
-  LCancelButton.Parent := LButtonPanel;
-  LCancelButton.Align := alRight;
-  LCancelButton.Width := 90;
-  LCancelButton.Caption := 'Cancel';
-  LCancelButton.OnClick := @CancelClick;
-
-  LOkButton := TButton.Create(Self);
-  LOkButton.Parent := LButtonPanel;
-  LOkButton.Align := alRight;
-  LOkButton.Width := 90;
-  LOkButton.BorderSpacing.Right := 8;
-  LOkButton.Caption := 'OK';
-  LOkButton.OnClick := @OkClick;
-  LButtonPanel.AutoSize:=True;
+  AddDialogButtons(Self,@OkClick,@CancelClick);
   EnableAutoLayout;
 end;
 

@@ -32,7 +32,7 @@ function EditEnginePaths(Owner:TCustomForm;const Executable,IniFile,OtherList:st
 implementation
 uses SysUtils,Controls,ExtCtrls,Dialogs,Math,fpjson,uEngineEnvironment,uEngineReadOnlyData,uGuiDialogs,uEngineParamsJson;
 constructor TEngineEnvironmentDialog.Create(AOwner:TComponent);
-var Info:TLabel;Buttons,Tools:TPanel;TableTab,JsonTab:TTabSheet;B,CancelButton,AddButton:TButton;H:Integer;
+var Info:TLabel;Tools:TPanel;TableTab,JsonTab:TTabSheet;B,AddButton:TButton;H:Integer;
 begin
  inherited CreateNew(AOwner);
  Caption:='Engine environment';Position:=poDesigned;BorderStyle:=bsSizeable;
@@ -44,10 +44,7 @@ begin
  Info.WordWrap:=True;Info.BorderSpacing.Around:=8;
  Info.Caption:='Inherit the current environment and override these variables for this engine only.'+LineEnding+
    'Values are strings. An empty value sets an empty variable; removing a row restores inheritance.';
- Buttons:=TGuiLayoutPanel.Create(Self);Buttons.Parent:=Self;Buttons.Align:=alBottom;Buttons.BevelOuter:=bvNone;
- B:=TButton.Create(Self);B.Parent:=Buttons;B.Caption:='Cancel';B.Cancel:=True;B.ModalResult:=mrCancel;CancelButton:=B;
- B:=TButton.Create(Self);B.Parent:=Buttons;B.Caption:='OK';B.Default:=True;B.OnClick:=@Accept;
- LayoutFlow(Buttons,[CancelButton,B]);Buttons.AutoSize:=True;
+ AddDialogButtons(Self,@Accept,nil);
  FPages:=TPageControl.Create(Self);FPages.Name:='EnvironmentPages';FPages.Parent:=Self;FPages.Align:=alClient;
  TableTab:=TTabSheet.Create(Self);TableTab.PageControl:=FPages;TableTab.Caption:='Variables';
  JsonTab:=TTabSheet.Create(Self);JsonTab.PageControl:=FPages;JsonTab.Caption:='JSON';

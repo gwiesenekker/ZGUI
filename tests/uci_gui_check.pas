@@ -156,7 +156,7 @@ begin
     Check(G.Cells[2,Row(G,'Ponder')]='true','Discovery runtime false retains saved ponder opt-in');
     Check(FileExists(IniName),'Existing INI preparation reused');
     G.Col:=2; G.Row:=Row(G,'Clear Hash'); G.OnDblClick(G); for Tick:=1 to 10 do Pump;
-    Button(F,'Launched correctly').Click;
+    Button(F,'OK').Click;
     LoadEngineDefinitionParams(D,'uci',Q);
     Lines.LoadFromFile(Name);Check(Lines.Text=BeforeLegacy,'Editor saves private options without rewriting the legacy file');
     Check(EngineParamValue(Q,'hash','')='64','UCI values saved');
@@ -172,7 +172,7 @@ begin
     // Reopen and reject invalid values before changing the saved file.
     F.LoadEngine(D); G:=GridOf(F); Lines.LoadFromFile(Name); G.Cells[2,Row(G,'hAsH')]:='9999';
     GuiTestConfirmationResult:=mrOk;
-    try Button(F,'Launched correctly').Click; finally GuiTestConfirmationResult:=0; end;
+    try Button(F,'OK').Click; finally GuiTestConfirmationResult:=0; end;
     Check(Pos('hAsH',GuiTestLastConfirmationText)>0,'Invalid spin is reported');
     LoadEngineDefinitionParams(D,'uci',P); Check(EngineParamValue(P,'hash','')='64','Invalid spin cannot overwrite saved configuration');
     DeleteFile(Name);D.Arguments:='--fake-uci exit-init';F.LoadEngine(D);Button(F,'Launch engine').Click;

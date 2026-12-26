@@ -120,7 +120,7 @@ begin
     Check(Grid.Cells[2,Row]=CanonicalEngineExcludeData('["logs","args.txt"]'),'Click edits exclusions');P.Excluded:=False;
     Editor.OnAccepted:=@P.Accepted;
     for I:=0 to Editor.ComponentCount-1 do if Editor.Components[I] is TButton then begin
-     B:=TButton(Editor.Components[I]);if B.Caption='Launched correctly' then begin B.Click;Break;end;
+     B:=TButton(Editor.Components[I]);if B.Caption='OK' then begin B.Click;Break;end;
     end;
     Editor.LoadEngine(nil);Row:=0;for I:=1 to Grid.RowCount-1 do if Grid.Cells[0,I]='gui-environment' then Row:=I;
     Check((Row>0) and (Grid.Cells[2,Row]='{}'),'New registration does not inherit prior editor overrides');

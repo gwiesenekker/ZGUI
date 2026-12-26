@@ -62,6 +62,7 @@ function LayoutRow(AParent:TWinControl;const AControls:array of TControl;
 function LayoutFields(AParent:TWinControl;const AControls:array of TControl):TPanel;
 function LayoutStack(AParent:TWinControl):TPanel;
 function LayoutFlow(AParent:TWinControl;const AControls:array of TControl):TFlowPanel;
+procedure AddDialogButtons(Form:TCustomForm;OnOK,OnCancel:TNotifyEvent;Extra:TButton=nil);
 procedure LayoutExistingFields(AParent:TPanel);
 procedure ScrollLayoutPages(AOwner:TComponent;AControl:TWinControl);
 
@@ -111,6 +112,7 @@ begin inherited Create(AOwner);WidthSample:='999';end;
 
 type
   TGridAccess=class(TCustomGrid);
+  TDialogCommitButton=class(TButton);
   TMeasuredPanel = class(TPanel)
   public
     StretchCells:TList;
@@ -211,6 +213,26 @@ begin
   end;
 end;
 
+// A handler owns validation and closing. Without one, return the modal result.
+procedure AddDialogButtons(Form:TCustomForm;OnOK,OnCancel:TNotifyEvent;Extra:TButton);
+var OKButton,CancelButton:TButton;Row:TPanel;Space:TLabel;
+begin
+  OKButton:=TDialogCommitButton.Create(Form);
+  OKButton.Caption:='OK';
+  OKButton.Default:=True;
+  if Assigned(OnOK) then OKButton.OnClick:=OnOK else OKButton.ModalResult:=mrOK;
+  CancelButton:=TDialogCommitButton.Create(Form);
+  CancelButton.Caption:='Cancel';
+  CancelButton.Cancel:=True;
+  if Assigned(OnCancel) then CancelButton.OnClick:=OnCancel else CancelButton.ModalResult:=mrCancel;
+
+  Space:=TLabel.Create(Form);
+  if Extra=nil then Row:=LayoutRow(Form,[Space,OKButton,CancelButton],0)
+  else Row:=LayoutRow(Form,[Extra,Space,OKButton,CancelButton],1);
+  Row.Align:=alBottom;
+  Row.BorderSpacing.Around:=8;
+end;
+
 procedure LayoutExistingFields(AParent:TPanel);
 var Children:array of TControl;I:Integer;
 begin
@@ -286,6 +308,8 @@ begin
         if Child is TLabel then W:=MeasureGuiText(TLabel(Child).Caption,Child.Font).cx;
         if Child is TComboBox then W:=Child.Constraints.MinWidth;
         if Child is TButton then W:=MeasureGuiText(TButton(Child).Caption,Child.Font).cx+4*Gap(Child);
+        if Child is TDialogCommitButton then
+          W:=Max(Child.Scale96ToForm(75),MeasureGuiText('Cancel',Child.Font).cx+4*Gap(Child));
         // Leave breathing room after native checkbox captions across themes.
         if Child is TCheckBox then Inc(W,Gap(Child));
         Child.Constraints.MinWidth:=W;

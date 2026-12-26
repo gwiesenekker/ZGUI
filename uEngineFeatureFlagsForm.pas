@@ -10,7 +10,7 @@ const Names:array[0..2]of string=(FeatureNoPondering,FeatureNoPonderHit,FeatureD
   Captions:array[0..2]of string=('Disable pondering',
     'Restart the search on a ponder hit (do not send ponder-hit / ponderhit)',
     'DXP: read Hub-format PV and evaluation from stdout');
-var Form:TGuiLayoutForm;List:TCheckListBox;Info:TLabel;Buttons:TPanel;B:TButton;
+var Form:TGuiLayoutForm;List:TCheckListBox;Info:TLabel;
     Flags,Selected:TStringList;I,TextHeight,TextWidth,Margin:Integer;
 begin
   Result:=False;Flags:=ParseEngineFeatureFlags(Value);Selected:=TStringList.Create;Form:=TGuiLayoutForm.CreateNew(Owner);
@@ -25,9 +25,7 @@ begin
     Info.AutoSize:=True;Info.WordWrap:=True;
     Info.Caption:='These settings belong to the GUI and are never sent as engine options.'+LineEnding+
       'Disable pondering takes precedence over the ponder-hit setting. DXP stdout PV does not define an analysis command.';
-    Buttons:=TGuiLayoutPanel.Create(Form);Buttons.Parent:=Form;Buttons.Align:=alBottom;Buttons.Height:=46;Buttons.BevelOuter:=bvNone;
-    B:=TButton.Create(Form);B.Parent:=Buttons;B.Align:=alRight;B.Width:=90;B.Caption:='Cancel';B.ModalResult:=mrCancel;B.Cancel:=True;
-    B:=TButton.Create(Form);B.Parent:=Buttons;B.Align:=alRight;B.Width:=90;B.Caption:='OK';B.ModalResult:=mrOk;B.Default:=True;
+    AddDialogButtons(Form,nil,nil);
     List:=TCheckListBox.Create(Form);List.Parent:=Form;List.Align:=alClient;List.BorderSpacing.Around:=Margin;
     List.Constraints.MinHeight:=5*TextHeight;
     for I:=0 to High(Names) do begin Selected.Add(Names[I]);List.Items.Add(Captions[I]);List.Checked[I]:=Flags.IndexOf(Names[I])>=0;end;

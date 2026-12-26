@@ -78,7 +78,7 @@ begin
   A.Clear;Check(A.DraftFen='8/8/8/8/8/8/8/8 w - - 0 1','Clear is an explicitly incomplete draft');
   A.Toggle(5,6);A.Toggle(61,-6);Check(A.ValidatedFen<>'','Completed raw draft validates through chess loader');
   A.Toggle(57,1);Raised:=False;try A.ValidatedFen;except on E:EConvertError do Raised:=True;end;
-  Check(Raised,'Pawn on rank eight is rejected on Apply');
+  Check(Raised,'Pawn on rank eight is rejected on OK');
   A.LoadFen('7k/6Q1/5K2/8/8/8/8/8 b - - 0 1');Check(A.ValidatedFen<>'','Checkmate setup is valid');
   A.LoadFen('7k/5K2/6Q1/8/8/8/8/8 b - - 0 1');Check(A.ValidatedFen<>'','Stalemate setup is valid');
  finally A.Free;end;
@@ -121,12 +121,12 @@ begin
   Button(D,'Start').Click;ClickSquare(Board,2);
   Check(Pos(' KQkq ',Edit.Text)>0,'Dialog edit uses U14 rights policy');
   Edit.Text:=' 4k3/8/8/8/8/8/8/R3K3 b - - 17 37 ';
-  Old:=Edit.Text;R.Allow:=False;Button(D,'Apply').Click;
+  Old:=Edit.Text;R.Allow:=False;Button(D,'OK').Click;
   Check(D.Visible and (Edit.Text=Old) and (R.Called=1),'U15 rejection leaves open draft/text');
-  Check(R.Fen='4k3/8/8/8/8/8/8/R3K3 b - - 17 37','Apply reads typed FEN and canonicalizes candidate');
-  R.Allow:=True;Button(D,'Apply').Click;Check(not D.Visible,'Accepted Apply hides dialog');
+  Check(R.Fen='4k3/8/8/8/8/8/8/R3K3 b - - 17 37','OK reads typed FEN and canonicalizes candidate');
+  R.Allow:=True;Button(D,'OK').Click;Check(not D.Visible,'Accepted OK hides dialog');
   D.Show;Button(D,'Clear').Click;GuiTestConfirmationResult:=mrOk;
-  Button(D,'Apply').Click;GuiTestConfirmationResult:=0;
+  Button(D,'OK').Click;GuiTestConfirmationResult:=0;
   Check(D.Visible and (R.Called=2),'Invalid draft does not invoke acceptance');
   Button(D,'Cancel').Click;Check(not D.Visible,'Cancel hides without callback');
  finally D.Free;R.Free;end;
@@ -217,14 +217,14 @@ begin
   Check(D<>nil,'Existing main-window setup path enabled');
   Typed:=' 4k3/8/8/8/8/8/8/R3K3 w - - 0 38 ';
   TEdit(D.FindComponent('SetupFen')).Text:=Typed;
-  GuiTestConfirmationResult:=mrCancel;Button(D,'Apply').Click;GuiTestConfirmationResult:=0;
+  GuiTestConfirmationResult:=mrCancel;Button(D,'OK').Click;GuiTestConfirmationResult:=0;
   Check(D.Visible and (TEdit(D.FindComponent('SetupFen')).Text=Typed) and
    (M.ActiveGameTree.StartingFEN=Old),'U15 main replacement Cancel keeps tree and typed draft');
   GuiTestConfirmationResult:=mrYes;GuiTestFileDialogResult:=1;GuiTestFileName:=GetTempDir(False)+'zgui-setup-review/missing/save.pgn';
-  try Button(D,'Apply').Click;finally GuiTestConfirmationResult:=0;GuiTestFileDialogResult:=-1;end;
+  try Button(D,'OK').Click;finally GuiTestConfirmationResult:=0;GuiTestFileDialogResult:=-1;end;
   Check(D.Visible and (TEdit(D.FindComponent('SetupFen')).Text=Typed) and
    (M.ActiveGameTree.StartingFEN=Old),'U15 failed save keeps tree and typed draft');
-  GuiTestConfirmationResult:=mrNo;Button(D,'Apply').Click;GuiTestConfirmationResult:=0;
+  GuiTestConfirmationResult:=mrNo;Button(D,'OK').Click;GuiTestConfirmationResult:=0;
   Check(not D.Visible and (M.ActiveGameTree.StartingFEN=Trim(Typed)),'Accepted draft uses existing tree replacement');
   for I:=0 to M.ComponentCount-1 do if M.Components[I] is TScoreHistoryControl then S:=TScoreHistoryControl(M.Components[I]);
   Check(S<>nil,'Existing embedded score history');S.PopupMenu.Items[0].Click;

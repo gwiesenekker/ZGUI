@@ -73,7 +73,7 @@ begin
      Clone.IniFileName:=Marker;Clone.IniContent:='must not be written';Editor.LoadEngine(Clone);
      GuiTestConfirmationResult:=mrOk;Button(Editor,'Launch engine');Pump;
      Check(not FileExists(Marker),'Directory preflight runs before probe launch/INI writes');
-     Button(Editor,'Launched correctly');Check(Engines.Engines.Count=1,'Duplicate acceptance rejected');
+     Button(Editor,'OK');Check(Engines.Engines.Count=1,'Duplicate acceptance rejected');
      Check(Pos('already registered',GuiTestLastConfirmationText)>0,'Conflict explains installed-directory policy');
     finally Clone.Free;end;
     Editor.Hide;G.Row:=1;G.OnDblClick(G);Pump;

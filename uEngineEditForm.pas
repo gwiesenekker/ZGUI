@@ -22,7 +22,6 @@ type
     FUciLogs: TThreadMessageQueue;
     FIdLabel,FArgsLabel: TLabel;
     FAcceptedEngine: TExternalEngineDefinition;
-    FAcceptButton: TButton;
     FAllowHubIdAutoUpdate: Boolean;
     FBrowseDialog: TOpenDialog;
     FAcceptingClose: Boolean;
@@ -65,7 +64,6 @@ type
     function IsComboParamRow(Row: Integer): Boolean;
     procedure AcceptClick(Sender: TObject);
     procedure CheckRegistration(Engine:TExternalEngineDefinition);
-    procedure ButtonPanelResize(Sender: TObject);
     procedure BrowseClick(Sender: TObject);
     procedure CancelClick(Sender: TObject);
     procedure CaptureHubLine(const ALine: string);
@@ -133,8 +131,6 @@ const
 constructor TEngineEditForm.Create(AOwner:TComponent;AVariant:TGameVariant);
 var
   LBrowseButton: TButton;
-  LButtonPanel: TPanel;
-  LCancelButton: TButton;
   LFieldsPanel: TPanel;
   LInitialEngine: TExternalEngineDefinition;
   LLabel: TLabel;
@@ -186,34 +182,10 @@ begin
   FDirectoryDialog := TSelectDirectoryDialog.Create(Self);
   FDirectoryDialog.Title := 'Select parameter directory';
 
-  LButtonPanel := TGuiLayoutPanel.Create(Self);
-  LButtonPanel.Parent := Self;
-  LButtonPanel.Align := alBottom;
-  LButtonPanel.Height := 46;
-  LButtonPanel.BevelOuter := bvNone;
-  LButtonPanel.BorderSpacing.Around := 6;
-  LButtonPanel.OnResize := @ButtonPanelResize;
-
   LLaunchButton := TButton.Create(Self);
-  LLaunchButton.Parent := LButtonPanel;
-  LLaunchButton.SetBounds(0, 6, 130, 34);
-  LLaunchButton.Anchors := [akLeft, akTop];
   LLaunchButton.Caption := 'Launch engine';
   LLaunchButton.OnClick := @LaunchClick;
-
-  LCancelButton := TButton.Create(Self);
-  LCancelButton.Parent := LButtonPanel;
-  LCancelButton.SetBounds(LButtonPanel.ClientWidth - 90, 6, 90, 34);
-  LCancelButton.Anchors := [akRight, akTop];
-  LCancelButton.Caption := 'Cancel';
-  LCancelButton.OnClick := @CancelClick;
-
-  FAcceptButton := TButton.Create(Self);
-  FAcceptButton.Parent := LButtonPanel;
-  FAcceptButton.SetBounds((LButtonPanel.ClientWidth - 170) div 2, 6, 170, 34);
-  FAcceptButton.Anchors := [akTop];
-  FAcceptButton.Caption := 'Launched correctly';
-  FAcceptButton.OnClick := @AcceptClick;
+  AddDialogButtons(Self,@AcceptClick,@CancelClick,LLaunchButton);
 
   LLeftPanel := TGuiLayoutPanel.Create(Self);
   LLeftPanel.Parent := Self;
@@ -599,21 +571,6 @@ begin
   CloseRunningEngine;
   Close;
   FAcceptingClose := False;
-end;
-
-procedure TEngineEditForm.ButtonPanelResize(Sender: TObject);
-begin
-  if FAcceptButton <> nil then
-  begin
-    FAcceptButton.Left := (TWinControl(Sender).ClientWidth -
-      FAcceptButton.Width) div 2;
-    if FAcceptButton.Left < 0 then
-      FAcceptButton.Left := 0;
-    FAcceptButton.Top := (TWinControl(Sender).ClientHeight -
-      FAcceptButton.Height) div 2;
-    if FAcceptButton.Top < 0 then
-      FAcceptButton.Top := 0;
-  end;
 end;
 
 procedure TEngineEditForm.BrowseClick(Sender: TObject);

@@ -121,6 +121,16 @@ begin
   LayoutWatch.Step('layout matrix '+F.ClassName);
   WriteLn('Testing ',F.ClassName);Flush(Output);
   F.Show;for I:=1 to 10 do begin Pump;Sleep(5);end;
+  if (F is TGameSetupForm) or (F is TPositionSetupForm) or (F is TEngineEditForm) then begin
+   Check((F.DefaultControl is TButton) and (F.DefaultControl.Caption='OK'),F.ClassName+' Enter accepts');
+   Check((F.CancelControl is TButton) and (F.CancelControl.Caption='Cancel'),F.ClassName+' Escape cancels');
+   if Assigned(F.DefaultControl) and Assigned(F.CancelControl) then begin
+    Check(F.DefaultControl.Width=F.CancelControl.Width,F.ClassName+' equal commit button widths');
+    Check((F.DefaultControl.Parent=F.CancelControl.Parent) and
+      (F.DefaultControl.Left+F.DefaultControl.Width<F.CancelControl.Left),F.ClassName+' OK before Cancel');
+    Check(F.CancelControl.Left+F.CancelControl.Width>=F.CancelControl.Parent.ClientWidth-12,F.ClassName+' right aligned');
+   end;
+  end;
   if F is TTournamentDialog then begin
    Inspect(F,F);
    with TSynEdit(F.FindComponent('TournamentEventLog')) do begin

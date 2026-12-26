@@ -590,7 +590,7 @@ begin
     Check(Row > 0, 'saved parameter loaded into editor');
     Grid.Cells[2, Row] := 'bad"quote';
     GuiTestConfirmationResult := mrOk;
-    try ButtonWithCaption(Form, 'Launched correctly').Click;
+    try ButtonWithCaption(Form, 'OK').Click;
     finally GuiTestConfirmationResult := 0; end;
     Check(Pos('path', GuiTestLastConfirmationText) > 0, 'editor identifies the invalid parameter');
     Lines.LoadFromFile(ParamName);

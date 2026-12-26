@@ -264,8 +264,9 @@ begin
    Edits[I]:=TEdit.Create(Dialog);Edits[I].Parent:=Dialog;Edits[I].SetBounds(Dialog.ClientWidth div 2,Y,Dialog.ClientWidth div 2-12,H);Inc(Y,H+8);
   end;
   Edits[0].Text:=FloatToStr(FConfig.Elo0);Edits[1].Text:=FloatToStr(FConfig.Elo1);Edits[2].Text:=FloatToStr(FConfig.Alpha);Edits[3].Text:=FloatToStr(FConfig.Beta);
-  OK:=TButton.Create(Dialog);OK.Parent:=Dialog;OK.Caption:='Apply';OK.ModalResult:=mrOK;OK.Default:=True;OK.SetBounds(Dialog.ClientWidth-184,Y,80,H);
-  Cancel:=TButton.Create(Dialog);Cancel.Parent:=Dialog;Cancel.Caption:='Cancel';Cancel.ModalResult:=mrCancel;Cancel.Cancel:=True;Cancel.SetBounds(Dialog.ClientWidth-96,Y,84,H);
+  W:=Max(Dialog.Scale96ToForm(75),MeasureGuiText('Cancel',Font).cx+24);
+  OK:=TButton.Create(Dialog);OK.Parent:=Dialog;OK.Caption:='OK';OK.ModalResult:=mrOK;OK.Default:=True;OK.SetBounds(Dialog.ClientWidth-2*W-20,Y,W,H);
+  Cancel:=TButton.Create(Dialog);Cancel.Parent:=Dialog;Cancel.Caption:='Cancel';Cancel.ModalResult:=mrCancel;Cancel.Cancel:=True;Cancel.SetBounds(Dialog.ClientWidth-W-12,Y,W,H);
   Dialog.ClientHeight:=Y+H+12;CenterFormOnOwner(Dialog,GetParentForm(Self));
   repeat
    if Dialog.ShowModal<>mrOK then Break;
