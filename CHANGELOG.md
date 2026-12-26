@@ -9,6 +9,9 @@ ZGUI changes, newest first, starting from the GWDGUI 3.4 baseline.
 - Windows now buffers the tournament window and its controls together to
   reduce visible redraw when opening the window, adding a tab or switching
   between chess and draughts.
+- The Windows tournament form now applies measured widths in one pass so
+  the game selector, Starting FEN, Time forfeit and neighbouring controls
+  keep their final widths while the layout settles.
 
 ### Adaptive tournament concurrency — 2026-12-26
 

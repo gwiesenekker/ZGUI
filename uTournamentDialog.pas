@@ -260,6 +260,9 @@ type
     function EventLogSnapshot:TJSONArray;
     function StartTournament(out AMessage:string;CommandMode:Boolean=False;
       AllowShared:Boolean=False):TTournamentStartResult;
+    {$IFDEF MSWINDOWS}
+    procedure RefreshLayout; override;
+    {$ENDIF}
     procedure MeasureLayout; override;
     procedure LoadBallotFromFile(const FileName:string);
     procedure ClearOpeningBallot;
@@ -979,6 +982,20 @@ begin
   if Result='' then Result:=Trim(FStartingFENEdit.Text);
   if Result='' then Result:=FVariant.DefaultStartingFEN;
 end;
+
+{$IFDEF MSWINDOWS}
+procedure TTournamentDialog.RefreshLayout;
+begin
+  // The generic row widths are provisional until MeasureLayout has fitted
+  // the FEN, ballot count and engine choices. Apply them together.
+  DisableAlign;
+  try
+    inherited RefreshLayout;
+  finally
+    EnableAlign;
+  end;
+end;
+{$ENDIF}
 
 procedure TTournamentDialog.MeasureLayout;
 const ChessFenSample='rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq e3 99 999';

@@ -172,6 +172,46 @@ begin
  if H.Visible then Check(IsWindowVisible(H.Pages.Handle),
   'Native tab drawing is restored after assembly');
 end;
+{$IFDEF MSWINDOWS}
+type TWidthWatch=class
+  Field:TControl;
+  InitialWidth:Integer;
+  Changed:Boolean;
+  procedure BoundsChanged(Sender:TObject);
+end;
+procedure TWidthWatch.BoundsChanged(Sender:TObject);
+begin
+ if TControl(Sender).Width<>InitialWidth then Changed:=True;
+end;
+procedure CheckStableWidths(D:TTournamentDialog);
+var Watches:array of TWidthWatch;I,N:Integer;C:TControl;W:TWidthWatch;
+begin
+ N:=0;SetLength(Watches,D.ComponentCount);
+ try
+  for I:=0 to D.ComponentCount-1 do begin
+   if not (D.Components[I] is TControl) then Continue;
+   C:=TControl(D.Components[I]);
+   if not C.IsVisible or not ((C is TEdit) or (C is TComboBox) or (C is TButton)) then Continue;
+   W:=TWidthWatch.Create;W.Field:=C;W.InitialWidth:=C.Width;
+   Watches[N]:=W;Inc(N);
+   C.AddHandlerOnChangeBounds(@W.BoundsChanged,True);
+  end;
+  Check(N>=10,'Observe visible tournament inputs and buttons');
+  // An unchanged final width alone misses a shrink and re-expansion.
+  Pump;D.RefreshLayout;Pump;
+  for I:=0 to N-1 do begin
+   W:=Watches[I];
+   Check(not W.Changed,W.Field.ClassName+' '+W.Field.Name+' keeps its measured width after reveal');
+  end;
+ finally
+  for I:=0 to N-1 do begin
+   W:=Watches[I];
+   W.Field.RemoveHandlerOnChangeBounds(@W.BoundsChanged);
+   W.Free;
+  end;
+ end;
+end;
+{$ENDIF}
 procedure CheckRevealOrder;
 var Observer:TRevealObserver;D:TTournamentDialog;OldOptions:TCTabControlOptions;
 begin
@@ -181,6 +221,7 @@ begin
  Host.Pages.OnChange:=@Observer.Changed;
  try
   D:=Host.NewTournament(Draughts);
+  {$IFDEF MSWINDOWS}CheckStableWidths(D);{$ENDIF}
   Check(Observer.Changes=1,'Adding a tab makes one transition to the completed page');
  finally
   Host.Pages.OnChange:=Observer.Original;Host.Pages.Options:=OldOptions;Observer.Free;
@@ -262,6 +303,7 @@ begin
   for K:=0 to 1 do begin
    if O.Dialog.Variant=Chess then V:=Draughts else V:=Chess;
    ChangeGame(O.Dialog,V);
+   {$IFDEF MSWINDOWS}CheckStableWidths(O.Dialog);{$ENDIF}
    Check((O.Removals=0) and (Host.Dialogs[0]=O.Dialog),'Game switch reuses the existing tournament dialog');
    Check((O.VisibilityChanges=0) and O.Dialog.Visible,'Game switch never hides or re-shows the dialog');
    Check(O.Dialog.Variant=V,'Existing controls select the requested game');
@@ -615,6 +657,7 @@ begin
   CheckTimeControlRows(Chess);CheckTimeControlRows(Draughts);
   Main:=TMainForm.Create(nil);Main.Show;Pump;
   Button(Main,'Tournament...').Click;Host:=Main.TournamentHost;Check(Host.Count=1,'First open creates one tab');
+  {$IFDEF MSWINDOWS}CheckStableWidths(Host.Dialogs[0]);{$ENDIF}
   if ParamStr(1)='--presentation-only' then begin
    CheckHiddenHost;CheckRevealOrder;CheckSwitchPaintOrder;DiscardAll;D:=LargeFontTab;DiscardAll;Host.Font.Size:=10;
   end else if ParamStr(1)='--controls-only' then begin
