@@ -90,23 +90,23 @@ begin
 end;
 
 procedure Pump;forward;
-procedure CheckUsage(Main:TMainForm;Games,Annotators:Integer;const Context:string);
+procedure CheckUsage(Main:TMainForm;Playing,Annotators,ActiveGames:Integer;const Context:string);
 var StatusControl:TStatusBar;Expected:string;
 begin
   Main.TestDrainGuiEvents(True);
   StatusControl:=TStatusBar(Main.FindComponent('EngineUsageStatusBar'));
-  Expected:='Engines in use: '+IntToStr(Games+Annotators)+' — games: '+IntToStr(Games)+
-    ', annotators: '+IntToStr(Annotators);
+  Expected:='Engines in use: '+IntToStr(Playing+Annotators)+' — Playing: '+IntToStr(Playing)+
+    ', Annotators: '+IntToStr(Annotators)+' — Active games: '+IntToStr(ActiveGames);
   Check((StatusControl<>nil) and (StatusControl.SimpleText=Expected),Context);
 end;
 
 procedure UsageAndStartup;
-var Main:TMainForm;Setup:TGameSetup;A,B,C:TRunningGame;Keys:TStringList;StatusControl:TStatusBar;I:Integer;
+var Main:TMainForm;Setup:TGameSetup;A,B,C:TRunningGame;Matches:array[1..8] of TRunningGame;Keys:TStringList;StatusControl:TStatusBar;I:Integer;
 begin
   Main:=TMainForm.Create(nil);Keys:=TStringList.Create;
   try
     Check(not Button(Main,'Auto Play').Enabled,'Auto Play disabled immediately after construction');
-    CheckUsage(Main,0,0,'No engine sessions on startup');
+    CheckUsage(Main,0,0,0,'No engine sessions on startup');
     Main.Show;Pump;
     Check(not Button(Main,'Auto Play').Enabled,'Auto Play disabled after first Show');
     StatusControl:=TStatusBar(Main.FindComponent('EngineUsageStatusBar'));
@@ -121,26 +121,35 @@ begin
     Setup:=Default(TGameSetup);Setup.Variant:=Draughts;Setup.StartingFEN:=Draughts.DefaultStartingFEN;
     A:=TRunningGame.Create(700,'Tournament A',nil,pkRegistered,pkRegistered,'a','b','A','B',Keys,Setup);
     A.TournamentOwner:=Main;Main.TestRegisterGame(A);
+    CheckUsage(Main,2,0,1,'Two draughts engines play one game');
     Setup.Variant:=Chess;Setup.StartingFEN:=Chess.DefaultStartingFEN;
     B:=TRunningGame.Create(701,'Tournament B',nil,pkHuman,pkRegistered,'','c','Human','C',nil,Setup);
     B.TournamentOwner:=Main;Main.TestRegisterGame(B);
     C:=TRunningGame.Create(702,'Human game',nil,pkHuman,pkHuman,'','','Human','Human',nil,Setup);
     Main.TestRegisterGame(C);
-    CheckUsage(Main,3,0,'Multiple game slots count independently of reservation keys and human players');
+    CheckUsage(Main,3,0,3,'Multiple game slots count independently of reservation keys and human players');
     for I:=0 to 3 do begin
       if Odd(I) then Main.SelectGameVariant(Chess) else Main.SelectGameVariant(Draughts);
-      CheckUsage(Main,3,0,'Usage remains global across profile switches');
+      CheckUsage(Main,3,0,3,'Usage remains global across profile switches');
       Check(not Button(Main,'Auto Play').Enabled,'Feature refresh must not enable Auto Play without annotator');
     end;
     A.RequestStop('test');B.RequestRemoval;
-    CheckUsage(Main,3,0,'Stopping/removing sessions count until completion');
-    A.MarkFinished;CheckUsage(Main,1,0,'Completed engine pair removed from usage');
-    B.MarkFinished;C.MarkFinished;CheckUsage(Main,0,0,'All completed sessions release usage');
+    CheckUsage(Main,3,0,3,'Stopping/removing sessions count until completion');
+    A.MarkFinished;CheckUsage(Main,1,0,2,'Completed engine pair removed from usage');
+    B.MarkFinished;CheckUsage(Main,0,0,1,'A game between humans needs no engines');
+    C.MarkFinished;CheckUsage(Main,0,0,0,'All completed sessions release usage');
+    for I:=1 to Length(Matches) do begin
+      Matches[I]:=TRunningGame.Create(702+I,'Tournament match',nil,pkRegistered,pkRegistered,'a','b','A','B',Keys,Setup);
+      Matches[I].TournamentOwner:=Main;
+      Main.TestRegisterGame(Matches[I]);
+    end;
+    CheckUsage(Main,16,0,8,'Eight simultaneous engine matches use sixteen playing engines');
     for I:=0 to 1 do begin
       Main.Font.Size:=10+6*I;Main.RefreshLayout;Pump;
       Check(StatusControl.Width>=StatusControl.Constraints.MinWidth,'Usage caption fits measured width at different fonts');
       Check(StatusControl.Height>0,'Usage caption retains measured height');
     end;
+    for I:=1 to Length(Matches) do Matches[I].MarkFinished;
   finally Keys.Free;Main.Free;end;
 end;
 
@@ -595,11 +604,11 @@ var Main:TMainForm;Engines:TExternalEngineList;Defs:array[0..5]of TExternalEngin
         Item.Items[K].Click;Break;
       end;
       Mcts:=Main.TestMctsRunner;Check(Mcts<>nil,'MCTS session started');
-      CheckUsage(Main,0,3,'MCTS annotator contributes a separate engine session');
-      Main.SelectGameVariant(Chess);CheckUsage(Main,0,3,'Hidden MCTS remains counted without duplicate active context');
+      CheckUsage(Main,0,3,0,'MCTS annotator contributes a separate engine session');
+      Main.SelectGameVariant(Chess);CheckUsage(Main,0,3,0,'Hidden MCTS remains counted without duplicate active context');
       Main.SelectGameVariant(Draughts);Menu(Main,'Close MCTS annotator').Click;
       Started:=GetTickCount64;repeat Drain;until (Main.TestMctsRunner=nil) or (GetTickCount64-Started>5000);
-      CheckUsage(Main,0,2,'MCTS shutdown releases only its own session');
+      CheckUsage(Main,0,2,0,'MCTS shutdown releases only its own session');
     finally
       if Saved then begin Config.Text:=Before;Config.SaveToFile(Name);end else DeleteFile(Name);
       Config.Free;
@@ -696,7 +705,7 @@ var Main:TMainForm;Engines:TExternalEngineList;Defs:array[0..5]of TExternalEngin
         'Tournament metadata selects its own variant');
       GuiTestConfirmationResult:=mrYes;
       try
-        CheckUsage(Main,0,0,'Queued pairings reserve no engine sessions');
+        CheckUsage(Main,0,0,0,'Queued pairings reserve no engine sessions');
         Button(C,'Play').Click;Button(D,'Play').Click;
       finally GuiTestConfirmationResult:=0;end;
       Check(C.IsRunning and D.IsRunning,'Both tournament schedulers run together');
@@ -749,24 +758,24 @@ begin
     Check((A.GameTree.ResultText='1-0') and (B.GameTree.ResultText='2-0'),'Concurrent engine games finish in correct results');
     Check((A.GameTree.MainlineCount=1) and (B.GameTree.MainlineCount=1),'Concurrent game trees contain only their own moves');
     SaveReload(A,'1-0');SaveReload(B,'1-0'); // Existing PDN export normalises 2-0 to 1-0.
-    CheckUsage(Main,0,0,'Real completed matches leave no active sessions');
+    CheckUsage(Main,0,0,0,'Real completed matches leave no active sessions');
     Main.SelectGameVariant(Chess);OpenAnnotator(Defs[4]);CA:=Main.TestAnalyzerRunner;
-    CheckUsage(Main,0,1,'Open chess annotator adds one session');
+    CheckUsage(Main,0,1,0,'Open chess annotator adds one session');
     Stale:=TAnalyzerLogGuiMessage.Create('old-session-must-not-appear',CA);
     Main.SelectGameVariant(Draughts);OpenAnnotator(Defs[5]);HA:=Main.TestAnalyzerRunner;
     Main.CollectBusyEngineKeys(Busy);Check(Busy.Count=2,'Both loaded annotator slots reserve engines');
-    CheckUsage(Main,0,2,'Visible and hidden annotators each count once');
+    CheckUsage(Main,0,2,0,'Visible and hidden annotators each count once');
     CheckMctsUsage;
     Main.TestGuiEventQueue.Post(TAnalyzerLogGuiMessage.Create('chess-hidden-log',CA));Drain;
     Check(Pos('chess-hidden-log',TMemo(Main.FindComponent('AnnotatorLogMemo')).Text)=0,'Hidden chess log stays out of draughts panel');
     Main.SelectGameVariant(Chess);Drain;
     Check(Main.TestAnalyzerRunner=CA,'Returning to chess retains the loaded annotator runner');
-    CheckUsage(Main,0,2,'Context restore does not double count saved active references');
+    CheckUsage(Main,0,2,0,'Context restore does not double count saved active references');
     Check(Pos('chess-hidden-log',TMemo(Main.FindComponent('AnnotatorLogMemo')).Text)>0,'Chess panel restores its own log');
     HA.PostShutdown;Tick:=GetTickCount64;
     repeat Drain;Main.CollectBusyEngineKeys(Busy);until (Busy.Count=1) or (GetTickCount64-Tick>5000);
     Check((Main.TestAnalyzerRunner=CA) and (Busy.Count=1),'Hidden slot finish releases only its own runner and reservation');
-    CheckUsage(Main,0,1,'Hidden annotator shutdown updates global usage');
+    CheckUsage(Main,0,1,0,'Hidden annotator shutdown updates global usage');
     Menu(Main,'Close Annotator').Click;Tick:=GetTickCount64;
     repeat Drain;until (Main.TestAnalyzerRunner=nil) or (GetTickCount64-Tick>5000);
     OpenAnnotator(Defs[4]);NewCA:=Main.TestAnalyzerRunner;Check(NewCA.SessionId<>Stale.SessionId,'Restart allocates a new session generation');
@@ -780,7 +789,7 @@ begin
     ReviewT5C6;
     Menu(Main,'Close Annotator').Click;Main.SelectGameVariant(Draughts);Menu(Main,'Close Annotator').Click;
     Tick:=GetTickCount64;repeat Drain;Main.CollectBusyEngineKeys(Busy);until (Busy.Count=0) or (GetTickCount64-Tick>5000);
-    CheckUsage(Main,0,0,'Closing both annotators releases all usage');
+    CheckUsage(Main,0,0,0,'Closing both annotators releases all usage');
     Check(not Button(Main,'Auto Play').Enabled,'Closing annotators disables Auto Play');
     // Remove the two analysis-only test registrations from the tournament lists.
     Engines.Delete(5);Engines.Delete(4);SaveExternalEngines(EnginesJsonFileName,Engines);

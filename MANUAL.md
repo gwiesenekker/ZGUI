@@ -73,9 +73,15 @@ keep the engine name after `[engine]`. Runner includes GUI stop and shutdown
 notices. The game's existing stdout setting still controls raw engine output.
 Filters affect the display and text export only.
 
-The bottom status bar shows **Engines in use**, split into games and annotators,
-across both games and every tournament tab. Each engine player counts once,
-including idle opponents and pondering; humans and queued pairings add nothing.
+The bottom status bar counts engine sessions and active games across chess,
+draughts and all tournament tabs. For example, eight engine-versus-engine
+games with no annotators show **Engines in use: 16 — Playing: 16, Annotators: 0 — Active games: 8**.
+
+**Engines in use** adds **Playing** and **Annotators**. **Playing** counts
+each engine player, including idle and pondering opponents. **Active games**
+counts each game once, even when one or both players are human. Queued
+pairings contribute to neither count.
+
 Annotators include hidden game slots and the MCTS annotator. Auto Play reuses its
 annotator and adds no separate engine. Starting and stopping sessions count until
 their owners finish releasing them. Remote DXP opponents are included; temporary
@@ -2414,18 +2420,56 @@ request without launching its games. Repeated stops are harmless. Other
 tournaments continue. Unknown, closed or replaced tournament IDs are refused,
 and an open modal dialog returns `BUSY`, just as for other commands.
 
-**Finishing an automated run**
+#### Example — compare two engine versions and shut down
 
-1. Poll `query_tournament id=N` for each match. A match can report
-   `completed` as soon as the last result arrives, while the scheduler
-   still needs to release engine instances and save the last log entries.
-2. If `storage_error` contains a message, investigate the capture or save
-   problem in ZGUI before exiting. Otherwise wait for `finalized` to become
-   true. Check `state` separately. A stopped match or a match needing
-   referee attention can be finalized with games still unresolved.
-3. Send `shutdown` on its own line. Read the JSON acknowledgement and then
-   wait for the process to exit. In Python, call `p.wait()` after the
-   successful reply. Keep reading replies if the command is refused.
+Install the two versions in separate directories and register them as
+**GWD candidate** and **GWD baseline**. Start `./zgui --cli` on Linux or
+`zgui.exe --cli` on Windows. Enter each command at the ZGUI prompt and
+check for `"status":"OK"` before continuing.
+
+```text
+list_engines
+```
+
+Check that both registrations are available and idle. With the 79-position
+`ballot2.fen` in the launch directory, start a fixed-depth match.
+
+```text
+run_tournament engine1="GWD candidate" engine2="GWD baseline" ballot="ballot2.fen" fixed_depth=10 concurrent=8
+```
+
+Each opening is played twice with colours reversed. At full concurrency,
+the status bar shows 16 playing engines and 8 active games if this is the
+only match. For chess, substitute two registered UCI versions and a chess
+ballot. Use the returned tournament ID in place of `1` below.
+
+```text
+query_tournament id=1
+```
+
+Repeat every few seconds. If `storage_error` contains a message, investigate
+the capture or save problem before exiting. Otherwise wait for
+`"finalized":true`. The last score can arrive before ZGUI releases the
+engine instances and saves the final log entries.
+
+```text
+query_tournament id=1 pairs=true log=true
+```
+
+Save this reply. For a complete match, verify `state` is `completed`,
+`finalized` is still true, `storage_error` is empty, `games_completed` is 158
+and `pairs_completed` is 79. Scores are from the candidate's perspective.
+A stopped match can be finalized with unresolved games.
+
+Once all tournaments are idle, enter the last command.
+
+```text
+shutdown
+```
+
+Read the JSON acknowledgement with `"state":"shutting_down"` and wait for
+ZGUI to exit. In Python, call `p.wait()` after the successful reply.
+If shutdown is refused, resolve the reported problem before retrying.
 
 `shutdown` checks the whole application. It returns `BUSY` if a tournament
 is waiting, playing or stopping, or if a game, annotator, import or modal
@@ -2434,6 +2478,8 @@ Close GUI tournaments with data, edited tabs and standalone
 games or boards with content through the GUI first. ZGUI flushes outstanding
 tournament log writes and returns `STORAGE` if it cannot safely finish saving.
 An error leaves the session open. There is no force option.
+
+#### Reading CLI replies and handling errors
 
 Each nonblank command receives one UTF-8 line containing a JSON object.
 Lists are JSON arrays in that one response. Prompts go to stderr only

@@ -4,6 +4,11 @@ ZGUI changes, newest first, starting from the GWDGUI 3.4 baseline.
 
 ## Unreleased
 
+- The status bar now shows active games separately from playing engines
+  and annotators across chess and draughts. Each game counts once, including
+  games between humans.
+- The manual walks through comparing two engine versions, collecting
+  the paired results and shutting down ZGUI from the CLI.
 - `query_tournament` now reports `finalized`, `storage_pending` and
   `storage_error` for chess and draughts. Scripts can wait for cleanup and
   the final log write after the last result or a referee stop.

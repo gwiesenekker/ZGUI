@@ -337,7 +337,7 @@ begin
     Check(Button(F,'Stop').Enabled,'Active Auto Play exposes an enabled Stop button');
     F.TestDrainGuiEvents(True);
     Check(TStatusBar(F.FindComponent('EngineUsageStatusBar')).SimpleText=
-      'Engines in use: 1 — games: 0, annotators: 1','Auto Play reuses its annotator session');
+      'Engines in use: 1 — Playing: 0, Annotators: 1 — Active games: 0','Auto Play reuses its annotator session');
     Late:=F.TestAutoPlay.Search;
     Button(F,'Stop').Click;Found:=IntToStr(F.ActiveGameTree.MainlineCount);Tick:=GetTickCount64;
     Snapshot:=TPvSnapshot.Create;Snapshot.SetDataWithSearch(P,F.ActiveGameTree.MainlineCount,P.LegalMove(0),

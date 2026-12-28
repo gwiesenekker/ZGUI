@@ -1451,9 +1451,9 @@ begin
   FEngineUsageStatusBar.AutoHint := False;
   FEngineUsageStatusBar.UseSystemFont := False;
   FEngineUsageStatusBar.ShowHint := True;
-  FEngineUsageStatusBar.Hint := 'Engine sessions across all games and tournaments, including annotators, '+
-    'pondering, idle opponents and starting/stopping sessions. Remote DXP opponents are included. '+
-    'Queued games and configuration probes are excluded. This is not a thread count or CPU-load measurement.';
+  FEngineUsageStatusBar.Hint := 'Playing counts engine players, including idle and pondering opponents. '+
+    'Remote DXP opponents also count. Each active game counts once, including games between humans. '+
+    'Counts include starting and stopping sessions across all tabs and exclude queued games and configuration probes.';
   UpdateEngineUsage;
   EnableAutoLayout;
 end;
@@ -6003,13 +6003,16 @@ begin
 end;
 
 procedure TMainForm.UpdateEngineUsage;
-var I,Games,Annotators:Integer;Context:TGameUiContext;Game:TRunningGame;UsageText:string;
+var I,Playing,Annotators,ActiveGames:Integer;Context:TGameUiContext;Game:TRunningGame;UsageText:string;
 begin
   if FClosing or (FEngineUsageStatusBar=nil) then Exit;
-  Games:=0;Annotators:=0;
+  Playing:=0;Annotators:=0;ActiveGames:=0;
   if FGames<>nil then for I:=0 to FGames.Count-1 do begin
     Game:=TRunningGame(FGames[I]);
-    if Game.IsEngineReservationActive then Inc(Games,Game.EnginePlayerCount);
+    if Game.IsEngineReservationActive then begin
+      Inc(ActiveGames);
+      Inc(Playing,Game.EnginePlayerCount);
+    end;
   end;
   if FAnalyzerRunner<>nil then Inc(Annotators);
   if FMctsRunner<>nil then Inc(Annotators);
@@ -6019,8 +6022,8 @@ begin
     if Context.FAnalyzerRunner<>nil then Inc(Annotators);
     if Context.FMctsRunner<>nil then Inc(Annotators);
   end;
-  UsageText:='Engines in use: '+IntToStr(Games+Annotators)+' — games: '+IntToStr(Games)+
-    ', annotators: '+IntToStr(Annotators);
+  UsageText:='Engines in use: '+IntToStr(Playing+Annotators)+' — Playing: '+IntToStr(Playing)+
+    ', Annotators: '+IntToStr(Annotators)+' — Active games: '+IntToStr(ActiveGames);
   if FEngineUsageStatusBar.SimpleText<>UsageText then begin
     FEngineUsageStatusBar.SimpleText:=UsageText;
     InvalidateLayout;
