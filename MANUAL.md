@@ -1152,11 +1152,11 @@ summary when play finishes or the referee stops the tournament. Each entry
 in the JSON export’s `event_log` has a `timestamp`, a `severity` (`info`, `warning` or `error`)
 and a `message`. Game results, reasons and engine diagnostics remain separate.
 
-ZGUI appends new events to the database. ZGUI normally saves remaining
-events within about a second. When a game starts, its launch details and log
-entries can wait up to three seconds for a shared save. Closing the tournament
-flushes pending entries. A log-only
-save leaves the PGN or PDN file unchanged. A log-only failure is reported
+ZGUI normally queues new events for saving within about a second.
+When a game starts, its launch details and log entries can wait up to
+three seconds to share a save. A busy disk can delay completion.
+Closing the tournament waits for pending writes. A log-only save
+leaves the PGN or PDN file unchanged. A log-only failure is reported
 separately unless a tournament save failure is already active. Repeated
 attempts with the same save error produce one message. The next successful
 tournament save adds a recovery notice. While the tab stays
@@ -1491,9 +1491,8 @@ score.
 
 - **Save…** and **Load…** are disabled while this tab is running or stopping.
   Other tournament tabs can continue running while an idle tab loads a file.
-  Automatic saving continues while games run. ZGUI saves results detected
-  together in one operation before scheduling more games. It leaves an
-  unchanged PGN or PDN file in place.
+  During play, the tournament tab sends results to a background writer.
+  Scores can appear in the grid before the database and game file are updated.
 - Changes and results save automatically. Use **Save** to choose the `.zgt` file.
   **Load** opens a saved tournament in its own tab without starting it. Opening
   the same file or tournament identity again selects its existing tab. Other
@@ -1576,6 +1575,17 @@ It contains the settings, engine identities, opening order, pairings, results,
 reasons, game records, SPRT settings and complete event log. ZGUI commits
 a result and its log entries together. Normal results update the affected
 rows, so previously finished games do not have to be written again.
+
+Each tournament has its own writer. While it saves one batch, ZGUI can
+display more results and collect changes for the next batch. It keeps log
+entries in order and updates the live PGN or PDN after the database commit.
+A crash can lose changes still waiting to be committed.
+
+Explicit saves, exports, switching tournaments in a tab and closing can
+take longer because they wait for outstanding writes. If a result save fails,
+ZGUI pauses scheduling and reports the error in the tournament log and title.
+Keep the tab open, resolve the storage problem and use **Save** to retry.
+Check the saved results before resuming play.
 
 **Recover after a crash.** Open **Tournaments**, create a new tab and click
 **Load**. The file picker starts in the per-user recovery folder for an
@@ -2456,7 +2466,9 @@ query_tournament id=1
 Repeat every few seconds. If `storage_error` contains a message, investigate
 the capture or save problem before exiting. Otherwise wait for
 `"finalized":true`. The last score can arrive before ZGUI releases the
-engine instances and saves the final log entries.
+engine instances and finishes writing results, notation and log entries.
+A reply with `state=completed` and `storage_pending=true` means the scores are
+known while saving is still underway. Keep polling.
 
 ```text
 query_tournament id=1 pairs=true log=true
@@ -2482,7 +2494,7 @@ is waiting, playing or stopping, or if a game, annotator, import or modal
 dialog is active. Close open engine, preference and setup editors first.
 Close GUI tournaments with data, edited tabs and standalone
 games or boards with content through the GUI first. ZGUI flushes outstanding
-tournament log writes and returns `STORAGE` if it cannot safely finish saving.
+tournament writes and returns `STORAGE` if it cannot safely finish saving.
 An error leaves the session open. There is no force option.
 
 #### Reading CLI replies and handling errors
@@ -2610,7 +2622,7 @@ on Windows or `./zgui --cli` on Linux. The same commands work through pipes.
 | `query_tournament` | Required `id=N`; optional `pairs=true`, `sprt=true`, `log=true` (all default false) | Read the current state of the CLI-created tournament with that returned ID. Repeat to monitor progress. |
 | `stop_tournament` | Required `id=N` | Request the GUI Stop action for that tournament; return immediately and keep its tab/results. Query to monitor the stop. |
 | `export_tournament` | Required `id=N`, `format=json`, `format=pgn` or `format=pdn`, and `file="path"` | Save a snapshot or games in pairing order. Use PGN for chess and PDN for draughts. The file must be new and have the matching extension. |
-| `shutdown` | None | Flush pending tournament logs and close idle ZGUI after sending the reply. |
+| `shutdown` | None | Finish pending tournament writes and close idle ZGUI after sending the reply. |
 
 Parameters for `run_tournament` use `name=value` syntax. Quote values containing
 spaces. Supply exactly one selector for each engine:
@@ -2659,8 +2671,8 @@ Query response fields are:
 | `status` | Whether the command succeeded (`"OK"`) or failed (`"ERROR"`). |
 | `command`, `tournament` | Command name and tournament's session ID. |
 | `state`, `reason` | Current state and its explanation. |
-| `finalized` | True when scheduling and stopping are idle, games and private instance cleanup have finished, and the results and log are saved. Resuming play can change this back to false. |
-| `storage_pending` | True while game starts or tournament log entries still need writing. A failed write can leave this true. |
+| `finalized` | True when scheduling and stopping are idle, games and private instance cleanup have finished, and the results, live game file and log are saved. Resuming play can change this back to false. |
+| `storage_pending` | True while starts, results, log entries or the live PGN/PDN are waiting to be saved or being written. Also check `storage_error`. |
 | `storage_error` | Empty string on success. A capture or save problem prevents finalization, even when the query itself succeeds. |
 | `games_total`, `games_completed`, `games_active`, `games_pending`, `unresolved_games` | Counts of all games, known effective results, active games, pending games and unresolved stopped/failed games. |
 | `concurrency`, `effective_concurrency` | Configured maximum and current limit for new starts. |

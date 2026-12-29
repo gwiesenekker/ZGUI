@@ -1,8 +1,8 @@
 program tournament_database_benchmark;
 {$mode objfpc}{$H+}
-// Measure the synchronous storage calls separately from LCL/grid work.
+// Measure producer time and durable worker writes separately from LCL/grid work.
 // One completion per commit, including a new event and a durable live append.
-uses Classes,SysUtils,FPJSON,uTournamentDatabase,uAtomicFile;
+uses {$IFDEF UNIX}cthreads,{$ENDIF} Classes,SysUtils,FPJSON,uTournamentWriter;
 
 function WrittenBytes:Int64;
 {$IFDEF LINUX}
@@ -22,7 +22,8 @@ begin Result:=-1;end;
 
 procedure Run(N:Integer);
 var
-  Header:TJSONObject;
+  Job:TTournamentWrite;Writer:TTournamentWriter;
+  MaxSubmit:QWord;
   Rows,Events:TJSONArray;
   Game,DB,Live:string;
   I:Integer;
@@ -36,30 +37,43 @@ var
 begin
   DB:=GetTempFileName(GetTempDir,'zgt');
   Live:=GetTempFileName(GetTempDir,'pdn');
-  Header:=TJSONObject.Create(['tournament_id','benchmark','tournament_name','Benchmark']);
-  Rows:=TJSONArray.Create;Events:=TJSONArray.Create;
+  Writer:=TTournamentWriter.Create;
   try
-    MaxWait:=0;Bytes:=WrittenBytes;Start:=GetTickCount64;
+    MaxWait:=0;MaxSubmit:=0;Bytes:=WrittenBytes;Start:=GetTickCount64;
+    Job:=TTournamentWrite.Create;
+    Job.Path:=DB;Job.Identity:='benchmark';Job.ReplaceAll:=True;
+    Job.Header:=TJSONObject.Create(['tournament_id','benchmark','tournament_name','Benchmark']);
+    Rows:=TJSONArray.Create;Job.Games:=Rows;Job.Events:=TJSONArray.Create;
     for I:=1 to N do Rows.Add(Row(I,'pending','*'));
-    CommitTournament(DB,'benchmark',Header,nil,Rows,Events,0,True);
+    Writer.Submit(Job);
+    Job:=Writer.Collect(True);
+    try if Job.Error<>'' then raise Exception.Create(Job.Error);finally Job.Free;end;
     for I:=1 to N do begin
       T:=GetTickCount64;
-      Rows.Clear;Events.Clear;
+      Job:=TTournamentWrite.Create;
+      Job.Path:=DB;Job.Identity:='benchmark';Job.FirstEvent:=I-1;
+      Job.Header:=TJSONObject.Create(['tournament_id','benchmark','tournament_name','Benchmark']);
+      Rows:=TJSONArray.Create;Events:=TJSONArray.Create;Job.Games:=Rows;Job.Events:=Events;
       Game:='[Round "'+IntToStr(I)+'"]'+LineEnding+'[Result "2-0"]'+LineEnding+
         LineEnding+'1. 32-28 {'+StringOfChar('x',20000)+'} 2-0'+LineEnding;
       Rows.Add(Row(I,'finished','2-0'));
       Rows.Objects[0].Add('record',TJSONObject.Create(['pdn',Game,'played_result','2-0']));
       Events.Add(TJSONObject.Create(['message','Finished game '+IntToStr(I),'severity','info']));
-      CommitTournament(DB,'benchmark',Header,nil,Rows,Events,I-1,False);
-      AppendTextFileDurably(Live,Game);
+      Job.Publication:=Live;Job.Text:=Game;Job.Append:=True;
+      Writer.Submit(Job);
       T:=GetTickCount64-T;
-      if T>MaxWait then MaxWait:=T;
+      if T>MaxSubmit then MaxSubmit:=T;
+      Job:=Writer.Collect(True);
+      try
+        if Job.Error<>'' then raise Exception.Create(Job.Error);
+        if Job.ElapsedMs>MaxWait then MaxWait:=Job.ElapsedMs;
+      finally Job.Free;end;
     end;
-    Write(N,' games: elapsed_ms=',GetTickCount64-Start,' max_result_ms=',MaxWait);
+    Write(N,' games: elapsed_ms=',GetTickCount64-Start,' max_submit_ms=',MaxSubmit,' max_write_ms=',MaxWait);
     if Bytes>=0 then Write(' bytes_written=',WrittenBytes-Bytes);
     WriteLn;
   finally
-    Rows.Free;Events.Free;Header.Free;
+    Writer.Free;
     DeleteFile(DB);DeleteFile(Live);
   end;
 end;

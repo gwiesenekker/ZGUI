@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Standalone synchronous SQLite + live publication measurements.
+# Separate producer submission and background SQLite + live publication measurements.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." >/dev/null && pwd -P)"
 work="$(mktemp -d "${TMPDIR:-/tmp}/zgui-database-benchmark.XXXXXXXX")"

@@ -82,10 +82,15 @@ correction leaves other rows alone. It also checks schema version rejection.
 
 Add `--performance` to compare 200 games finishing four at once or one at a
 time in real GTK timer callbacks and to time a 1,000-game full save.
+The four-game batches include a deliberate pause between SQLite commit and
+PDN append. The next batch must finish on the GUI thread before releasing
+the worker. The test also fails an append and checks explicit save recovery.
 
 Run `bash tests/run_tournament_database_benchmark.sh` separately to measure
-200, 1,000 and 10,000 synthetic 20 KB game records. Each synchronous result
-includes a SQLite commit and a durable live PDN append. Linux reports bytes
+200, 1,000 and 10,000 synthetic 20 KB game records. Each result gets its own
+transaction. The benchmark measures producer preparation and submission
+separately from SQLite commit and durable live PDN append on the worker.
+It waits between records to keep the workload comparable. Linux reports bytes
 accepted by write calls from `/proc/self/io` (wchar), including journal writes.
 The benchmark includes initial pairing storage in the totals and excludes
 GUI work. Use a disk-backed temporary directory for representative latency.

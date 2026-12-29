@@ -4,6 +4,11 @@ ZGUI changes, newest first, starting from the GWDGUI 3.4 baseline.
 
 ## Unreleased
 
+- Each chess and draughts tournament now saves results, logs and live PGN
+  or PDN updates on its own background thread. The GUI can process more
+  finishes while a write is in progress. CLI queries report pending writes
+  until saving completes. Export and shutdown wait for outstanding writes.
+
 - Chess and draughts tournaments now use one SQLite `.zgt` file per event.
   Results and their log entries commit together. Recovery filenames include
   the tournament name and creation timestamp. Loading an older JSON tournament
@@ -14,7 +19,7 @@ ZGUI changes, newest first, starting from the GWDGUI 3.4 baseline.
   or a PGN/PDN in pairing order. SQLite is now required for tournaments.
 
 - Reduced disk writes during chess and draughts tournaments. ZGUI saves
-  results detected together in one operation before scheduling more games.
+  results detected together in one operation.
   Game starts can share a save for up to three seconds. Unchanged
   PGN and PDN files stay in place.
 

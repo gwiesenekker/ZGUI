@@ -5,9 +5,9 @@ unit uTournamentDialog;
 interface
 
 uses
-  SHA1, uTournamentDatabase, uTournamentConcurrency, uTournamentEvents, uGameInterruption, uLogMenu, uPreferences, FPJSON,uEngineInstances,uTimeForfeit, uTournamentFileLocks,uSprt,uSprtPanel,uTournamentPairResults,
+  SHA1, uTournamentDatabase, uTournamentWriter, uTournamentConcurrency, uTournamentEvents, uGameInterruption, uLogMenu, uPreferences, FPJSON,uEngineInstances,uTimeForfeit, uTournamentFileLocks,uSprt,uSprtPanel,uTournamentPairResults,
   CheckLst, uGuiLayout, Classes, Contnrs, Controls, ExtCtrls, Forms, Grids, StdCtrls, SysUtils,
-  Menus, SyncObjs, Types, uEngineRegistry, uGameSetupTypes, uTournamentGameRecord,
+  Menus, Types, uEngineRegistry, uGameSetupTypes, uTournamentGameRecord,
   uGameGuiProfile,uGamePosition,uGameOrchestrator;
 
 const RefereeStopText='Referee stopped tournament';
@@ -145,7 +145,18 @@ type
     function HistoryKey(Row:Integer):string;
   private
     FOnStartGame: TTournamentStartGameEvent;
-    FPdnWriteLock: TCriticalSection;
+    FWriter: TTournamentWriter;
+    FWriterTimer: TTimer;
+    FDeferredResult, FDeferredLaunch, FDeferredLog, FWritingLog: Boolean;
+    FBeforeWriteHash:string;
+    FBeforeWriteOwned:Boolean;
+    function WritePending:Boolean;
+    procedure FinishWrite(Wait:Boolean);
+    procedure WriterTick(Sender:TObject);
+    procedure StorageFailed(const Problem:string);
+    procedure LogSaveFailed(const Problem:string);
+    procedure SubmitWrite(Job:TTournamentWrite;Async:Boolean);
+  private
     FRoundRobinGroup: TRadioGroup;
     {$IFDEF GWDGUI_NONINTERACTIVE_TEST}FTestSnapshotWrites,FTestPublicationWrites:Integer;{$ENDIF}
     FRunning: Boolean;
@@ -189,13 +200,13 @@ type
     function ReserveTournamentPath(const Base:string):string;
     procedure WriteCurrentGames(Output:TStringStream);
     procedure PlanPublication;
-    procedure SaveWithPublication(LaunchOnly,Delta:Boolean);
+    procedure SaveWithPublication(LaunchOnly,Delta,Async:Boolean);
     procedure ExportClick(Sender:TObject);
     procedure ClearPairingsClick(Sender: TObject);
     procedure ClearStaleRunningReasons;
-    procedure AutoSaveTournament(LaunchOnly:Boolean=False;Delta:Boolean=False);
+    procedure AutoSaveTournament(LaunchOnly:Boolean=False;Delta:Boolean=False;Async:Boolean=False);
     procedure NoteSuccessfulSave;
-    procedure SaveTournamentSnapshot(const AFileName: string;Delta:Boolean=False);
+    procedure SaveTournamentSnapshot(const AFileName: string;Delta,Async:Boolean);
     procedure EnsureStoragePaths;
     function StartNewTournamentStorage: Boolean;
     procedure ClearTournamentGameRefs;
@@ -242,7 +253,7 @@ type
     procedure StartPendingGames;
     procedure LeaveEngineQueue;
     procedure ClearPendingSave;
-    procedure FlushPendingSave;
+    procedure FlushPendingSave(Async:Boolean=False);
     procedure SaveTimerTick(Sender:TObject);
     procedure FinishRefereeStop;
     procedure EditEnginesClick(Sender: TObject);
@@ -308,6 +319,8 @@ type
     property TestPublicationWrites:Integer read FTestPublicationWrites;
     var TestBeforeAppend: TNotifyEvent;
     TestFirstTimestamp:string;
+    procedure TestDrainWrites;
+    property TestWritePending:Boolean read WritePending;
     {$ENDIF}
     procedure GameStopped(AGame: TObject;SaveNow:Boolean=True);
     procedure GameRemoved(AGame: TObject);
@@ -544,7 +557,7 @@ begin
   FRunningGames := TList.Create;
   FGameRecords := TObjectList.Create(True);
   FBallotPositions:=TStringList.Create;
-  FPdnWriteLock := TCriticalSection.Create;
+
 
   ButtonPanel := TGuiLayoutPanel.Create(Self);
   ButtonPanel.Parent := Self;
@@ -892,6 +905,10 @@ begin
   PopulateEngines(CurrentEngineRegistry);
   AdjustPairingGridColumnWidths;
 
+  FWriterTimer:=TTimer.Create(FGrid);
+  FWriterTimer.Enabled:=False;
+  FWriterTimer.Interval:=25;
+  FWriterTimer.OnTimer:=@WriterTick;
   FSaveTimer:=TTimer.Create(FEventLog);
   FSaveTimer.Enabled:=False;
   FSaveTimer.Interval:=LogSaveDelayMs;
@@ -1253,7 +1270,7 @@ begin
   FRunningGames.Free;
   FGameRecords.Free;
   FBallotPositions.Free;
-  FPdnWriteLock.Free;
+  FreeAndNil(FWriter);
   FBlackEngines.Free;
   FWhiteEngines.Free;
   FFileLocks.Free;
@@ -1598,32 +1615,126 @@ begin
   SaveTimerTick(nil);
 end;
 
-procedure TTournamentDialog.AutoSaveTournament(LaunchOnly,Delta:Boolean);
+function TTournamentDialog.WritePending:Boolean;
+begin
+  Result:=(FWriter<>nil) and FWriter.Pending;
+end;
+
+procedure TTournamentDialog.StorageFailed(const Problem:string);
+begin
+  FStorageError:=Problem;
+  if FLastSaveFailure<>Problem then begin
+    FLastSaveFailure:=Problem;
+    LogEvent('Save failed: '+Problem,lsError);
+  end;
+  FSaveTimer.Enabled:=False;
+  FRunning:=False;
+  LeaveEngineQueue;
+  if FTimer<>nil then FTimer.Enabled:=ActiveRunningGameCount>0;
+end;
+
+procedure TTournamentDialog.LogSaveFailed(const Problem:string);
+begin
+  if (FLastSaveFailure='') and (FLogSaveError<>Problem) then begin
+    FLogSaveError:=Problem;
+    LogEvent('Could not save tournament log: '+Problem,lsError);
+    FSaveTimer.Enabled:=False;
+  end;
+end;
+
+procedure TTournamentDialog.SubmitWrite(Job:TTournamentWrite;Async:Boolean);
+begin
+  try
+    if FWriter=nil then FWriter:=TTournamentWriter.Create;
+    FWritingLog:=Job.Header=nil;
+    FWriter.Submit(Job);
+  except
+    Job.Free;
+    raise;
+  end;
+  ClearPendingSave;
+  if Async then FWriterTimer.Enabled:=True
+  else FinishWrite(True);
+end;
+
+procedure TTournamentDialog.FinishWrite(Wait:Boolean);
+var Job:TTournamentWrite;WasAsync:Boolean;
+begin
+  if not WritePending then Exit;
+  Job:=FWriter.Collect(Wait);
+  if Job=nil then Exit;
+  WasAsync:=FWriterTimer.Enabled;
+  FWriterTimer.Enabled:=False;
+  try
+    if Job.Error<>'' then begin
+      FLogDirty:=True;
+      if Job.Header<>nil then begin
+        FPublicationPath:='';
+        FPdnPublishedHash:=FBeforeWriteHash;
+        FPdnFileOwned:=FBeforeWriteOwned;
+        FPreviousHash:=FBeforeWriteHash;
+      end;
+      // A barrier (load, export or shutdown) may observe the failure before
+      // the completion timer does. In either case keep it visible to the CLI.
+      if WasAsync and Wait then begin
+        if FWritingLog then LogSaveFailed(Job.Error) else StorageFailed(Job.Error);
+      end;
+      raise EInOutError.Create(Job.Error);
+    end;
+    FSavedEvents:=Job.FirstEvent+Job.Events.Count;
+    if Job.Text<>'' then begin
+      FPublicationStamp:=Job.Stamp;
+      {$IFDEF GWDGUI_NONINTERACTIVE_TEST}Inc(FTestPublicationWrites);{$ENDIF}
+    end;
+  finally Job.Free;end;
+end;
+
+procedure TTournamentDialog.WriterTick(Sender:TObject);
+var LogOnly:Boolean;
+begin
+  if not WritePending then Exit;
+  LogOnly:=FWritingLog;
+  try
+    FinishWrite(False);
+    if WritePending then Exit;
+    if FDeferredResult or FDeferredLaunch then
+      AutoSaveTournament(not FDeferredResult,True,True)
+    else if FDeferredLog then SaveTimerTick(Sender);
+  except
+    on E:Exception do begin
+      if LogOnly then begin
+        LogSaveFailed(E.Message);
+        if FDeferredResult or FDeferredLaunch then
+          AutoSaveTournament(not FDeferredResult,True,True);
+      end else StorageFailed(E.Message);
+      UpdateButtons;
+    end;
+  end;
+end;
+
+procedure TTournamentDialog.AutoSaveTournament(LaunchOnly,Delta,Async:Boolean);
 begin
   if FLoadingTournament or FReadOnly then Exit;
+  Async:=Async and not FClosing;
+  if Async and WritePending then begin
+    // Keep only dirty row numbers. Their current values and all intervening
+    // events go into the next snapshot, in the same order as the game log.
+    if LaunchOnly then FDeferredLaunch:=True else FDeferredResult:=True;
+    Exit;
+  end;
   try
+    FinishWrite(True);
+    if FDeferredResult then LaunchOnly:=False;
     ReadSettings(False);ReadForfeit(True);MaxConcurrentGames;
     EnsureStoragePaths;
     Delta:=(Delta or LaunchOnly) and FileExists(FFileName) and (FStorageError='');
-    SaveWithPublication(LaunchOnly,Delta);
+    SaveWithPublication(LaunchOnly,Delta,Async and Delta and (FStorageError=''));
     FFileLocks.KeepOnly(FFileName,FPdnFileName);
-    NoteSuccessfulSave;
+    if not WritePending then NoteSuccessfulSave;
   except
-    on E: Exception do
-    begin
-      FStorageError := E.Message;
-      if FLastSaveFailure<>E.Message then begin
-        FLastSaveFailure:=E.Message;
-        LogEvent('Save failed: '+E.Message,lsError);
-      end;
-      FRunning := False;
-      LeaveEngineQueue;
-      if FTimer <> nil then
-        FTimer.Enabled := ActiveRunningGameCount > 0;
-    end;
+    on E:Exception do StorageFailed(E.Message);
   end;
-  if not FClosing then
-    UpdateButtons;
+  if not FClosing then UpdateButtons;
 end;
 
 function TTournamentDialog.GameRecord(ARow: Integer): TTournamentGameRecord;
@@ -1734,6 +1845,7 @@ procedure TTournamentDialog.MarkChanged(Row:Integer;Completed:Boolean);
 var I:Integer;
 begin
   if Completed then begin
+    for I in FCompletedRows do if I=Row then Exit;
     SetLength(FCompletedRows,Length(FCompletedRows)+1);
     FCompletedRows[High(FCompletedRows)]:=Row;
   end;
@@ -1767,27 +1879,24 @@ begin
     if Part<>'' then BatchText+=LineEnding+Part+LineEnding;
   end;
   if BatchText='' then Exit;
-  FPdnWriteLock.Acquire;
-  try
-    FPlannedText:=Trim(BatchText);FPlannedAppend:=True;
-    SHA1Update(FPublicationContext,BatchText[1],Length(BatchText));
-    Inc(FPublicationSize,Length(BatchText));
-    FPublicationStamp:=FileAge(FPdnFileName);
-    Ctx:=FPublicationContext;
-    SHA1Final(Ctx,Digest);
-    FPdnPublishedHash:=SHA1Print(Digest);
-    FVerifiedPdnFingerprint:=FPdnFileName+'|'+FPdnPublishedHash;
-    Result:=True;
-  finally FPdnWriteLock.Release;end;
+  FPlannedText:=Trim(BatchText);FPlannedAppend:=True;
+  SHA1Update(FPublicationContext,BatchText[1],Length(BatchText));
+  Inc(FPublicationSize,Length(BatchText));
+  Ctx:=FPublicationContext;
+  SHA1Final(Ctx,Digest);
+  FPdnPublishedHash:=SHA1Print(Digest);
+  FVerifiedPdnFingerprint:=FPdnFileName+'|'+FPdnPublishedHash;
+  Result:=True;
 end;
 
 // Commit row(s), events and the intended publication fingerprint together.
 // A crash before publication leaves the previous fingerprint for repair.
-procedure TTournamentDialog.SaveWithPublication(LaunchOnly,Delta:Boolean);
+procedure TTournamentDialog.SaveWithPublication(LaunchOnly,Delta,Async:Boolean);
 var PriorHash:string;PriorOwned:Boolean;
 begin
   PriorHash:=FPdnPublishedHash;
   PriorOwned:=FPdnFileOwned;
+  FBeforeWriteHash:=PriorHash;FBeforeWriteOwned:=PriorOwned;
   FPlannedText:='';FPlannedAppend:=False;
   try
     try
@@ -1795,18 +1904,13 @@ begin
         if FPreviousHash='' then FPreviousHash:=PriorHash;
         if not Delta or not AppendResults then PlanPublication;
       end;
-    finally
-      SaveTournamentSnapshot(FFileName,Delta);
+    except
+      // Even if planning the notation file failed, preserve the game records.
+      FPlannedText:='';
+      SaveTournamentSnapshot(FFileName,Delta,False);
+      raise;
     end;
-    if FPlannedText<>'' then begin
-      {$IFDEF GWDGUI_NONINTERACTIVE_TEST}
-      if FPlannedAppend and Assigned(TestBeforeAppend) then TestBeforeAppend(Self);
-      {$ENDIF}
-      if FPlannedAppend then AppendTextFileDurably(FPdnFileName,FPlannedText)
-      else WriteTextFileAtomically(FPdnFileName,FPlannedText,FPlannedReplace);
-      FPublicationStamp:=FileAge(FPdnFileName);
-      {$IFDEF GWDGUI_NONINTERACTIVE_TEST}Inc(FTestPublicationWrites);{$ENDIF}
-    end;
+    SaveTournamentSnapshot(FFileName,Delta,Async);
     FPreviousHash:='';FPlannedText:='';
   except
     FPublicationPath:='';
@@ -1840,59 +1944,54 @@ begin
   if (Trim(PdnText) = '') and
     (not FPdnFileOwned or not FileExists(FPdnFileName)) then
     Exit;
-  FPdnWriteLock.Acquire;
-  try
-    PublishedText := Trim(PdnText) + LineEnding;
-    PublishedHash := SHA1Print(SHA1String(PublishedText));
-    ActualHash := '';
-    if FPdnFileOwned then
+  PublishedText := Trim(PdnText) + LineEnding;
+  PublishedHash := SHA1Print(SHA1String(PublishedText));
+  ActualHash := '';
+  if FPdnFileOwned then
+  begin
+    OwnedContent := False;
+    if FileExists(FPdnFileName) then
     begin
-      OwnedContent := False;
-      if FileExists(FPdnFileName) then
+      ActualHash := SHA1Print(SHA1File(FPdnFileName));
+      Fingerprint := FPdnFileName + '|' + ActualHash;
+      if FPdnPublishedHash = '' then
       begin
-        ActualHash := SHA1Print(SHA1File(FPdnFileName));
-        Fingerprint := FPdnFileName + '|' + ActualHash;
-        if FPdnPublishedHash = '' then
-        begin
-          // Older snapshots had no fingerprint. Exact projection equality plus
-          // the tournament identity safely establishes the first fingerprint.
-          OwnedContent := (ActualHash = PublishedHash) and
-            TournamentPdnMatchesId(FPdnFileName, FTournamentId,FProfile.FileFormat);
-        end
-        else
-          OwnedContent := ((ActualHash = FPdnPublishedHash) or (ActualHash=FPreviousHash)) and
-            ((FVerifiedPdnFingerprint = Fingerprint) or
-             TournamentPdnMatchesId(FPdnFileName, FTournamentId,FProfile.FileFormat));
-      end;
-      if not OwnedContent then
-      begin
-        if FPdnPublishedHash = '' then
-          FStorageNotice := 'Preserved unverified prior '+FProfile.FormatName+': ' + ExtractFileName(FPdnFileName)
-        else
-          FStorageNotice := 'Preserved changed '+FProfile.FormatName+': ' + ExtractFileName(FPdnFileName);
-        FLegacyPdnFileName := FPdnFileName;
-        FPdnFileOwned := False;
-        FPdnPublishedHash := '';
-        FPdnFileName := UnusedTournamentPdnPath(FPdnFileName,FProfile.FileFormat);
-      end;
+        // Older snapshots had no fingerprint. Exact projection equality plus
+        // the tournament identity safely establishes the first fingerprint.
+        OwnedContent := (ActualHash = PublishedHash) and
+          TournamentPdnMatchesId(FPdnFileName, FTournamentId,FProfile.FileFormat);
+      end
+      else
+        OwnedContent := ((ActualHash = FPdnPublishedHash) or (ActualHash=FPreviousHash)) and
+          ((FVerifiedPdnFingerprint = Fingerprint) or
+           TournamentPdnMatchesId(FPdnFileName, FTournamentId,FProfile.FileFormat));
     end;
-    FFileLocks.Acquire(FPdnFileName);
-    // Check ownership and the actual file before skipping a replacement.
-    if not FPdnFileOwned or (ActualHash <> PublishedHash) then
+    if not OwnedContent then
     begin
-      FPlannedText:=PublishedText;FPlannedReplace:=FPdnFileOwned;
+      if FPdnPublishedHash = '' then
+        FStorageNotice := 'Preserved unverified prior '+FProfile.FormatName+': ' + ExtractFileName(FPdnFileName)
+      else
+        FStorageNotice := 'Preserved changed '+FProfile.FormatName+': ' + ExtractFileName(FPdnFileName);
+      FLegacyPdnFileName := FPdnFileName;
+      FPdnFileOwned := False;
+      FPdnPublishedHash := '';
+      FPdnFileName := UnusedTournamentPdnPath(FPdnFileName,FProfile.FileFormat);
     end;
-    FPublicationPath:=FPdnFileName;
-    FPublicationSize:=Length(PublishedText);
-    FPublicationStamp:=FileAge(FPdnFileName);
-    SHA1Init(FPublicationContext);
-    SHA1Update(FPublicationContext,PublishedText[1],Length(PublishedText));
-    FPdnPublishedHash := PublishedHash;
-    FPdnFileOwned := True;
-    FVerifiedPdnFingerprint := FPdnFileName + '|' + FPdnPublishedHash;
-  finally
-    FPdnWriteLock.Release;
   end;
+  FFileLocks.Acquire(FPdnFileName);
+  // Check ownership and the actual file before skipping a replacement.
+  if not FPdnFileOwned or (ActualHash <> PublishedHash) then
+  begin
+    FPlannedText:=PublishedText;FPlannedReplace:=FPdnFileOwned;
+  end;
+  FPublicationPath:=FPdnFileName;
+  FPublicationSize:=Length(PublishedText);
+  FPublicationStamp:=FileAge(FPdnFileName);
+  SHA1Init(FPublicationContext);
+  SHA1Update(FPublicationContext,PublishedText[1],Length(PublishedText));
+  FPdnPublishedHash := PublishedHash;
+  FPdnFileOwned := True;
+  FVerifiedPdnFingerprint := FPdnFileName + '|' + FPdnPublishedHash;
 end;
 
 procedure TTournamentDialog.PopulateEngines(const View: IEngineRegistryView);
@@ -2371,7 +2470,7 @@ end;
 
 function TTournamentDialog.Finalized(const SaveError:string):Boolean;
 begin
-  Result:=PlayIdle and not FLogDirty and (SaveError='') and (FFileName<>'');
+  Result:=PlayIdle and not WritePending and not FLogDirty and (SaveError='') and (FFileName<>'');
 end;
 
 function TTournamentDialog.PrepareCliShutdown(out Problem:string):Boolean;
@@ -2429,7 +2528,7 @@ begin
  Result:=TJSONObject.Create;Result.Add('state',State);Result.Add('reason',Reason);Result.Add('games_total',Total);
  // Preserve the established game state on a log-only failure.
  if Err='' then Err:=FLogSaveError;
- Result.Add('storage_pending',FLogDirty);
+ Result.Add('storage_pending',FLogDirty or WritePending);
  Result.Add('storage_error',Err);
  Result.Add('finalized',(ActiveCount=0) and Finalized(Err));
  Result.Add('games_completed',Done);Result.Add('games_active',ActiveCount);Result.Add('games_pending',Pending);
@@ -2763,6 +2862,7 @@ begin
   if (AResultText <> '*') and
     not TournamentResultIsKnown(ParseTournamentResult(AResultText,FProfile.FileFormat)) then
     raise EConvertError.Create('Invalid manual tournament result');
+  FPublicationPath:=''; // A referee edit requires a full publication even with queued finishes.
   MarkChanged(FGrid.Row);
   GameRecord(FGrid.Row).OverrideResult(AResultText);
   FGrid.Cells[TournamentColResult, FGrid.Row] := GameRecord(FGrid.Row).EffectiveResult;
@@ -2795,6 +2895,7 @@ begin
     if Running.Row = Row then
     begin Running.PendingCapture := False; Running.Active := False; Running.GameId := 0; end;
   end;
+  FPublicationPath:='';
   MarkChanged(Row);
   GameRecord(Row).Reschedule;
   FGrid.Cells[TournamentColResult, Row] := '*';
@@ -2922,6 +3023,7 @@ var
   Game: TRunningGame;
 begin
   if FReadOnly then raise EInvalidOperation.Create('Tournament is read-only');
+  FinishWrite(True);
   if not IsTournamentDatabase(AFileName) then raise EInOutError.Create('Save tournaments with the .zgt extension');
   ReadSettings(False);MaxConcurrentGames;
   if Assigned(FOnTargets) then FOnTargets(Self,AFileName,FPdnFileName,FTournamentId);
@@ -2951,7 +3053,7 @@ begin
     end;
     FFileName := ExpandFileName(AFileName);
     EnsureStoragePaths;
-    SaveWithPublication(False,False);
+    SaveWithPublication(False,False,False);
   except
     // A failed Save As must leave the recoverable source and its identity intact.
     FFileName := OldDatabase;
@@ -2978,8 +3080,9 @@ begin
   UpdateButtons;
 end;
 
-procedure TTournamentDialog.SaveTournamentSnapshot(const AFileName: string;Delta:Boolean);
+procedure TTournamentDialog.SaveTournamentSnapshot(const AFileName: string;Delta,Async:Boolean);
 var
+  Job:TTournamentWrite;
   Data: TJSONObject;
   EngineArray, EngineKeys: TJSONArray;
   Game: TJSONObject;
@@ -3119,9 +3222,17 @@ begin
       for I in FChangedRows do AddRow(I);
     end else
       for I:=1 to FGrid.RowCount-1 do AddRow(I);
-    CommitTournament(AFileName,FTournamentId,Data,Ballot,Games,Events,First,not Delta);
-    FSavedEvents:=Length(FLogEntries);
-    ClearPendingSave;
+    Job:=TTournamentWrite.Create;
+    Job.Path:=AFileName;Job.Identity:=FTournamentId;
+    Job.FirstEvent:=First;Job.ReplaceAll:=not Delta;
+    Job.Header:=Data;Data:=nil;
+    Job.Ballot:=Ballot;Ballot:=nil;
+    Job.Games:=Games;Games:=nil;
+    Job.Events:=Events;Events:=nil;
+    Job.Publication:=NextPdnFileName;
+    Job.Text:=FPlannedText;Job.Append:=FPlannedAppend;Job.Replace:=FPlannedReplace;
+    {$IFDEF GWDGUI_NONINTERACTIVE_TEST}Job.BeforeAppend:=TestBeforeAppend;{$ENDIF}
+    SubmitWrite(Job,Async);
     FFileName := ExpandFileName(AFileName);
     FPdnFileName := NextPdnFileName;
     FSavedSettingsSignature:=SettingsSignature;
@@ -3740,7 +3851,7 @@ begin
   end;
   // Ordinary removals save immediately. During application shutdown the
   // destructor saves the drained results once, after all captures finish.
-  if not FClosing then AutoSaveTournament(False,True);
+  if not FClosing then AutoSaveTournament(False,True,FRunning);
 end;
 
 procedure TTournamentDialog.GameStopped(AGame: TObject;SaveNow:Boolean);
@@ -3820,7 +3931,7 @@ begin
     UpdateButtons;
   end;
   FinishRefereeStop;
-  if SaveNow then AutoSaveTournament(False,True);
+  if SaveNow then AutoSaveTournament(False,True,FRunning or (ActiveRunningGameCount>0));
   ReleaseIdleInstances;
 end;
 
@@ -3877,34 +3988,41 @@ begin
   FSaveTimer.Enabled:=False;
   FSaveTimer.Interval:=LogSaveDelayMs;
   FChangedRows:=nil;FCompletedRows:=nil;
+  FDeferredResult:=False;FDeferredLaunch:=False;FDeferredLog:=False;
   FLaunchPending:=False;
   FLogDirty:=False;
   FLogSaveError:='';
 end;
 
-procedure TTournamentDialog.FlushPendingSave;
-var Events:TJSONArray;
+procedure TTournamentDialog.FlushPendingSave(Async:Boolean);
+var Job:TTournamentWrite;
 begin
-  if not FLogDirty or FReadOnly then Exit;
-  if FLaunchPending then begin
+  if FReadOnly then Exit;
+  // A failed result transaction must be retried as a complete snapshot.
+  // Never publish just its log entries ahead of the missing results.
+  if FStorageError<>'' then Exit;
+  if Async and WritePending then begin
+    if FLaunchPending then FDeferredLaunch:=True else FDeferredLog:=True;
+    Exit;
+  end;
+  FinishWrite(True);
+  if FLaunchPending or FDeferredResult or FDeferredLaunch then begin
     FSaveTimer.Enabled:=False;
-    // A previous full-save failure also needs publication retried.
-    AutoSaveTournament(FStorageError='');
+    AutoSaveTournament(not FDeferredResult,True,Async);
     if FStorageError<>'' then raise EInOutError.Create(FStorageError);
     Exit;
   end;
-  // A log-only tick patches the last committed document without saving
-  // pending control edits or republishing the PGN/PDN.
-  if FFileName='' then Exit;
+  if not FLogDirty or (FFileName='') then Exit;
   FSaveTimer.Enabled:=False;
   if FFileLocks=nil then raise EInOutError.Create('Missing tournament file lock');
   FFileLocks.Acquire(FFileName);
-  Events:=TournamentEventsJson(FLogEntries,FSavedEvents);
+  Job:=TTournamentWrite.Create;
   try
-    CommitTournament(FFileName,FTournamentId,nil,nil,nil,Events,FSavedEvents,False);
-    FSavedEvents:=Length(FLogEntries);
-    ClearPendingSave;
-  finally Events.Free;end;
+    Job.Path:=FFileName;Job.Identity:=FTournamentId;
+    Job.Events:=TournamentEventsJson(FLogEntries,FSavedEvents);
+    Job.FirstEvent:=FSavedEvents;
+  except Job.Free;raise;end;
+  SubmitWrite(Job,Async);
 end;
 
 procedure TTournamentDialog.SaveTimerTick(Sender:TObject);
@@ -3912,18 +4030,21 @@ begin
   if FSaveTimer=nil then Exit;
   FSaveTimer.Enabled:=False;
   try
-    FlushPendingSave;
+    FlushPendingSave(Sender<>nil);
   except
-    // Report once per failure. Retry on the next event or save, without
-    // marking the game results as unsaved or starting a timer loop.
     on E:Exception do
-      if (FLastSaveFailure='') and (FLogSaveError<>E.Message) then begin
-        FLogSaveError:=E.Message;
-        LogEvent('Could not save tournament log: '+E.Message,lsError);
-        FSaveTimer.Enabled:=False;
-      end;
+      if not FWritingLog then StorageFailed(E.Message)
+      else LogSaveFailed(E.Message);
   end;
 end;
+
+{$IFDEF GWDGUI_NONINTERACTIVE_TEST}
+procedure TTournamentDialog.TestDrainWrites;
+begin
+  FinishWrite(True);
+  if FDeferredResult or FDeferredLaunch then AutoSaveTournament(not FDeferredResult,True);
+end;
+{$ENDIF}
 
 procedure TTournamentDialog.AddEditEnginesAction(Handler: TNotifyEvent);
 begin
@@ -4026,7 +4147,7 @@ begin
   FGrid.Cells[TournamentColReason,ARow]:='Could not start: '+AReason;
   LogResult(ARow);
   DebugLn(['Tournament row ',ARow,': ',FGrid.Cells[TournamentColReason,ARow]]);
-  AutoSaveTournament(False,True);
+  AutoSaveTournament(False,True,True);
 end;
 
 procedure TTournamentDialog.ReleaseIdleInstances;
@@ -4148,7 +4269,7 @@ begin
   if Result then begin
     FGrid.Invalidate;
     UpdateCrossTable;
-    AutoSaveTournament(False,True);
+    AutoSaveTournament(False,True,True);
   end;
 end;
 
@@ -4333,6 +4454,7 @@ var
   I: Integer;
   RunningGame: TTournamentRunningGame;
 begin
+  WriterTick(Self);
   if (not FRunning) and (ActiveRunningGameCount = 0) then begin
     ReleaseIdleInstances;
     FTimer.Enabled:=False;
@@ -4396,8 +4518,8 @@ begin
   end;
 
   FinishRefereeStop;
-  // Commit all completions from this poll before admitting more games.
-  if SaveResults then AutoSaveTournament(False,True);
+  // Hand off this poll's completed games without waiting for disk sync.
+  if SaveResults then AutoSaveTournament(False,True,True);
   UpdateCrossTable;
   if FRunning then
     StartPendingGames

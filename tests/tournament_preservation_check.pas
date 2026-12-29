@@ -5,7 +5,7 @@ program tournament_preservation_check;
 {$ENDIF}
 uses
   {$IFDEF UNIX}cthreads,{$ENDIF} uTournamentFixture, uEngineInstallationFixture,
-  Interfaces,SynEdit, Forms, StrUtils, Classes, SysUtils, StdCtrls, Grids, ExtCtrls, CheckLst, Controls, FPJSON, JSONParser, uGuiDialogs,
+  Interfaces,SyncObjs,SynEdit, Forms, StrUtils, Classes, SysUtils, StdCtrls, Grids, ExtCtrls, CheckLst, Controls, FPJSON, JSONParser, uGuiDialogs,
   uEngineRegistry, uTournamentStorage, uTournamentDialog, uTournamentGridModel, uMainForm, uRunningGame, uGameSetupTypes,
   uGameOrchestrator, uGameTreeActor, uGameTreeBuilder, uDraughtsPdn, uDraughtsPosition, uDraughtsHubEngine, uDraughtsDxpEngine, uGamePosition;
 
@@ -962,8 +962,24 @@ end;
 type
   TBenchmarkTournament = class(TTournamentDialog)
     function CaptureGamePdn(AGame:TObject):string; override;
+  public
+    Started,ResumeWrite:TSimpleEvent;
+    procedure BlockPublication(Sender:TObject);
+    procedure FailPublication(Sender:TObject);
     procedure WaitForKill(Sender:TObject);
   end;
+
+procedure TBenchmarkTournament.BlockPublication(Sender:TObject);
+begin
+  Started.SetEvent;
+  if ResumeWrite.WaitFor(5000)<>wrSignaled then
+    raise Exception.Create('GUI waited for the blocked writer');
+end;
+
+procedure TBenchmarkTournament.FailPublication(Sender:TObject);
+begin
+  raise EInOutError.Create('Injected append failure');
+end;
 
 procedure TBenchmarkTournament.WaitForKill(Sender:TObject);
 begin
@@ -984,7 +1000,7 @@ procedure CheckSaveBatches(const Target:string;Batch:Integer);
 const GameCount=200;
 var
   Main:TMainForm;
-  Dialog:TTournamentDialog;
+  Dialog:TBenchmarkTournament;
   Games:array[1..GameCount] of TRunningGame;
   Data:TJSONObject;
   Rows:TJSONArray;
@@ -1018,6 +1034,8 @@ begin
   Main:=TMainForm.Create(nil);
   try
     Dialog:=TBenchmarkTournament.Create(Main,DefaultGameVariant);
+    Dialog.Started:=TSimpleEvent.Create;
+    Dialog.ResumeWrite:=TSimpleEvent.Create;
     Dialog.LoadTournamentFromFile(Target);
     Poll:=FindTimer(Dialog);
     Deadline:=FindTimer(Dialog.FindComponent('TournamentEventLog'));
@@ -1034,11 +1052,14 @@ begin
       Check(Deadline.Enabled,'Launch must arm the deferred save');
       if I=2*Batch then begin
         Deadline.OnTimer(Deadline);
+        Dialog.TestDrainWrites;
 
         Check(Dialog.TestSnapshotWrites=Before+1,'One snapshot for pending launches');
         Check(Dialog.TestPublicationWrites=Publications+1,'Starts leave PDN alone');
         Inc(Before);
       end;
+      if (Batch=4) and (I=12) then Dialog.TestBeforeAppend:=@Dialog.BlockPublication;
+      if (Batch=4) and (I=16) then Dialog.TestBeforeAppend:=nil;
       if (ParamStr(1)='--crash') and (I=2) then begin
         Games[3]:=NewGame(1003);
         Main.TestRegisterGame(Games[3]);
@@ -1050,6 +1071,25 @@ begin
       Poll.OnTimer(Poll);
       Elapsed:=GetTickCount64-Tick;
       if Elapsed>Longest then Longest:=Elapsed;
+      if (Batch=4) and (I=12) then begin
+        Check(Dialog.Started.WaitFor(3000)=wrSignaled,'Writer entered delayed append');
+        Check(Dialog.TestWritePending,'Blocked publication remains pending');
+        Data:=ReadTournamentDocument(Target);
+        try Check(Data.Arrays['games'].Objects[11].Get('result','')='2-0',
+          'First batch committed before its delayed append');
+        finally Data.Free;end;
+        Continue;
+      end;
+      if (Batch=4) and (I=16) then begin
+        Check(Dialog.TestWritePending and (Dialog.TestSnapshotWrites=Before),
+          'Another poll finished without blocking or overwriting the first snapshot');
+        Dialog.ResumeWrite.SetEvent;
+        Tick:=GetTickCount64;
+        repeat Application.ProcessMessages;Sleep(1);
+        until not Dialog.TestWritePending or (GetTickCount64-Tick>5000);
+        Check(not Dialog.TestWritePending,'Both batches drained through the completion timer');
+      end;
+      Dialog.TestDrainWrites;
       Check(Dialog.StorageError='',Dialog.StorageError);
       Check((Dialog.TestSnapshotWrites=Before+1) and not Deadline.Enabled,
         'One immediate result save per poll with no outstanding timer');
@@ -1057,7 +1097,7 @@ begin
       Data:=ReadTournamentDocument(Target);
       try
         for J:=I-Batch+1 to I do
-          Check(Data.Arrays['games'].Objects[J-1].Get('result','')='2-0','Result durable before next launch');
+          Check(Data.Arrays['games'].Objects[J-1].Get('result','')='2-0','Result durable after draining worker');
       finally Data.Free;end;
     end;
     WriteLn(GameCount,' games, 10 KB each: ',Dialog.TestSnapshotWrites-Snapshots,
@@ -1065,7 +1105,30 @@ begin
     Before:=Dialog.TestPublicationWrites;
     Dialog.SaveTournamentToFile(Target);
     Check(Dialog.TestPublicationWrites=Before,'Identical PDN must not be replaced');
+    if Batch=4 then begin
+      // Fail a publication after its game transaction has already committed.
+      TStringGrid(Dialog.FindComponent('TournamentPairings')).Row:=GameCount;
+      Dialog.RescheduleSelectedGame(nil);
+      Games[GameCount]:=NewGame(9999);
+      Main.TestRegisterGame(Games[GameCount]);
+      Dialog.RegisterRunningGame(GameCount,Games[GameCount]);
+      Dialog.TestBeforeAppend:=@Dialog.FailPublication;
+      CompleteGame(Games[GameCount],'2-0');
+      Poll.OnTimer(Poll);
+      Tick:=GetTickCount64;
+      repeat Application.ProcessMessages;Sleep(1);
+      until not Dialog.TestWritePending or (GetTickCount64-Tick>5000);
+      Check(Pos('Injected append failure',Dialog.StorageError)>0,'Asynchronous error reaches the dialog');
+      Dialog.TestBeforeAppend:=nil;
+      Dialog.SaveTournamentToFile(Target);
+      Check(Dialog.StorageError='','Explicit save repairs publication failure');
+      Check(Pos('[GameNo "200"]',FileContents(Dialog.PdnFileName))>0,'Repaired publication contains the last game');
+    end;
   finally
+    Dialog.ResumeWrite.SetEvent;
+    Dialog.TestDrainWrites;
+    Dialog.Started.Free;
+    Dialog.ResumeWrite.Free;
     // Synthetic games have no runner to deliver a stop on failed assertions.
     for I:=1 to GameCount do if Assigned(Games[I]) then begin
       Games[I].TournamentOwner:=nil;
