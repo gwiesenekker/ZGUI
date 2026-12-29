@@ -4,7 +4,13 @@ unit uTournamentTypes;
 
 interface
 
+type
+  TTournamentGameState=(tgsPending,tgsPreparing,tgsWaiting,tgsRunning,tgsStopping,
+    tgsFinished,tgsInterrupted,tgsClosed,tgsBye,tgsInstanceFailure);
 const
+  TournamentStateNames:array[TTournamentGameState] of string=('pending','preparing','waiting',
+    'running','stopping','finished','interrupted','closed','bye','instance_failure');
+
   TournamentTypeSingleRoundRobin = 'single-round-robin';
   TournamentTypeDoubleRoundRobin = 'double-round-robin';
   TournamentTypeSwiss = 'swiss';
@@ -17,7 +23,18 @@ function TournamentTypeForRoundRobinIndex(AIndex: Integer): string;
 function TournamentRoundRobinIndexIsDouble(AIndex: Integer): Boolean;
 function TournamentRoundRobinIndexIsSwiss(AIndex: Integer): Boolean;
 
+function ParseTournamentGameState(const Name:string):TTournamentGameState;
+
 implementation
+uses SysUtils;
+
+function ParseTournamentGameState(const Name:string):TTournamentGameState;
+var Value:TTournamentGameState;
+begin
+  for Value in TTournamentGameState do
+    if Name=TournamentStateNames[Value] then Exit(Value);
+  raise EConvertError.Create('Unknown tournament game state: '+Name);
+end;
 
 function TournamentTypeForRoundRobinIndex(AIndex: Integer): string;
 begin

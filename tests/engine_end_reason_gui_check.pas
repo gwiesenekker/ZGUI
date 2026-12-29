@@ -87,6 +87,7 @@ begin
    (S.GameEndReason=O.Last.GameEndReason),'copy and late Stop preserve all termination metadata');
   G:=TRunningGame.Create(1,'Termination test',nil,pkRegistered,pkHuman,'','','White','Black',nil,Setup);
   G.AssignRunnerSnapshot(S);
+  Check(G.GameEndSource=gesEngine,'Engine source survives snapshot copying');
   Check(G.EngineEndReasonText=Reason,'running game exposes owned snapshot reason');
   State:=S.State;Status:='';if ErrorOverride then begin State:=gosError;Status:='actual engine error';end;
   C:=G.GameTreeActor.CreateSetHeaderCommand(GameTreeHeaderInput('terminal','Termination test',
@@ -101,6 +102,7 @@ begin
   T.SaveTournamentToFile(FileName);Reloaded:=TTournamentDialog.Create(nil,V);Reloaded.LoadTournamentFromFile(FileName);
   Check(TStringGrid(Reloaded.FindComponent('TournamentPairings')).Cells[TournamentColReason,1]=ExpectedRowReason,
     'termination reason survives tournament save/reload');
+  Grid.Cells[TournamentColReason,1]:='Changed wording';
   Grid.Row:=1;T.SetSelectedResult(V.ResultText(goDraw));
   ManualReason:=ExpectedRowReason+'. Referee declared draw';
   Check(Grid.Cells[TournamentColReason,1]=ManualReason,'referee result retains original reason');
@@ -145,6 +147,7 @@ begin
   if O.Done.WaitFor(5000)<>wrSignaled then begin R.PostStop;raise Exception.Create('rules runner timeout');end;
   R.WaitFor;
   Check((O.Last.State=gosGameOver) and (O.Last.GameResult=ResultText),'rules runner result');
+  Check(O.Last.GameEndSource=gesRules,'Orchestrator outcome has a rules source');
   Check(O.Last.GameEndReason=Reason,'rules runner cause: '+O.Last.GameEndReason);
   Check((O.Last.EngineEndActor='') and (O.Last.EngineEndCode=''),'rules finish has no engine source/code');
   O.Last.MarkStopped('late shutdown');Check(O.Last.GameEndReason=Reason,'late stop preserves rule cause');

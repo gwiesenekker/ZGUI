@@ -1,11 +1,57 @@
 program tournament_record_check;
 {$mode objfpc}{$H+}
-uses Classes, SysUtils, FPJSON, JSONParser, uTournamentStorage, uTournamentGameRecord, uDraughtsPdn, uDraughtsPosition, uGamePosition;
+uses Classes, SysUtils, FPJSON, JSONParser, uTournamentStorage, uTournamentTypes, uTournamentGameRecord, uDraughtsPdn, uDraughtsPosition, uGamePosition;
 procedure Check(Condition: Boolean; const MessageText: string);
 begin
   if not Condition then
     raise Exception.Create(MessageText);
 end;
+procedure CheckRowState;
+var R,CopyRecord:TTournamentGameRecord; Game:TJSONObject;
+  procedure Legacy(const Reason,Stored:string;Expected:TTournamentGameState);
+  begin
+    R:=TTournamentGameRecord.Create;
+    Game:=TJSONObject.Create(['reason',Reason,'result','*']);
+    try
+      if Stored<>'' then Game.Add('_state',Stored);
+      R.LoadFromJson(Game);
+      Check(R.State=Expected,'Legacy state for '+Reason+' / '+Stored);
+    finally Game.Free;R.Free;end;
+  end;
+begin
+  Legacy('Waiting for engine allocation: Match 1','',tgsPending);
+  Legacy('Preparing engine instances: 3','pending',tgsPending);
+  Legacy('Running','',tgsPending);
+  Legacy('Running','running',tgsInterrupted);
+  Legacy('Stopped: tournament closed','interrupted',tgsClosed);
+  Legacy('Referee stopped tournament','interrupted',tgsInterrupted);
+  Legacy('Instance preparation failed: disk full','interrupted',tgsInstanceFailure);
+  Legacy('Unknown cause','',tgsInterrupted);
+
+  R:=TTournamentGameRecord.Create;
+  CopyRecord:=TTournamentGameRecord.Create;
+  Game:=TJSONObject.Create(['reason','Original. Operator set result to 1-1']);
+  try
+    Game.Add('record',TJSONObject.Create(['played_result','2-0','manual_result','1-1']));
+    R.LoadFromJson(Game);
+    Check((R.PlayedReason='Original') and (R.DatabaseState='referee'),'Legacy override');
+    R.OverrideResult('*');
+    Check((R.State=tgsFinished) and (R.DatabaseState='finished'),'Restore original state');
+    R.Reschedule;
+    Check(R.CanSchedule and (R.PlayedReason=''),'Replay clears the previous cause');
+    R.SetState(tgsInterrupted,'Waiting for engine A. Referee declared draw');
+    R.OverrideResult('1-1');
+    Game.Delete('record');Game.Add('record',R.ToJson);
+    Game.Strings['reason']:='Running';
+    CopyRecord.LoadFromJson(Game);
+    CopyRecord.OverrideResult('*');
+    Check((CopyRecord.State=tgsInterrupted) and not CopyRecord.CanSchedule and
+      (CopyRecord.PlayedReason=R.PlayedReason),'Stored state and complete original reason survive misleading text');
+    CopyRecord.SetState(tgsClosed);
+    Check(CopyRecord.CanSchedule,'Closing allows another start');
+  finally Game.Free;R.Free;CopyRecord.Free;end;
+end;
+
 procedure CheckProjectionIdentity;
 var FileName: string; Text: TStringList;
 begin
@@ -57,6 +103,7 @@ var
   I: Integer;
 begin
   RegisterDefaultGameVariant(DraughtsVariant);
+  CheckRowState;
   CheckProjectionIdentity;
   CheckStreamedDocument;
   RecordData := TTournamentGameRecord.Create;

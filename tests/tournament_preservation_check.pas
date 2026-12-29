@@ -121,10 +121,13 @@ begin
     CompleteGame(Game, '2-0');
     Dialog.GameStopped(Game);
     Check(Grid.Cells[TournamentColResult, 1] = '2-0', 'first completion result');
+    Grid.Cells[TournamentColReason,1]:='Waiting for engine fake. Referee declared draw';
     Dialog.SetSelectedResult('1-1');
     Check(Grid.Cells[TournamentColReason, 1] = 'Game finished. Referee declared draw',
       'manual override must always have an explicit reason');
+    Grid.Cells[TournamentColReason,1]:='Changed wording';
     Dialog.SetSelectedResult('*');
+    Check(Grid.Cells[TournamentColReason,1]='Game finished','Played reason restored independently');
     Check(Grid.Cells[TournamentColResult, 1] = '2-0', 'clearing an override restores its played result');
     Dialog.SetSelectedResult('1-1');
     Dialog.GameStopped(Game);
@@ -543,15 +546,14 @@ var
   Dialog, Reloaded: TTournamentDialog;
   Grid: TStringGrid;
 begin
-  WriteFixture(Fixture, 'Swiss bye');
+  WriteTournamentFixture(Fixture,'{"tournament_name":"Swiss bye","games":['+
+    '{"game":1,"round":1,"white":"White","black":"BYE","result":"2-0","reason":"Bye"}]}');
   Dialog := TTournamentDialog.Create(nil,DefaultGameVariant);
   Reloaded := TTournamentDialog.Create(nil,DefaultGameVariant);
   try
     Dialog.LoadTournamentFromFile(Fixture);
     Grid := TStringGrid(Dialog.FindComponent('TournamentPairings'));
-    Grid.Cells[TournamentColBlack, 1] := 'BYE';
-    Grid.Cells[TournamentColResult, 1] := '2-0';
-    Grid.Cells[TournamentColReason, 1] := 'Bye';
+    Grid.Cells[TournamentColReason,1]:='Changed bye wording';
     Dialog.SaveTournamentToFile(Fixture);
     Reloaded.LoadTournamentFromFile(Fixture);
     Grid := TStringGrid(Reloaded.FindComponent('TournamentPairings'));

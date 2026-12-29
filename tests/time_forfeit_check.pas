@@ -45,6 +45,7 @@ const Scores:array[0..7] of string=('3','-3','1','-1','2','-2','#5','#-4');
   try O.CheckCurrentTurnTimeout(1);finally MockLaunchFailed:=False;end;
   Check(O.GameResult=V.ResultText(Outcome),'Terminal outcome precedes evaluation: '+FEN);
   Check(Pos(ReasonPart,O.GameEndReason)>0,'Terminal reason retained: '+O.GameEndReason);
+  Check(O.GameEndSource=gesRules,'Terminal position has a rules source');
   Check(A.Calls=BeforeCalls,'Terminal position never invokes adjudicator');
  end;
 begin
@@ -63,6 +64,7 @@ begin
   O.CheckCurrentTurnTimeout(1);
   Check(O.GameResult=V.ResultText(Results[I]),'Threshold adjudication '+Scores[I]);
   Check((MockFen=Expected) and (O.Position.ToFEN=Expected) and (O.MovesPlayed.Count=0),'Analyze exact final position without playing suggested move');
+  Check(O.GameEndSource=gesAdjudicator,'Adjudication source is explicit');
   Check(Pos('Adjudicator Mock judge evaluation',O.GameEndReason)=1,'Reason identifies adjudicator');
  end;
  // Symmetric results stay unchanged when Black is the side whose clock expires.

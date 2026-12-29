@@ -171,7 +171,11 @@ begin
   Check(G.TopRow=Top,'Selecting a visible round-robin row must not scroll row one away');
   Check(G.IsCellVisible(G.Col,1),'First row remains visible after starting row two');
   // Exercise following a new start that really is outside the viewport.
-  for I:=3 to Last-1 do G.Cells[5,I]:='Skipped fixture';
+  for I:=3 to Last-1 do begin
+    D.TestInterruptRow(I);
+    G.Cells[5,I]:=''; // Empty display text must not make an interrupted game eligible.
+  end;
+  G.Cells[5,Last]:='Display text only'; // A pending row still starts.
   Game:=TRunningGame(P.Games[0]);
   C:=Game.GameTreeActor.CreateSetHeaderCommand(GameTreeHeaderInput('complete','Viewport',
    'White','Black',V.ResultText(goWhiteWins),V.DefaultStartingFEN,False,DefaultTimeControl,gosGameOver));

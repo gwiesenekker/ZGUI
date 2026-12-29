@@ -104,6 +104,7 @@ type
     function EnginesReady:Boolean;
     function LastErrorText: string;
     function EngineEndReasonText: string;
+    function GameEndSource:TGameEndSource;
     function GameEndReasonText: string;
     function EngineEndActorText: string;
     function EngineEndCodeText: string;
@@ -425,6 +426,9 @@ function TRunningGame.EngineEndReasonText: string;
 begin
   Result := Trim(FSnapshot.EngineEndReason);
 end;
+
+function TRunningGame.GameEndSource:TGameEndSource;
+begin Result:=FSnapshot.GameEndSource;end;
 
 function TRunningGame.GameEndReasonText: string;
 begin Result:=Trim(FSnapshot.GameEndReason);end;

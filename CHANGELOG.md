@@ -4,6 +4,13 @@ ZGUI changes, newest first, starting from the GWDGUI 3.4 baseline.
 
 ## Unreleased
 
+- Chess and draughts tournaments now track game status separately from the
+  displayed Reason. Editing or clearing a referee decision preserves the
+  original reason, including after saving and reopening a tournament.
+  Existing SQLite and JSON tournaments still load.
+- Switching between chess and draughts restores the original hints on
+  controls that become available again.
+
 - Chess and draughts tournaments now check that SQLite supports concurrent
   connections from separate threads. ZGUI explains which library to install
   if the check fails.

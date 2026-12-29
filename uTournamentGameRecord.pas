@@ -1,7 +1,7 @@
 unit uTournamentGameRecord;
 {$mode objfpc}{$H+}
 interface
-uses FPJSON,uGameTreePdn,uGameInterruption;
+uses FPJSON,uGameTreePdn,uGameInterruption,uTournamentTypes;
 type
   TPlayEvent=(peNone,peLaunchFailed,peRetryPending,peRecovered,peRetryFailed,
     peRefereeStop,pePlayError);
@@ -12,6 +12,8 @@ type
   end;
   TTournamentGameRecord = class
   private
+    FState:TTournamentGameState;
+    FPlayedReason,FStatusDetail:string;
     FInterruption:TGameInterruption;
     FAttempt: Integer;
     FCrashed,FStoppedByReferee:Boolean;
@@ -24,6 +26,7 @@ type
     FStartingFEN: string;
     FManualResult: string;
     FHistory: TJSONArray;
+    procedure LoadState(Game,Data:TJSONObject);
     function CurrentJson: TJSONObject;
   public
     WhiteOptions,BlackOptions:TRecordedOptions;
@@ -32,6 +35,12 @@ type
     PlayEvent:TPlayEvent; // Current play session only.
     constructor Create;
     destructor Destroy; override;
+    procedure SetState(Value:TTournamentGameState;const Detail:string='');
+    function DatabaseState:string;
+    function CanSchedule:Boolean;
+    property State:TTournamentGameState read FState;
+    property PlayedReason:string read FPlayedReason;
+    property StatusDetail:string read FStatusDetail;
     procedure LoadFromJson(AGame: TJSONObject);
     function ToJson: TJSONObject;
     procedure RecordCaptureFailure(const AResult, AError: string);
@@ -64,6 +73,80 @@ function RecordOptions(const Values:string):TRecordedOptions;
 function ChangedOptions(const Previous,Current:TRecordedOptions):string;
 implementation
 uses uEngineParamsJson,SHA1,JSONParser,Classes, SysUtils, StrUtils, uDraughtsPdn, uPdnText, uTournamentStorage, uChessTournamentNotation;
+
+procedure TTournamentGameRecord.SetState(Value:TTournamentGameState;const Detail:string);
+begin
+  FState:=Value;
+  FStatusDetail:='';
+  case Value of
+    tgsFinished,tgsInterrupted:FPlayedReason:=Detail;
+    tgsPending,tgsRunning:FPlayedReason:='';
+    else FStatusDetail:=Detail;
+  end;
+end;
+
+function TTournamentGameRecord.CanSchedule:Boolean;
+begin
+  Result:=(FState in [tgsPending,tgsPreparing,tgsWaiting,tgsClosed]) and
+    (EffectiveResult='*');
+end;
+
+function TTournamentGameRecord.DatabaseState:string;
+begin
+  if FState=tgsBye then Exit('bye');
+  if FManualResult<>'' then Exit('referee');
+  case FState of
+    tgsRunning,tgsStopping:Result:='running';
+    tgsPreparing,tgsWaiting:Result:='pending';
+    tgsClosed,tgsInstanceFailure:Result:='interrupted';
+    else Result:=TournamentStateNames[FState];
+  end;
+end;
+
+// Only legacy files mix the referee decision and the original reason.
+function LegacyPlayedReason(const Text:string):string;
+const Prefixes:array[0..2] of string=('Referee declared ','Referee set result to ','Operator set result to ');
+var P:Integer;Prefix:string;
+begin
+  Result:=Trim(Text);
+  if SameText(Result,'Manual result') then Exit('');
+  for Prefix in Prefixes do begin
+    if Pos(Prefix,Result)=1 then Exit('');
+    P:=Pos('. '+Prefix,Result);
+    if P>0 then Exit(Copy(Result,1,P-1));
+  end;
+end;
+
+procedure TTournamentGameRecord.LoadState(Game,Data:TJSONObject);
+var Stored,Name,Reason:string;Value:TTournamentGameState;
+begin
+  Stored:=Game.Get('_state','');
+  Name:='';
+  if Data<>nil then Name:=Data.Get('row_state','');
+  if (Stored='running') or (Name='running') or (Name='stopping') then begin
+    SetState(tgsInterrupted,'Interrupted before a result was saved');
+    Exit;
+  end;
+  if Name<>'' then begin
+    Value:=ParseTournamentGameState(Name);
+    if Value in [tgsPreparing,tgsWaiting] then SetState(tgsPending)
+    else if Value=tgsInstanceFailure then SetState(Value,Data.Get('status_detail',''))
+    else SetState(Value,Data.Get('played_reason',''));
+    Exit;
+  end;
+  Reason:=LegacyPlayedReason(Game.Get('reason',''));
+  if (Stored='bye') or SameText(Reason,'Bye') then SetState(tgsBye)
+  else if (FPlayedResult<>'') and (FPlayedResult<>'*') then SetState(tgsFinished,Reason)
+  else if SameText(Reason,'Stopped: tournament closed') then SetState(tgsClosed)
+  else if StartsStr('Instance preparation failed: ',Reason) then SetState(tgsInstanceFailure,Reason)
+  else if (Stored='pending') or SameText(Reason,'Running') or SameText(Reason,'Stopping') or
+    StartsStr('Preparing engine instances',Reason) or StartsStr('Waiting for engine ',Reason) or
+    SameText(Reason,'Waiting for a free engine') then SetState(tgsPending)
+  else if (Reason<>'') or (Stored='interrupted') or (FPlayedResult='*') then begin
+    if Reason='' then Reason:='Interrupted before a result was saved';
+    SetState(tgsInterrupted,Reason);
+  end else SetState(tgsPending);
+end;
 
 // Keep the comparison key in memory. An older game may only have that key.
 function OptionsFromJson(Data:TJSONObject;Legacy:Boolean):TRecordedOptions;
@@ -175,6 +258,9 @@ var Info:TJSONObject;
 begin
   Result := TJSONObject.Create;
   Result.Add('attempt', FAttempt);
+  Result.Add('row_state',TournamentStateNames[FState]);
+  Result.Add('played_reason',FPlayedReason);
+  if FState=tgsInstanceFailure then Result.Add('status_detail',FStatusDetail);
   Result.Add('white_original_id',WhiteOriginalId);
   Result.Add('black_original_id',BlackOriginalId);
   if LaunchOrder>0 then Result.Add('launch_order',LaunchOrder);
@@ -235,6 +321,7 @@ begin
       FManualResult := AGame.Get('result', '*');
       FPlayedResult := '';
     end;
+    LoadState(AGame,nil);
     Exit;
   end;
   WhiteOriginalId:=Data.Get('white_original_id',AGame.Get('white',''));
@@ -269,6 +356,7 @@ begin
   FCaptureError := Data.Get('capture_error', '');
   FPlayedResult := Data.Get('played_result', '');
   FManualResult := Data.Get('manual_result', '');
+  LoadState(AGame,Data);
   History := Data.Find('history');
   if History <> nil then
   begin
@@ -279,6 +367,8 @@ end;
 
 procedure TTournamentGameRecord.RecordPlayedGame(const APdn, AResult: string);
 begin
+  if FState in [tgsPending,tgsRunning,tgsStopping] then
+    if AResult='*' then SetState(tgsInterrupted) else SetState(tgsFinished);
   FPdn := APdn;
   FPlayedResult := AResult;
   if FCaptureError = '' then FManualResult := '';
@@ -302,6 +392,7 @@ begin
   if HasRecord then
     FHistory.Add(CurrentJson);
   WhiteOptions:=Default(TRecordedOptions);BlackOptions:=Default(TRecordedOptions);LaunchOrder:=0;
+  SetState(tgsPending);
   Inc(FAttempt);
   { A manual replay must neither count as a retry nor erase a past outcome. }
   if FLaunchRetry=lrScheduled then FLaunchRetry:=lrNone;

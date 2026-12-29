@@ -22,6 +22,7 @@ type
     FCurrentSide: TGameSide;
     FGameResult: string;
     FEngineEndReason: string;
+    FGameEndSource:TGameEndSource;
     FGameEndReason, FEngineEndActor, FEngineEndCode: string;
     FLastError, FLaunchDiagnostics: string;
     FWhiteOptions,FBlackOptions:string;
@@ -64,6 +65,7 @@ type
     property CurrentSide: TGameSide read FCurrentSide;
     property GameResult: string read FGameResult;
     property EngineEndReason: string read FEngineEndReason;
+    property GameEndSource:TGameEndSource read FGameEndSource;
     property GameEndReason: string read FGameEndReason;
     property EngineEndActor: string read FEngineEndActor;
     property EngineEndCode: string read FEngineEndCode;
@@ -272,6 +274,7 @@ begin
   FCurrentSide := ASource.FCurrentSide;
   FGameResult := ASource.FGameResult;
   FEngineEndReason := ASource.FEngineEndReason;
+  FGameEndSource:=ASource.FGameEndSource;
   FGameEndReason := ASource.FGameEndReason;
   FEngineEndActor := ASource.FEngineEndActor;
   FEngineEndCode := ASource.FEngineEndCode;
@@ -318,6 +321,7 @@ begin
   FState := gosStopped;
   FGameResult := '*';
   FEngineEndReason := '';
+  FGameEndSource:=gesRules;
   FGameEndReason := ''; FEngineEndActor := ''; FEngineEndCode := '';
   FLastError := AReason;
   if Trim(AReason) <> '' then
@@ -719,6 +723,7 @@ begin
   Result.FCurrentSide := FOrchestrator.CurrentSide;
   Result.FGameResult := FOrchestrator.GameResult;
   Result.FEngineEndReason := FOrchestrator.EngineEndReason;
+  Result.FGameEndSource:=FOrchestrator.GameEndSource;
   Result.FGameEndReason := FOrchestrator.GameEndReason;
   Result.FEngineEndCode := FOrchestrator.EngineEndCode;
   Result.FLastError := FOrchestrator.LastError;

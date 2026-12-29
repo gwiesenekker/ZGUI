@@ -452,9 +452,11 @@ begin
    Reason:=Grid.Cells[TournamentColReason,I];
    Check((Grid.Cells[TournamentColResult,I]='*') and (Pos('Fixed-depth search timeout',Reason)>0) and
      (Pos(Grid.Cells[TournamentColWhite,I],Reason)>0) and (Pos('after 1 s',Reason)>0),'Unresolved timeout with player and limit: '+Reason);
+   Grid.Cells[TournamentColReason,I]:='Waiting for engine allocation';
  end;
  J:=Response('query_tournament id='+IntToStr(Id)+' pairs=true log=true','OK');
  try
+   Check(Pos('Fixed-depth search timeout',J.Get('reason',''))>0,'CLI reason comes from the game record');
    Check((Pos('Games 1, 2 interrupted by a search timeout',J.Arrays['log'].AsJSON)>0) and
      (Pos('ended without a result -',J.Arrays['log'].AsJSON)=0),'Timeout summary groups both games: '+J.Arrays['log'].AsJSON);
    Check((J.Get('games_crashed',-1)=0) and (J.Get('games_stopped_by_referee',-1)=0),'Timeout excludes both interruptions');

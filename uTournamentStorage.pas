@@ -183,6 +183,10 @@ begin
   CheckField(Data, 'capture_error', [jtString]);
   CheckField(Data, 'white_engine_key', [jtString]);
   CheckField(Data, 'black_engine_key', [jtString]);
+  CheckField(Data, 'row_state', [jtString]);
+  if Data.Find('row_state')<>nil then ParseTournamentGameState(Data.Strings['row_state']);
+  CheckField(Data, 'played_reason', [jtString]);
+  CheckField(Data, 'status_detail', [jtString]);
   CheckField(Data, 'played_result', [jtString]);
   CheckField(Data, 'manual_result', [jtString]);
   Value := Data.Get('played_result', '');

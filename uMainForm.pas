@@ -69,7 +69,12 @@ type
   end;
   TDocumentView=class
   public TreeId:Int64;Display:TDisplayedPosition;end;
-  TFeatureBinding=record Component:TComponent;Feature:TGuiGameFeature;end;
+  TFeatureBinding=record
+    Component:TComponent;
+    Feature:TGuiGameFeature;
+    HintOverridden,SavedShowHint:Boolean;
+    SavedHint:string;
+  end;
 
   TMainForm = class(TGuiLayoutForm)
   private
@@ -243,7 +248,7 @@ type
     FWhiteClockLabel: TGameClockDisplay;
     FWhitePlayerEdit: TEdit;
     function GameSupports(AFeature: TGuiGameFeature): Boolean;
-    procedure ApplyFeature(AComponent: TComponent; AFeature: TGuiGameFeature);
+    procedure ApplyFeature(AComponent:TComponent;AFeature:TGuiGameFeature;Binding:Integer=-1);
     procedure ApplyBoardFlipped;
     procedure ApplyBoardTheme(AControl: TGameBoardControl;
       AUseAnalysisTheme: Boolean);
@@ -619,9 +624,6 @@ implementation
 uses uPlatformProcess,uEngineInstances,uEngineLaunchLease, uChessPgn,uGameTreeNodeData, LCLIntf, uGameDocumentContext, Math;
 
 const UnavailablePrefix='Not available for ';
-
-function IsUnavailableHint(const HintText:string):Boolean;
-begin Result:=Pos(UnavailablePrefix,HintText)=1;end;
 
 function AnnotatorFailure(const Subject,Detail:string;Started:Boolean):string;
 begin
@@ -1889,7 +1891,7 @@ begin
   // by their existing popup handlers and must not be retained after they're freed.
   for I:=0 to High(FFeatureBindings) do begin
     Comp:=nil;for J:=0 to ComponentCount-1 do if Components[J]=FFeatureBindings[I].Component then Comp:=Components[J];
-    if Comp<>nil then ApplyFeature(Comp,FFeatureBindings[I].Feature);
+    if Comp<>nil then ApplyFeature(Comp,FFeatureBindings[I].Feature,I);
   end;
   for I:=0 to ComponentCount-1 do if Components[I] is TMenuItem then begin
     if TMenuItem(Components[I]).OnClick=@OpenPdnClick then TMenuItem(Components[I]).Caption:='&Open game...';
@@ -1913,29 +1915,42 @@ begin
   Result:=AFeature in GameGuiProfileFor(CurrentVariant).Features;
 end;
 
-procedure TMainForm.ApplyFeature(AComponent: TComponent; AFeature: TGuiGameFeature);
-var N:Integer;
+procedure TMainForm.ApplyFeature(AComponent:TComponent;AFeature:TGuiGameFeature;Binding:Integer);
+var Supported:Boolean;FeatureHint:string;
 begin
   if FGameContexts=nil then begin
-    N:=Length(FFeatureBindings);SetLength(FFeatureBindings,N+1);
-    FFeatureBindings[N].Component:=AComponent;FFeatureBindings[N].Feature:=AFeature;
+    Binding:=Length(FFeatureBindings);SetLength(FFeatureBindings,Binding+1);
+    FFeatureBindings[Binding].Component:=AComponent;
+    FFeatureBindings[Binding].Feature:=AFeature;
   end;
-  if AComponent is TMenuItem then
-  begin
-    TMenuItem(AComponent).Enabled := GameSupports(AFeature);
-    if not GameSupports(AFeature) then
-      TMenuItem(AComponent).Hint := UnavailablePrefix+CurrentVariant.Name
-    else if IsUnavailableHint(TMenuItem(AComponent).Hint) then TMenuItem(AComponent).Hint:='';
-  end
-  else if AComponent is TControl then
-  begin
-    TControl(AComponent).Enabled := GameSupports(AFeature);
-    if not GameSupports(AFeature) then
-    begin
-      TControl(AComponent).Hint := UnavailablePrefix+CurrentVariant.Name;
-      TControl(AComponent).ShowHint := True;
-    end
-    else if IsUnavailableHint(TControl(AComponent).Hint) then TControl(AComponent).Hint:='';
+  Supported:=GameSupports(AFeature);
+  if AComponent is TMenuItem then TMenuItem(AComponent).Enabled:=Supported
+  else if AComponent is TControl then TControl(AComponent).Enabled:=Supported
+  else Exit;
+
+  // Dynamic menu entries are rebuilt for each variant. Only persistent
+  // controls need their original hint restored when support returns.
+  if Supported then begin
+    if (Binding<0) or not FFeatureBindings[Binding].HintOverridden then Exit;
+    FeatureHint:=FFeatureBindings[Binding].SavedHint;
+    FFeatureBindings[Binding].HintOverridden:=False;
+  end else begin
+    if (Binding>=0) and not FFeatureBindings[Binding].HintOverridden then
+      with FFeatureBindings[Binding] do begin
+        if AComponent is TMenuItem then SavedHint:=TMenuItem(AComponent).Hint
+        else begin
+          SavedHint:=TControl(AComponent).Hint;
+          SavedShowHint:=TControl(AComponent).ShowHint;
+        end;
+        HintOverridden:=True;
+      end;
+    FeatureHint:=UnavailablePrefix+CurrentVariant.Name;
+  end;
+  if AComponent is TMenuItem then TMenuItem(AComponent).Hint:=FeatureHint
+  else begin
+    TControl(AComponent).Hint:=FeatureHint;
+    if Supported then TControl(AComponent).ShowHint:=FFeatureBindings[Binding].SavedShowHint
+    else TControl(AComponent).ShowHint:=True;
   end;
 end;
 

@@ -11,6 +11,7 @@ uses
 const MaxDepthTimeoutSeconds = High(Integer) div 1000;
 
 type
+  TGameEndSource=(gesRules,gesEngine,gesAdjudicator);
   TClockIncrementMode = (
     cimFromStart,
     cimAfterMoveLimit
@@ -48,6 +49,7 @@ type
     FEngines: array[TGameSide] of TGameEngine;
     FGameResult: string;
     FEngineEndReason: string;
+    FGameEndSource:TGameEndSource;
     FGameEndReason, FEngineEndCode, FEngineEndName: string;
     FEngineEndHasSide: Boolean;
     FEngineEndSide: TGameSide;
@@ -112,6 +114,7 @@ type
     property Engine[ASide: TGameSide]: TGameEngine read GetEngine write SetEngine;
     property GameResult: string read FGameResult;
     property EngineEndReason: string read FEngineEndReason;
+    property GameEndSource:TGameEndSource read FGameEndSource;
     property GameEndReason: string read FGameEndReason;
     property EngineEndCode: string read FEngineEndCode;
     property EngineEndName: string read FEngineEndName;
@@ -186,6 +189,7 @@ begin
   FState := gosWaiting;
   FGameResult := '*';
   FEngineEndReason := '';
+  FGameEndSource:=gesRules;
   FGameEndReason := ''; FEngineEndCode := ''; FEngineEndName := '';
   FEngineEndHasSide := False;
   FStartingFEN := FVariant.DefaultStartingFEN;
@@ -320,6 +324,7 @@ begin
   FLastError := '';
   FGameResult := '*';
   FEngineEndReason := '';
+  FGameEndSource:=gesRules;
   FGameEndReason := ''; FEngineEndCode := ''; FEngineEndName := '';
   FEngineEndHasSide := False;
   ResetClocks;
@@ -453,6 +458,7 @@ begin
     // Pause clock projection while the runner performs optional adjudication.
     ChangeState(gosWaiting,'Time forfeit adjudication');Outcome:=goOngoing;
     FOnTimeForfeit(Self,AExpired,Outcome,LReason);
+    FGameEndSource:=gesAdjudicator;
   end else Outcome:=FRules.TimeoutOutcome(FPosition,AExpired,LReason);
   FinishWithOutcome(Outcome,LReason);
 end;
@@ -631,6 +637,7 @@ begin
     LogMessage('move received; side=' + SideToString(LSide) + '; move=' + Result);
     if Result = '' then
     begin
+      FGameEndSource:=gesEngine;
       FEngineEndReason := Trim(LEngine.GameEndReason);
       FEngineEndCode := Trim(LEngine.GameEndCode);
       FEngineEndName := Trim(LEngine.EngineName);

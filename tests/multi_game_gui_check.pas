@@ -319,6 +319,7 @@ begin
     Check(Main.FindComponent('MainBoard') is TDraughtsBoardControl,'Draughts board replaces chess view');
     Check(Menu(Main,'Open MCTS annotator').Enabled and (Menu(Main,'Open MCTS annotator').Hint=''),
       'Switch enables draughts features and removes the unavailable hint');
+    Menu(Main,'Open MCTS annotator').Hint:='Not available for remote engines';
     Main.LoadStandaloneFen('W:W32:B27');
     Main.SelectGameVariant(Chess);Pump;
     Check((Pointer(Main.ActiveGameTree)=ChessTree) and (Main.ActiveGameTree.StartingFEN='4k3/8/8/8/8/8/8/R3K3 b - - 0 37'),
@@ -326,6 +327,8 @@ begin
     Main.SelectGameVariant(Draughts);Pump;
     Check((Pointer(Main.ActiveGameTree)=DraughtsTree) and (Main.ActiveGameTree.StartingFEN='W:W32:B27'),
       'Draughts standalone survives switching');
+    Check(Menu(Main,'Open MCTS annotator').Hint='Not available for remote engines',
+      'A control hint sharing the unavailable prefix survives switching');
     Key:=Ord('F');Main.OnKeyDown(Main,Key,[]);Main.SelectGameVariant(Chess);Pump;
     Check(TGameBoardControl(Main.FindComponent('MainBoard')).BoardFlipped,'Shared orientation follows a switch to chess');
     Key:=Ord('F');Main.OnKeyDown(Main,Key,[]);Main.SelectGameVariant(Draughts);Pump;

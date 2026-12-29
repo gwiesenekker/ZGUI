@@ -7,7 +7,7 @@ interface
 uses
   SHA1, uTournamentDatabase, uTournamentWriter, uTournamentConcurrency, uTournamentEvents, uGameInterruption, uLogMenu, uPreferences, FPJSON,uEngineInstances,uTimeForfeit, uTournamentFileLocks,uSprt,uSprtPanel,uTournamentPairResults,
   CheckLst, uGuiLayout, Classes, Contnrs, Controls, ExtCtrls, Forms, Grids, StdCtrls, SysUtils,
-  Menus, Types, uEngineRegistry, uGameSetupTypes, uTournamentGameRecord,
+  Menus, Types, uEngineRegistry, uGameSetupTypes, uTournamentTypes, uTournamentGameRecord,
   uGameGuiProfile,uGamePosition,uGameOrchestrator;
 
 const RefereeStopText='Referee stopped tournament';
@@ -190,6 +190,10 @@ type
       AEdit: TEdit; var ATop: Integer);
     procedure AdjustPairingGridColumnWidths;
     procedure ApplyInvalidatingChange(Sender: TObject);
+    procedure SetRowState(Row:Integer;Value:TTournamentGameState;const Detail:string='');
+    function RowReason(Row:Integer):string;
+    procedure RefreshRow(Row:Integer);
+    procedure ApplyGameResult(Row:Integer;Game:TObject);
     function GameRecord(ARow: Integer): TTournamentGameRecord;
     procedure CaptureGameOptions(Row:Integer; AGame:TObject);
     procedure CaptureTournamentGame(ARunningGame: TTournamentRunningGame;
@@ -203,7 +207,7 @@ type
     procedure SaveWithPublication(LaunchOnly,Delta,Async:Boolean);
     procedure ExportClick(Sender:TObject);
     procedure ClearPairingsClick(Sender: TObject);
-    procedure ClearStaleRunningReasons;
+    procedure ResetWaitingRows;
     procedure AutoSaveTournament(LaunchOnly:Boolean=False;Delta:Boolean=False;Async:Boolean=False);
     procedure NoteSuccessfulSave;
     procedure SaveTournamentSnapshot(const AFileName: string;Delta,Async:Boolean);
@@ -320,6 +324,7 @@ type
     var TestBeforeAppend: TNotifyEvent;
     TestFirstTimestamp:string;
     procedure TestDrainWrites;
+    procedure TestInterruptRow(Row:Integer);
     property TestWritePending:Boolean read WritePending;
     {$ENDIF}
     procedure GameStopped(AGame: TObject;SaveNow:Boolean=True);
@@ -349,7 +354,7 @@ implementation
 uses uEngineInstallation,
   uGameDocumentContext, Dialogs, Graphics, JSONParser, Math, LazFileUtils,
   uGuiDialogs, uMainForm, uRunningGame, uTournamentGridModel, uTournamentModel,
-  uTournamentPairing, uTournamentResults, uTournamentTypes, uTournamentStorage,
+  uTournamentPairing, uTournamentResults, uTournamentStorage,
   uAtomicFile, uTournamentBallot, uGameTreePdn, uDraughtsPdn, LazLoggerBase, uTournamentEngineQueue;
 
 procedure DrawGridText(AGrid: TStringGrid; ACol, ARow: Integer;
@@ -366,7 +371,6 @@ begin
     AGrid.Cells[ACol, ARow]);
 end;
 
-type TTournamentRowState=(rsOther,rsRunning,rsStopping,rsWaiting,rsPreparing,rsClosed);
 const RunningText='Running';
       StoppingText='Stopping';
       WaitingPrefix='Waiting for engine ';
@@ -374,25 +378,6 @@ const RunningText='Running';
       PreparingPrefix='Preparing engine instances';
       ClosedText='Stopped: tournament closed';
       InstanceFailurePrefix='Instance preparation failed: ';
-
-function IsPreparingInstances(const Reason:string):Boolean;
-begin Result:=Pos(PreparingPrefix,Reason)=1;end;
-
-// The grid and saved tournaments share the same Reason column.
-function TournamentRowState(const Reason:string):TTournamentRowState;
-begin
-  if SameText(Trim(Reason),RunningText) then Exit(rsRunning);
-  if SameText(Trim(Reason),StoppingText) then Exit(rsStopping);
-  if SameText(Trim(Reason),ClosedText) then Exit(rsClosed);
-  if IsPreparingInstances(Reason) then Exit(rsPreparing);
-  if (Pos(WaitingPrefix,Reason)=1) or SameText(Trim(Reason),'Waiting for a free engine') then Exit(rsWaiting);
-  Result:=rsOther;
-end;
-
-function TournamentReasonIsTransient(const AReason: string): Boolean;
-begin
-  Result:=TournamentRowState(AReason)<>rsOther;
-end;
 
 const
   TournamentLaunchStaggerMs = 1000;
@@ -422,69 +407,82 @@ function TournamentRuleEndText(const AReason:string):string;
 var Reason:string;
 begin
   Reason:=Trim(AReason);
-  if (Pos(AdjudicatorPrefix,Reason)=1) or (Pos('Annotator ',Reason)=1) or
-    (Pos(AdjudicationFailureText,Reason)=1) then
-    Result:=Reason
-  else if Copy(LowerCase(Reason),1,8)='draw by ' then
+  if Copy(LowerCase(Reason),1,8)='draw by ' then
     Result:='Orchestrator declared '+LowerCase(Copy(Reason,1,1))+Copy(Reason,2,MaxInt)
   else if SameText(Reason,'stalemate') then Result:='Orchestrator declared draw by stalemate'
   else if SameText(Reason,'checkmate') then Result:='Orchestrator declared checkmate'
   else Result:='Orchestrator: '+UpperCase(Copy(Reason,1,1))+Copy(Reason,2,MaxInt);
 end;
 
+function TTournamentDialog.RowReason(Row:Integer):string;
 const RefereePrefix='Referee declared ';
-      // Also recognise older saved descriptions when editing a result.
-      RefereePrefixes:array[0..2] of string=(RefereePrefix,'Referee set result to ','Operator set result to ');
-function TournamentPlayedReason(const AReason:string):string;
-var P:Integer;Prefix:string;
+var R:TTournamentGameRecord;
 begin
-  Result:=Trim(AReason);
-  if SameText(Result,'Manual result') then Exit('');
-  for Prefix in RefereePrefixes do begin
-    if Pos(Prefix,Result)=1 then Exit('');
-    P:=Pos('. '+Prefix,Result);
-    if P>0 then Exit(Copy(Result,1,P-1));
+  R:=GameRecord(Row);
+  if R.CaptureError<>'' then Exit('Capture failed: '+R.CaptureError);
+  case R.State of
+    tgsBye:Result:='Bye';
+    tgsRunning:Result:=RunningText;
+    tgsStopping:begin
+      Result:=R.StatusDetail;
+      if Result='' then Result:=StoppingText;
+    end;
+    tgsClosed:Result:=ClosedText;
+    tgsFinished,tgsInterrupted:Result:=R.PlayedReason;
+    else Result:=R.StatusDetail;
   end;
-end;
-
-function TournamentRefereeReason(const AReason,AResult:string;AFormat:TGameFileFormat):string;
-begin
-  Result:=TournamentPlayedReason(AReason);
+  if R.ManualResult='' then Exit;
   if Result<>'' then Result+='. ';
-  case ParseTournamentResult(AResult,AFormat) of
+  case ParseTournamentResult(R.ManualResult,FProfile.FileFormat) of
     trWhiteWin:Result+=RefereePrefix+'win for White';
     trBlackWin:Result+=RefereePrefix+'win for Black';
     trDraw:Result+=RefereePrefix+'draw';
   else Result+=RefereePrefix+'unfinished game';end;
 end;
 
-procedure ApplyTournamentGameResultToRow(AGrid: TStringGrid; ARow: Integer;
-  AGame: TRunningGame; AFormat:TGameFileFormat);
-var
-  ResultText: string;
+procedure TTournamentDialog.SetRowState(Row:Integer;Value:TTournamentGameState;const Detail:string);
 begin
-  if (AGrid = nil) or (AGame = nil) or (ARow <= 0) or
-    (ARow >= AGrid.RowCount) then
-    Exit;
+  GameRecord(Row).SetState(Value,Detail);
+  FGrid.Cells[TournamentColReason,Row]:=RowReason(Row);
+end;
 
-  ResultText := AGame.ResultText;
-  AGrid.Cells[TournamentColResult, ARow] := ResultText;
+procedure TTournamentDialog.RefreshRow(Row:Integer);
+begin
+  FGrid.Cells[TournamentColResult,Row]:=GameRecord(Row).EffectiveResult;
+  FGrid.Cells[TournamentColReason,Row]:=RowReason(Row);
+end;
+
+function PlayedGameReason(AGame:TRunningGame;AFormat:TGameFileFormat):string;
+var ResultText:string;
+begin
+  ResultText:=AGame.ResultText;
   if AGame.Interruption.Kind=ikCrash then
-    AGrid.Cells[TournamentColReason,ARow]:=AGame.Interruption.Registration+' ('+
+    Result:=AGame.Interruption.Registration+' ('+
       AGame.Interruption.Side+') process exited: '+AGame.Interruption.ExitStatus
   else if AGame.State = gosError then
-    AGrid.Cells[TournamentColReason, ARow] := AGame.LastErrorText
-  else if (AGame.EngineEndReasonText <> '') or (AGame.EngineEndActorText<>'') or
-    (AGame.EngineEndCodeText<>'') then
-    AGrid.Cells[TournamentColReason, ARow] := TournamentEngineEndText(AGame)
+    Result := AGame.LastErrorText
+  else if AGame.GameEndSource=gesEngine then
+    Result:=TournamentEngineEndText(AGame)
+  else if AGame.GameEndSource=gesAdjudicator then
+    Result:=AGame.GameEndReasonText
   else if AGame.GameEndReasonText<>'' then
-    AGrid.Cells[TournamentColReason, ARow] := TournamentRuleEndText(AGame.GameEndReasonText)
+    Result := TournamentRuleEndText(AGame.GameEndReasonText)
   else if ResultText = '*' then
-    AGrid.Cells[TournamentColReason, ARow] := 'Unknown result'
+    Result := 'Unknown result'
   else if ParseTournamentResult(ResultText,AFormat)=trDraw then
-    AGrid.Cells[TournamentColReason, ARow] := 'Draw'
+    Result := 'Draw'
   else
-    AGrid.Cells[TournamentColReason, ARow] := 'Game finished';
+    Result := 'Game finished';
+end;
+
+procedure TTournamentDialog.ApplyGameResult(Row:Integer;Game:TObject);
+var R:TTournamentGameRecord;Reason:string;
+begin
+  R:=GameRecord(Row);
+  Reason:=PlayedGameReason(TRunningGame(Game),FProfile.FileFormat);
+  if (R.PlayedResult='') or (R.PlayedResult='*') then R.SetState(tgsInterrupted,Reason)
+  else R.SetState(tgsFinished,Reason);
+  RefreshRow(Row);
 end;
 
 function TournamentRunningGameFor(AOwner: TComponent;
@@ -1181,7 +1179,7 @@ var Row:Integer;
 begin
   if FInstances<>nil then FInstances.Cancel;
   if FGrid<>nil then for Row:=1 to FGrid.RowCount-1 do
-   if IsPreparingInstances(FGrid.Cells[TournamentColReason,Row]) then FGrid.Cells[TournamentColReason,Row]:='';
+   if (Row<=FGameRecords.Count) and (GameRecord(Row).State=tgsPreparing) then SetRowState(Row,tgsPending);
   LeaveEngineQueue;
   SaveTimerTick(nil);
   // Snapshot before clearing FRunning. Destroy may call BeginShutdown again
@@ -1835,7 +1833,7 @@ begin
       ARunningGame.CaptureError := 'Could not capture finished game: ' + E.Message;
       GameRecord(ARunningGame.Row).RecordCaptureFailure(TRunningGame(AGame).ResultText,
         ARunningGame.CaptureError);
-      FGrid.Cells[TournamentColReason, ARunningGame.Row] := 'Capture failed: ' + ARunningGame.CaptureError;
+      RefreshRow(ARunningGame.Row);
       FRunning := False;
     end;
   end;
@@ -1924,7 +1922,7 @@ var Row:Integer;
 begin
   for Row:=1 to FGrid.RowCount-1 do
     if TournamentGridHasPairingAtRow(FGrid,Row) and GameRecord(Row).HasRecord and
-      not SameText(FGrid.Cells[TournamentColReason,Row],'Bye') then
+      (GameRecord(Row).State<>tgsBye) then
       Output.WriteString(Trim(RenderRow(Row))+LineEnding+LineEnding);
 end;
 
@@ -2208,6 +2206,7 @@ end;
 
 function TTournamentDialog.CreatePairing(out AMessage:string;CommandMode:Boolean):Boolean;
 var
+  PairRow:Integer;
   C:TSprtConfig;
   BlackEngines: TStringList;
   PairingPositions:TStringList;
@@ -2274,9 +2273,14 @@ begin
       FStartingFENEdit.Text:=FBallotPositions[0];
     end;
     ApplyTournamentPairingRoundToGrid(FGrid, PairingRound,FProfile.FileFormat);
-    if FBallotPositions.Count>0 then
-      for I:=0 to High(PairingRound.Pairings) do
-        GameRecord(I+1).StartingFEN:=PairingRound.Pairings[I].StartingFEN;
+    for I:=0 to High(PairingRound.Pairings) do begin
+      PairRow:=FGrid.RowCount-Length(PairingRound.Pairings)+I;
+      if FBallotPositions.Count>0 then GameRecord(PairRow).StartingFEN:=PairingRound.Pairings[I].StartingFEN;
+      if SameText(PairingRound.Pairings[I].Black,'BYE') then begin
+        GameRecord(PairRow).RecordPlayedGame('',TournamentResultText(trWhiteWin,FProfile.FileFormat));
+        SetRowState(PairRow,tgsBye);
+      end;
+    end;
     FAcceptedTournamentSignature := TournamentSignature;
     if FInvalidationPanel <> nil then
       FInvalidationPanel.Visible := False;
@@ -2340,18 +2344,14 @@ begin
 end;
 
 function TTournamentDialog.HasStartedPlay:Boolean;
-var I:Integer;R:TTournamentGameRecord;Reason:string;
+var I:Integer;R:TTournamentGameRecord;
 begin
  Result:=FSprt.Config.HasStarted or (FRunningGames.Count>0);
  if Result then Exit;
  for I:=0 to FGameRecords.Count-1 do begin
   R:=TTournamentGameRecord(FGameRecords[I]);
-  if R.HasRecord or (R.Attempt>1) or (R.StartDate<>'') then Exit(True);
- end;
- for I:=1 to FGrid.RowCount-1 do begin
-  Reason:=FGrid.Cells[TournamentColReason,I];
-  if (TournamentRowState(Reason) in [rsRunning,rsStopping]) or
-    ((Reason<>'') and not TournamentReasonIsTransient(Reason)) then Exit(True);
+  if R.HasRecord or (R.Attempt>1) or (R.StartDate<>'') or
+    (R.State in [tgsRunning,tgsStopping,tgsFinished,tgsInterrupted,tgsInstanceFailure,tgsBye]) then Exit(True);
  end;
 end;
 procedure TTournamentDialog.NoteSprtStarted;
@@ -2506,7 +2506,7 @@ begin
     lrFailed: Inc(Failed);
   end;
   Score:=CandidateScore(Rows[Row-1].Outcome,Rows[Row-1].WhiteKey=Engine1Key);Known:=Score>=0;
-  Reason:=Trim(FGrid.Cells[TournamentColReason,Row]);
+  Reason:=RowReason(Row);
   if (FirstReason='') and (Reason<>'') then FirstReason:=Reason;
   if Known then begin
    Inc(Done);if R.ManualResult<>'' then Inc(Manual);
@@ -2514,7 +2514,7 @@ begin
   end;
   if IsRowRunning(Row) then Inc(ActiveCount)
   else if not Known then
-   if (Reason<>'') and not TournamentReasonIsTransient(Reason) then begin
+   if not R.CanSchedule then begin
     Inc(Unresolved);if AttentionReason='' then AttentionReason:=Reason;
    end else Inc(Pending);
  end;
@@ -2582,14 +2582,13 @@ begin
   AutoSaveTournament;
 end;
 
-procedure TTournamentDialog.ClearStaleRunningReasons;
+procedure TTournamentDialog.ResetWaitingRows;
 var
   Row: Integer;
 begin
   for Row := 1 to FGrid.RowCount - 1 do
-    if TournamentReasonIsTransient(FGrid.Cells[TournamentColReason, Row]) and
-      (not IsRowRunning(Row)) then
-      FGrid.Cells[TournamentColReason, Row] := '';
+    if (Row<=FGameRecords.Count) and (GameRecord(Row).State in [tgsWaiting,tgsPreparing,tgsClosed]) and
+      not IsRowRunning(Row) then SetRowState(Row,tgsPending);
 end;
 
 function TTournamentDialog.HasNonByeResults: Boolean;
@@ -2601,10 +2600,7 @@ begin
   begin
     if not TournamentGridHasPairingAtRow(FGrid, Row) then
       Continue;
-    if TournamentReasonIsTransient(FGrid.Cells[TournamentColReason, Row]) and
-      (not IsRowRunning(Row)) then
-      FGrid.Cells[TournamentColReason, Row] := '';
-    if SameText(Trim(FGrid.Cells[TournamentColReason, Row]), 'Bye') then
+    if GameRecord(Row).State=tgsBye then
       Continue;
     if TournamentResultIsKnown(ParseTournamentResult(
       FGrid.Cells[TournamentColResult, Row],FProfile.FileFormat)) then
@@ -2642,9 +2638,7 @@ begin
         Continue;
       if IsRowRunning(I + 1) then
         Continue;
-      if (Trim(FGrid.Cells[TournamentColReason, I + 1]) <> '') and
-        not TournamentReasonIsTransient(FGrid.Cells[TournamentColReason,I+1]) then
-        Continue;
+      if not GameRecord(I+1).CanSchedule then Continue;
       if not TournamentResultIsKnown(ParseTournamentResult(Results[I],FProfile.FileFormat)) then
         Exit(I + 1);
     end;
@@ -2711,14 +2705,8 @@ begin
     Exit;
   if not TournamentGridHasPairingAtRow(FGrid, ARow) then
     Exit;
-  if TournamentReasonIsTransient(FGrid.Cells[TournamentColReason, ARow]) and
-    (not IsRowRunning(ARow)) then
-    FGrid.Cells[TournamentColReason, ARow] := '';
-  if TournamentResultIsKnown(ParseTournamentResult(
-    FGrid.Cells[TournamentColResult, ARow],FProfile.FileFormat)) then
-    Exit;
-  if Trim(FGrid.Cells[TournamentColReason, ARow]) <> '' then
-    Exit;
+  if not GameRecord(ARow).CanSchedule then Exit;
+  if GameRecord(ARow).State<>tgsPending then SetRowState(ARow,tgsPending);
 
   WhiteEngine := EngineForRow(ARow, True);
   BlackEngine := EngineForRow(ARow, False);
@@ -2738,12 +2726,12 @@ begin
       if Candidate.Kind<>eekDxp then Continue;
       CandidateKeys.Clear;AddEngineReservationKeys(Candidate,CandidateKeys);
       for I:=0 to CandidateKeys.Count-1 do if ABusyEngineKeys.IndexOf(CandidateKeys[I])>=0 then begin
-       FGrid.Cells[TournamentColReason,ARow]:=WaitingPrefix+DisplayNameForEngine(Candidate);Exit;
+       SetRowState(ARow,tgsWaiting,WaitingPrefix+DisplayNameForEngine(Candidate));Exit;
       end;
      end;finally CandidateKeys.Free;end;
     end;
     if not FInstances.Data.Available(WhiteEngine,BlackEngine,ForfeitEngine) then begin
-      FGrid.Cells[TournamentColReason,ARow]:=WaitingPrefix+'instance';Exit;
+      SetRowState(ARow,tgsWaiting,WaitingPrefix+'instance');Exit;
     end;
   end
   else if ABusyEngineKeys <> nil then
@@ -2757,8 +2745,8 @@ begin
           if ABusyEngineKeys.IndexOf(CandidateKeys[I])>=0 then begin
             Description:='';
             if Owner is TMainForm then Description:=TMainForm(Owner).EngineReservationDescription(CandidateKeys[I]);
-            FGrid.Cells[TournamentColReason,ARow]:=WaitingPrefix+DisplayNameForEngine(Candidate);
-            if Description<>'' then FGrid.Cells[TournamentColReason,ARow]:=FGrid.Cells[TournamentColReason,ARow]+', in use by '+Description;
+            if Description<>'' then Description:=', in use by '+Description;
+            SetRowState(ARow,tgsWaiting,WaitingPrefix+DisplayNameForEngine(Candidate)+Description);
             Exit;
           end;
       end;
@@ -2840,7 +2828,7 @@ begin
  View:=Default(TTournamentRecordView);View.Variant:=FVariant;View.Key:=HistoryKey(Row);
  View.Title:=FTournamentNameEdit.Text+' #'+FGrid.Cells[TournamentColGame,Row];
  View.StartingFEN:=StartingFENForRow(Row);View.ResultText:=RecordData.EffectiveResult;
- View.Reason:=FGrid.Cells[TournamentColReason,Row];
+ View.Reason:=RowReason(Row);
  try
   View.TimeControl:=ReadSettings(False);
   View.FixedDepth:=ReadDepth;
@@ -2865,15 +2853,7 @@ begin
   FPublicationPath:=''; // A referee edit requires a full publication even with queued finishes.
   MarkChanged(FGrid.Row);
   GameRecord(FGrid.Row).OverrideResult(AResultText);
-  FGrid.Cells[TournamentColResult, FGrid.Row] := GameRecord(FGrid.Row).EffectiveResult;
-  if GameRecord(FGrid.Row).ManualResult <> '' then
-    FGrid.Cells[TournamentColReason, FGrid.Row] := TournamentRefereeReason(
-      FGrid.Cells[TournamentColReason,FGrid.Row],GameRecord(FGrid.Row).EffectiveResult,FProfile.FileFormat)
-  else begin
-    FGrid.Cells[TournamentColReason,FGrid.Row]:=TournamentPlayedReason(FGrid.Cells[TournamentColReason,FGrid.Row]);
-    if (FGrid.Cells[TournamentColReason,FGrid.Row]='') and (GameRecord(FGrid.Row).PlayedResult<>'') then
-      FGrid.Cells[TournamentColReason,FGrid.Row]:='Played result';
-  end;
+  RefreshRow(FGrid.Row);
   if AResultText='*' then LogEvent('Referee cleared override for game '+IntToStr(FGrid.Row))
   else LogEvent('Referee set game '+IntToStr(FGrid.Row)+' result to '+AResultText);
   UpdateCrossTable;
@@ -2898,8 +2878,7 @@ begin
   FPublicationPath:='';
   MarkChanged(Row);
   GameRecord(Row).Reschedule;
-  FGrid.Cells[TournamentColResult, Row] := '*';
-  FGrid.Cells[TournamentColReason, Row] := '';
+  RefreshRow(Row);
 end;
 
 procedure TTournamentDialog.RescheduleSelectedGame(Sender: TObject);
@@ -3090,17 +3069,12 @@ var
   Ballot:TJSONObject;
   I,First: Integer;
   Events:TJSONArray;
-  State:string;
   NextPdnFileName: string;
   Clock:TTimeControl;
   procedure AddRow(I:Integer);
   begin
       if TournamentGridHasPairingAtRow(FGrid, I) then
       begin
-        // Byes award points without a running game producing a record.
-        if SameText(FGrid.Cells[TournamentColReason, I], 'Bye') and
-          not GameRecord(I).HasRecord then
-          GameRecord(I).RecordPlayedGame('', FGrid.Cells[TournamentColResult, I]);
         EngineForRow(I, True);
         EngineForRow(I, False);
         Game := TJSONObject.Create;
@@ -3110,15 +3084,8 @@ var
         Game.Add('black', FGrid.Cells[TournamentColBlack, I]);
         Game.Add('result', GameRecord(I).EffectiveResult);
         Game.Add('record', GameRecord(I).ToJson);
-        Game.Add('reason', FGrid.Cells[TournamentColReason, I]);
-        if SameText(FGrid.Cells[TournamentColReason,I],'Bye') then State:='bye'
-        else if GameRecord(I).ManualResult<>'' then State:='referee'
-        else if GameRecord(I).EffectiveResult<>'*' then State:='finished'
-        else if IsRowRunning(I) then State:='running'
-        else if (FGrid.Cells[TournamentColReason,I]='') or
-          (TournamentRowState(FGrid.Cells[TournamentColReason,I]) in [rsWaiting,rsPreparing]) then State:='pending'
-        else State:='interrupted';
-        Game.Add('_state',State);
+        Game.Add('reason', RowReason(I));
+        Game.Add('_state',GameRecord(I).DatabaseState);
         Game.Add('_position',I);
         Games.Add(Game);
       end;
@@ -3393,23 +3360,9 @@ begin
           FGrid.Cells[TournamentColGame, Row] := IntToStr(Game.Get('game', Row));
           GameRecord(Row).LoadFromJson(Game);
           if GameRecord(Row).HasRecord and not Data.Get('pdn_owned',False) and
-             not SameText(Game.Get('reason',''),'Bye') then NeedsSave:=True;
-
-          FGrid.Cells[TournamentColResult, Row] := GameRecord(Row).EffectiveResult;
-          if GameRecord(Row).ManualResult <> '' then
-            FGrid.Cells[TournamentColReason, Row] := TournamentRefereeReason(
-              Game.Get('reason',''),GameRecord(Row).EffectiveResult,FProfile.FileFormat)
-          else
-            FGrid.Cells[TournamentColReason, Row] := Game.Get('reason', '');
-          if IsTournamentDatabase(AFileName) and (Game.Get('_state','')='running') then begin
-            FGrid.Cells[TournamentColReason,Row]:='Interrupted before a result was saved';
-            NeedsSave:=True;
-          end;
-          if IsTournamentDatabase(AFileName) and (Game.Get('_state','')='interrupted') and
-            (FGrid.Cells[TournamentColReason,Row]='') then
-            FGrid.Cells[TournamentColReason,Row]:='Interrupted before a result was saved';
-          if GameRecord(Row).CaptureError <> '' then
-            FGrid.Cells[TournamentColReason, Row] := 'Capture failed: ' + GameRecord(Row).CaptureError;
+             (GameRecord(Row).State<>tgsBye) then NeedsSave:=True;
+          if Game.Get('_state','')='running' then NeedsSave:=True;
+          RefreshRow(Row);
         end;
     RefreshParticipantLabels;
     FTournamentId := Data.Get('tournament_id', '');
@@ -3594,7 +3547,7 @@ begin
   if not TournamentGridHasPairingAtRow(FGrid,ARow) then Exit;
   ASetup.WhiteEngine:=EngineForRow(ARow,True);ASetup.BlackEngine:=EngineForRow(ARow,False);
   if (ASetup.WhiteEngine=nil) or (ASetup.BlackEngine=nil) then
-  begin FGrid.Cells[TournamentColReason,ARow]:='Missing engine';Exit;end;
+  begin SetRowState(ARow,tgsInterrupted,'Missing engine');Exit;end;
   ASetup.TournamentGameDescription:=TournamentName+', game '+IntToStr(ARow);
   ASetup.TournamentLabel[gsWhite]:=FGrid.Cells[TournamentColWhite,ARow];
   ASetup.TournamentLabel[gsBlack]:=FGrid.Cells[TournamentColBlack,ARow];
@@ -3715,8 +3668,7 @@ begin
     RefreshRegistrations;
     ReadSettings;MaxConcurrentGames;
     for Row:=1 to FGrid.RowCount-1 do
-      if Copy(FGrid.Cells[TournamentColReason,Row],1,Length(InstanceFailurePrefix))=InstanceFailurePrefix then
-        FGrid.Cells[TournamentColReason,Row]:='';
+      if GameRecord(Row).State=tgsInstanceFailure then SetRowState(Row,tgsPending);
     Eligible:=False;
     for Row:=1 to FGrid.RowCount-1 do
       if IsRowStartable(Row,nil) then Eligible:=True;
@@ -3765,7 +3717,7 @@ var Row:Integer;
 begin
   if FRefereeStopPending or ((not FRunning) and (ActiveRunningGameCount=0)) then Exit;
   if FInstances<>nil then FInstances.Cancel;
-  for Row:=1 to FGrid.RowCount-1 do if IsPreparingInstances(FGrid.Cells[TournamentColReason,Row]) then FGrid.Cells[TournamentColReason,Row]:='';
+  for Row:=1 to FGrid.RowCount-1 do if (Row<=FGameRecords.Count) and (GameRecord(Row).State=tgsPreparing) then SetRowState(Row,tgsPending);
   FRunning:=False;FCloseStopped:=False;FRefereeStopPending:=True;
   LogEvent(RefereeStopText,lsWarning);
   StopRunningGames(True);
@@ -3802,7 +3754,7 @@ begin
       if Game.Lifecycle = rglFinished then
       begin
         CaptureTournamentGame(RunningGame, Game);
-        ApplyTournamentGameResultToRow(FGrid, RunningGame.Row, Game,FProfile.FileFormat);
+        ApplyGameResult(RunningGame.Row,Game);
         LogResult(RunningGame.Row);
         ObserveLaunch(RunningGame,Game);
         RunningGame.Active := False;
@@ -3819,8 +3771,8 @@ begin
         begin
           FGrid.Cells[TournamentColResult, RunningGame.Row] := '*';
           if ByReferee then
-            FGrid.Cells[TournamentColReason,RunningGame.Row]:=AReason
-          else FGrid.Cells[TournamentColReason, RunningGame.Row] := StoppingText;
+            SetRowState(RunningGame.Row,tgsStopping,AReason)
+          else SetRowState(RunningGame.Row,tgsStopping);
         end;
         Continue;
       end;
@@ -3880,28 +3832,19 @@ begin
         (TRunningGame(AGame).Lifecycle = rglFinished) and
         (TRunningGame(AGame).State in [gosGameOver, gosError]) then
       begin
-        ApplyTournamentGameResultToRow(FGrid, RunningGame.Row,
-          TRunningGame(AGame),FProfile.FileFormat);
-        if GameRecord(RunningGame.Row).ManualResult <> '' then
-        begin
-          FGrid.Cells[TournamentColResult, RunningGame.Row] := GameRecord(RunningGame.Row).EffectiveResult;
-          FGrid.Cells[TournamentColReason, RunningGame.Row] := TournamentRefereeReason(
-            FGrid.Cells[TournamentColReason,RunningGame.Row],GameRecord(RunningGame.Row).EffectiveResult,FProfile.FileFormat);
-        end;
-        if GameRecord(RunningGame.Row).CaptureError <> '' then
-          FGrid.Cells[TournamentColReason, RunningGame.Row] := 'Capture failed: ' + GameRecord(RunningGame.Row).CaptureError;
+        ApplyGameResult(RunningGame.Row,AGame);
       end
       else
       begin
         FGrid.Cells[TournamentColResult, RunningGame.Row] := '*';
         if (AGame is TRunningGame) and
           (TRunningGame(AGame).Lifecycle <> rglFinished) then
-          FGrid.Cells[TournamentColReason, RunningGame.Row] := StoppingText
+          SetRowState(RunningGame.Row,tgsStopping)
         else
-          if FCloseStopped then FGrid.Cells[TournamentColReason, RunningGame.Row]:=ClosedText
+          if FCloseStopped then SetRowState(RunningGame.Row,tgsClosed)
           else if RunningGame.RefereeStop then
-            FGrid.Cells[TournamentColReason,RunningGame.Row]:=RefereeStopText
-          else FGrid.Cells[TournamentColReason, RunningGame.Row] := 'Stopped';
+            SetRowState(RunningGame.Row,tgsInterrupted,RefereeStopText)
+          else SetRowState(RunningGame.Row,tgsInterrupted,'Stopped');
       end;
     end;
     if (not (AGame is TRunningGame)) or
@@ -3954,7 +3897,7 @@ begin
   FRunningGames.Add(RunningGame);
   if (GameRecord(ARow).LaunchRetry=lrScheduled) then
     GameRecord(ARow).PlayEvent:=peRetryPending;
-  FGrid.Cells[TournamentColReason, ARow] := RunningText;
+  SetRowState(ARow,tgsRunning);
   LogEvent('Game '+IntToStr(ARow)+' started: '+FGrid.Cells[TournamentColWhite,ARow]+
     ' vs '+FGrid.Cells[TournamentColBlack,ARow]);
   UpdateButtons;
@@ -4039,6 +3982,11 @@ begin
 end;
 
 {$IFDEF GWDGUI_NONINTERACTIVE_TEST}
+procedure TTournamentDialog.TestInterruptRow(Row:Integer);
+begin
+  SetRowState(Row,tgsInterrupted,'Skipped fixture');
+end;
+
 procedure TTournamentDialog.TestDrainWrites;
 begin
   FinishWrite(True);
@@ -4114,7 +4062,7 @@ var Detail,Reason:string;Event:TPlayEvent;R:TTournamentGameRecord;
 begin
   R:=GameRecord(Row);
   Detail:='Game '+IntToStr(Row)+' result '+R.EffectiveResult;
-  Reason:=FGrid.Cells[TournamentColReason,Row];
+  Reason:=RowReason(Row);
   if Reason<>'' then Detail+=' - '+Reason;
   Event:=peNone;
   if R.CaptureError<>'' then Event:=pePlayError
@@ -4144,9 +4092,9 @@ procedure TTournamentDialog.StartFailure(ARow: Integer; const AReason: string);
 begin
   FGrid.Cells[TournamentColResult,ARow]:='*';
   MarkChanged(ARow);
-  FGrid.Cells[TournamentColReason,ARow]:='Could not start: '+AReason;
+  SetRowState(ARow,tgsInterrupted,'Could not start: '+AReason);
   LogResult(ARow);
-  DebugLn(['Tournament row ',ARow,': ',FGrid.Cells[TournamentColReason,ARow]]);
+  DebugLn(['Tournament row ',ARow,': ',RowReason(ARow)]);
   AutoSaveTournament(False,True,True);
 end;
 
@@ -4211,7 +4159,7 @@ begin
   LeaveEngineQueue;
   for I:=1 to FGrid.RowCount-1 do if not IsRowRunning(I) and
     not TournamentResultIsKnown(ParseTournamentResult(FGrid.Cells[TournamentColResult,I],FProfile.FileFormat)) and
-    ((FGrid.Cells[TournamentColReason,I]='') or TournamentReasonIsTransient(FGrid.Cells[TournamentColReason,I])) then FGrid.Cells[TournamentColReason,I]:=Reason;
+    GameRecord(I).CanSchedule then SetRowState(I,tgsPreparing,Reason);
   Exit;
  end;
  repeat
@@ -4222,7 +4170,7 @@ begin
  NewGenerations:=FInstances.Data.Generations;
  if (FInstanceGenerations<>NewGenerations) and HasStartedPlay then FInstanceEvidenceAmended:=True;
  FInstanceGenerations:=NewGenerations;
- for I:=1 to FGrid.RowCount-1 do if IsPreparingInstances(FGrid.Cells[TournamentColReason,I]) then FGrid.Cells[TournamentColReason,I]:='';
+ for I:=1 to FGrid.RowCount-1 do if GameRecord(I).State=tgsPreparing then SetRowState(I,tgsPending);
  Result:=True;
  except on E:Exception do begin
   FInstanceError:=E.Message;FRunning:=False;LeaveEngineQueue;
@@ -4230,8 +4178,8 @@ begin
   for I:=1 to FGrid.RowCount-1 do
    if TournamentGridHasPairingAtRow(FGrid,I) and not IsRowRunning(I) and
       not TournamentResultIsKnown(ParseTournamentResult(FGrid.Cells[TournamentColResult,I],FProfile.FileFormat)) and
-      ((FGrid.Cells[TournamentColReason,I]='') or TournamentReasonIsTransient(FGrid.Cells[TournamentColReason,I])) then
-     FGrid.Cells[TournamentColReason,I]:=InstanceFailurePrefix+FInstanceError;
+      GameRecord(I).CanSchedule then
+     SetRowState(I,tgsInstanceFailure,InstanceFailurePrefix+FInstanceError);
   ReleaseIdleInstances;Result:=False;
  end;end;
 end;
@@ -4358,7 +4306,7 @@ begin
     LeaveEngineQueue;
     Exit;
   end;
-  ClearStaleRunningReasons;
+  ResetWaitingRows;
   StartedAny := False;
   try
     FConcurrency.Configure(MaxConcurrentGames,FAdaptive.Checked);
@@ -4404,10 +4352,9 @@ begin
       Blocker := nil;
       if Queue <> nil then Blocker := Queue.BlockingOwner(Self, Row, BusyEngineKeys);
       if Blocker <> nil then begin
-        FGrid.Cells[TournamentColReason, Row] := AllocationText;
         if Blocker is TTournamentDialog then
-          FGrid.Cells[TournamentColReason, Row] := AllocationText+': '+
-            TTournamentDialog(Blocker).TournamentName+' has waited longer';
+          SetRowState(Row,tgsWaiting,AllocationText+': '+TTournamentDialog(Blocker).TournamentName+' has waited longer')
+        else SetRowState(Row,tgsWaiting,AllocationText);
         Continue;
       end;
       if not GameSetupForRow(Row, Setup) then Continue;
@@ -4487,26 +4434,18 @@ begin
     CaptureTournamentGame(RunningGame, Game);
     if Game.State in [gosGameOver, gosError] then
     begin
-      ApplyTournamentGameResultToRow(FGrid, RunningGame.Row, Game,FProfile.FileFormat);
-      if GameRecord(RunningGame.Row).ManualResult <> '' then
-      begin
-        FGrid.Cells[TournamentColResult, RunningGame.Row] := GameRecord(RunningGame.Row).EffectiveResult;
-        FGrid.Cells[TournamentColReason, RunningGame.Row] := TournamentRefereeReason(
-            FGrid.Cells[TournamentColReason,RunningGame.Row],GameRecord(RunningGame.Row).EffectiveResult,FProfile.FileFormat);
-      end;
-      if GameRecord(RunningGame.Row).CaptureError <> '' then
-        FGrid.Cells[TournamentColReason, RunningGame.Row] := 'Capture failed: ' + GameRecord(RunningGame.Row).CaptureError;
+      ApplyGameResult(RunningGame.Row,Game);
     end
     else if (RunningGame.Row > 0) and (RunningGame.Row < FGrid.RowCount) then
     begin
       FGrid.Cells[TournamentColResult, RunningGame.Row] := '*';
-      if FCloseStopped then FGrid.Cells[TournamentColReason, RunningGame.Row]:=ClosedText
+      if FCloseStopped then SetRowState(RunningGame.Row,tgsClosed)
       else if RunningGame.RefereeStop then
-        FGrid.Cells[TournamentColReason,RunningGame.Row]:=RefereeStopText
-      else if TournamentRowState(FGrid.Cells[TournamentColReason,RunningGame.Row])=rsStopping then
-        FGrid.Cells[TournamentColReason, RunningGame.Row] := 'Stopped'
+        SetRowState(RunningGame.Row,tgsInterrupted,RefereeStopText)
+      else if GameRecord(RunningGame.Row).State=tgsStopping then
+        SetRowState(RunningGame.Row,tgsInterrupted,'Stopped')
       else
-        FGrid.Cells[TournamentColReason, RunningGame.Row] := 'Unknown result';
+        SetRowState(RunningGame.Row,tgsInterrupted,'Unknown result');
     end;
     LogResult(RunningGame.Row,FCloseStopped and not (Game.State in [gosGameOver,gosError]));
     ObserveLaunch(RunningGame,Game);
