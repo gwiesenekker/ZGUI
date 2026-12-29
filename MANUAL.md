@@ -1,6 +1,6 @@
 # ZGUI User Manual
 
-Updated 25 December 2026.
+Updated 29 December 2026.
 
 ZGUI plays, analyses and stores orthodox chess and international 10×10 draughts.
 Chess uses UCI engines and PGN files; draughts uses Hub/DXP engines and PDN files.
@@ -1218,8 +1218,9 @@ within that run; engine-written learning/experience state can accumulate in each
 instance and is discarded when that run ends. Disable engine learning/experience
 for comparisons that require a fixed engine state. Settings snapshots and source
 file metadata identify generations; saved tournaments contain those fingerprints,
-not private directories or an installation archive. These files use storage
-version 6; older files remain readable, while older ZGUI builds reject version 6.
+not private directories or an installation archive. JSON exports with instance
+fingerprints use storage version 6 or later. This number is separate from the
+SQLite schema version.
 
 The engine must support relocation. Selected INI/config files must be inside
 its directory and are rebound to the copy. Undeclared filesystem links are
@@ -1347,7 +1348,10 @@ A referee result edit retains the original reason and appends, for example,
 The same wording applies to both games: **Referee declared win for White**,
 **Referee declared win for Black**, or **Referee declared draw**. With no original
 reason, only the declaration is shown. Further edits replace that declaration.
-Clearing the override with `*` restores the played result and its reason.
+Clearing the override with `*` restores the played result and its reason,
+even after saving and reopening the tournament. ZGUI stores the original
+reason separately from the referee decision. The wording in the **Reason**
+column does not determine whether a game can start again.
 Older numeric “Operator set result to …” annotations are recognized on loading.
 Use **Reschedule selected game** to clear a game's result and make it pending again.
 
@@ -1472,7 +1476,8 @@ asserting an independently verified rule cause.
 | Clocks | **Orchestrator: Flag fell for white/black**, optionally with **engine move deadline expired** or **idle move deadline expired**. A chess timeout draw adds **opponent has insufficient mating material**. |
 | Engine reports | **Name (White/Black) claimed draw**, **claimed win**, **resigned**, or **ended game**, with raw **DXP reason N** when provided. Unrecognized details are preserved. A fallback can say **Engine ended game** with side or no-move information. |
 | Referee actions | **Referee stopped tournament**; **Referee declared win for White/Black**; **Referee declared draw**. A declaration follows the original cause when present. |
-| Closing | **Stopped: tournament closed**. |
+| Closing | **Stopped: tournament closed**. Click **Play** after loading to start this game again. |
+| Crash recovery | **Interrupted before a result was saved**. Check the game and use **Reschedule selected game** to replay it. |
 | Scheduling | **Running**, **Waiting for engine Name**, optionally **in use by …**, **Waiting for engine allocation**, optionally naming a tournament, **Stopping**, **Stopped**, or a blank pending row. |
 | Configuration / failures | **Missing engine**, **Could not start: …**, **Capture failed: …**, or the actual runtime diagnostic, for example an unexpected process exit. Details are open-ended. |
 | Fixed-depth timeout | **Orchestrator: Fixed-depth search timeout for GWD (white) after 120 s**. The result remains `*`. |
@@ -1488,6 +1493,12 @@ with only two engines, their SB totals are equal; use Points to read the match
 score.
 
 ### 7.4 Saving and loading tournaments
+
+**Upgrading from 1.4.** Use **Load…** to import an existing tournament JSON
+file. ZGUI keeps the original and saves ongoing play in a SQLite tournament
+file (`.zgt`). On Windows, install a thread-safe `sqlite3.dll` beside
+`zgui.exe`. ZGUI 1.4 cannot open a `.zgt` file. To share the games with
+someone using 1.4, export PGN for chess or PDN for draughts.
 
 - **Save…** and **Load…** are disabled while this tab is running or stopping.
   Other tournament tabs can continue running while an idle tab loads a file.
@@ -1509,7 +1520,7 @@ Before a file is chosen, recovery files live in the per-user application
 configuration directory. Save errors appear in the tournament title and pause
 scheduling so the error can be resolved without losing results.
 
-Closing a tab (its X or **Close tournament**) offers **Save / Discard / Cancel**
+Closing a tab with **Close tournament** (or its X where available) offers **Save / Discard / Cancel**
 and warns that its running tournament will stop. Save chooses a file, then stops
 and captures the games before writing the final state. Discard stops and closes
 without an explicit save; existing recovery and published files remain. Cancel,
@@ -1520,10 +1531,20 @@ Closing the Tournaments window applies this to every tab. All choices and save
 locations are collected before any tournament is stopped; cancelling any prompt
 leaves them all open. Minimize keeps tournaments running. Closing ZGUI also
 protects every tournament. There are no hidden tournament sessions after closing.
+On exit, ZGUI captures running games before the final save. Clearing Game
+History during shutdown leaves unchanged, finalized tournaments on disk
+without rewriting them.
 
-Close-stopped games retain result `*` and reason **Stopped: tournament closed**.
-Explicitly loading their JSON and clicking Play resumes stopped/unplayed rows;
-completed results remain. Discarded files are not offered for automatic resume.
+**Resume a saved tournament.** Open **Tournaments**, click **Load…**, select
+the `.zgt` file and click **Play**. ZGUI does not automatically reopen the
+tournament when you restart the application.
+
+| What happened before saving | What happens when you click Play |
+|---|---|
+| A game was pending, preparing or waiting for an engine | It remains eligible to start. |
+| Closing the tournament stopped a game | **Stopped: tournament closed** rows start again from their scheduled opening. |
+| You clicked **Stop**, a game failed during play or a crash interrupted a saved running game | The result stays `*` for review. Set a result or use **Reschedule selected game** before playing it again. |
+| A game finished or received a referee result | The result is preserved. |
 
 ### 7.5 Chess tournament details
 
@@ -1621,9 +1642,9 @@ in engine selection; changing it can change the identity. Renaming the tournamen
 does not. Changing identity fields can leave older rows showing **Missing engine**;
 restore the earlier engine configuration to resume those rows.
 
-Saved UCI option values do not form part of these identity keys and are not frozen
-in each tournament record. Resumed or replayed games use the matching
-registration's current options. Keep a copy of the engine configuration used for
+ZGUI records reportable UCI option values for comparison (section 7.2).
+They do not form part of the engine identity key. Resumed or replayed games
+use the matching registration's current options. Keep a copy of the engine configuration used for
 a comparison, and avoid changing it during a fixed match or SPRT experiment.
 
 **Live game file.** As games finish, ZGUI appends them to a companion
@@ -1636,9 +1657,19 @@ closing the tab. Loading repairs missing or stale publications. If ZGUI
 detects an external edit, it preserves that file and chooses another name.
 
 **Export a copy.** Right-click the games grid and choose **Export tournament...**.
-Choose PGN or PDN for the current game records in pairing order, or JSON for
-the full tournament snapshot. Use a new filename. Exporting leaves the live
+Choose a new filename. Exporting waits for pending writes and leaves the live
 database and companion file in place.
+
+- Choose **Games** for a chess `.pgn` or draughts `.pdn` in pairing order.
+  The export includes the current attempts and omits byes.
+- Choose **Tournament JSON** for a snapshot of the tournament, including
+  settings, game records, earlier attempts and the log. Loading the JSON
+  follows the import procedure above. Keep the `.zgt` file for ongoing play.
+
+In a JSON export, each game's `reason` is the displayed explanation.
+New records keep `record.row_state` and `record.played_reason` separately.
+`record.manual_result` holds the referee override, if any. Older files
+can lack these fields. For live progress, use `query_tournament` (section 11).
 
 ### Time forfeit adjudication
 
@@ -2205,8 +2236,9 @@ supplies the engines, time control, concurrency, pairing and any embedded openin
 ballot; the original ballot file is not needed. Configure these in the GUI and
 save the tournament before launching it this way.
 
-This continues eligible unplayed games. Completed results and referee decisions
-are preserved; stopped or failed games require the existing Reschedule action.
+This starts pending games and those previously stopped by closing the
+tournament. Completed results and referee decisions are preserved.
+For referee stops and interrupted games, follow the replay steps in section 7.4.
 An already-running tournament in the same window is selected without starting it
 twice. The main board selects the tournament's game once. Later background games
 follow the Game History rule: automatically switch only when the previously
@@ -2286,6 +2318,11 @@ run_tournament engine1="GWD candidate" engine2="GWD baseline" ballot="ballot2.fe
 This interactive `run_tournament` form creates a match. The separate one-shot
 startup form `zgui run_tournament file="saved.zgt"` opens a saved event. Do not
 combine that startup command with `--cli`.
+
+The `run_tournament` reply includes the session-local `tournament` number,
+the persistent `uuid` and the path to the `.zgt` database in `file`.
+Keep the path if you may need to reopen the tournament after restarting ZGUI.
+An interactive ID only works in the process that issued it.
 
 `query_tournament` reads the current event without changing its board or saved
 files. Wins, draws and losses are from **engine1's perspective**, regardless of its
@@ -2478,6 +2515,16 @@ Save this reply. For a complete match, verify `state` is `completed`,
 `finalized` is still true, `storage_error` is empty, `games_completed` is 158
 and `pairs_completed` is 79. Scores are from the candidate's perspective.
 A stopped match can be finalized with unresolved games.
+
+For this draughts match, use new filenames to save both copies before exiting.
+
+```text
+export_tournament id=1 format=pdn file="comparison.pdn"
+export_tournament id=1 format=json file="comparison.json"
+```
+
+For chess use `format=pgn file="comparison.pgn"`. Check each reply for
+`"status":"OK"`. The export is a snapshot taken when the command runs.
 
 Once all tournaments are idle, enter the last command.
 
@@ -2735,7 +2782,8 @@ if reply["status"] == "ERROR":
 ```
 
 A successful query can report a failed tournament. In that case `status`
-is `"OK"` because the query succeeded, and `state` is `"error"`.
+is `"OK"` because the query succeeded, and `state` is `"error"`. A log-only
+write failure can leave `state` unchanged. Always check `storage_error`.
 
 These examples show one session with two Hub engines. Engine keys
 are shortened for readability. Use the actual IDs or full keys
@@ -2857,6 +2905,8 @@ before testing. Register two available engines for the same game through
    `wins`, `draws` and `losses`. Results are from engine1's perspective. After
    both games finish with known results, expect two completed games and one
    completed pair. Unresolved `*` results do not count as completed.
+   Check that `storage_error` stays empty and keep polling until
+   `finalized` is true. At that point `storage_pending` should be false.
 
 5. To test an opening ballot, use an existing file and suitable engine IDs:
 
@@ -2877,9 +2927,11 @@ before testing. Register two available engines for the same game through
      with another match as well.
    - Open Preferences and issue a command. Expect `status` set to `"ERROR"` with code `BUSY`.
      Close Preferences and retry successfully.
-   - Press **Ctrl+Z**, then Enter in the CLI console. Input should end while
-     the GUI and its tournaments remain open.
-   - Close ZGUI through its GUI and check the normal save/discard/cancel handling.
+   - Once the CLI matches have finalized, close any GUI-created tournaments
+     and editors. Enter `shutdown`. Expect an `"OK"` reply with
+     `"state":"shutting_down"`, followed by application exit.
+   - In a fresh `--cli` session, press **Ctrl+Z**, then Enter in the CLI
+     console. Input should end while the GUI stays open. Close ZGUI normally.
 
 7. Test pipes from **cmd.exe**, in the ZGUI directory:
 
@@ -2988,8 +3040,9 @@ Place it beside `zgui.exe` so ZGUI can find it without relying on another progra
 installation or PATH. Building ZGUI does not copy this library into the folder.
 The SQLite command-line program `sqlite3.exe` is not a replacement for the DLL.
 
-ZGUI checks for SQLite on normal GUI startup. An interactive match request
-reports a storage error if the library cannot load. Test a tournament and
+ZGUI checks for SQLite on normal GUI startup. Tournaments need a thread-safe
+build of the DLL. If ZGUI cannot load the library or verify thread support,
+an interactive match request returns `STORAGE`. Test a tournament and
 **Create database** on Windows before distributing an installation.
 If it already works with no DLL in the ZGUI folder, the library is being found
 elsewhere on that computer. With a database open, PowerShell can show its location:

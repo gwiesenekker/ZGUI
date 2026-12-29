@@ -4,6 +4,9 @@ ZGUI changes, newest first, starting from the GWDGUI 3.4 baseline.
 
 ## Unreleased
 
+- Updated the offline manual with steps for upgrading from 1.4, resuming
+  interrupted tournaments and exporting games before CLI shutdown.
+
 - The GUI test runner reports each check’s elapsed time and identifies
   timeouts by name and limit. The tournament tab check now has a 200-second
   outer timeout. Its internal deadlines and fairness checks are unchanged.
