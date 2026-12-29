@@ -1,6 +1,6 @@
 program interactive_cli_gui_check;
 {$mode objfpc}{$H+}
-uses {$IFDEF UNIX}cthreads,{$ENDIF} uGameRunnerThread,uGameOrchestrator,uAnalyzerRunnerThread,uEngineInstances,uEngineInstallationFixture, uCliProtocolOutput,Interfaces,SynEdit,Forms,Classes,SysUtils,Controls,StdCtrls,
+uses {$IFDEF UNIX}cthreads,{$ENDIF} uTournamentFixture, uGameRunnerThread,uGameOrchestrator,uAnalyzerRunnerThread,uEngineInstances,uEngineInstallationFixture, uCliProtocolOutput,Interfaces,SynEdit,Forms,Classes,SysUtils,Controls,StdCtrls,
  ExtCtrls,Grids,Dialogs,Menus,uEnginesDialog,FPJSON,JSONParser,uMainForm,uSprtPanel,uSprt,uTournamentDialog,uTournamentHostForm,
  uTournamentEngineQueue,uTournamentStorage,uGamePosition,uChessPosition,uDraughtsPosition,uGameGuiProfile,
  uEngineRegistry,uEngineParamsJson,uGameSetupTypes,uDraughtsHubEngine,uChessUciEngine,uGuiDialogs,
@@ -328,7 +328,7 @@ begin
       Item.Add('timestamp','2026-12-25 01:02:03.004');
       Item.Add('severity','warning');Item.Add('message','Past event '+IntToStr(I));
     end;
-    WriteTextFileAtomically(D.SaveFileName,J.AsJSON);
+    WriteTournamentFixture(D.SaveFileName,J.AsJSON);
   finally J.Free;end;
   D.LoadTournamentFromFile(D.SaveFileName);
   Events:=TSynEdit(D.FindComponent('TournamentEventLog'));
@@ -876,7 +876,7 @@ begin
    Check((J.Get('games_completed',0)=10) and (J.Get('pairs_completed',0)=5),'All copies contribute to the same five opening pairs');
    PairText:=TJSONArray(J.Find('pairs')).AsJSON;SprtText:=TJSONObject(J.Find('sprt')).AsJSON;
   finally J.Free;end;
-  Ballot.LoadFromFile(SavedName);Snapshot:=TJSONObject(GetJSON(Ballot.Text));
+  Ballot.Text:=TournamentText(SavedName);Snapshot:=TJSONObject(GetJSON(Ballot.Text));
   try
    Check(Snapshot.Find('instance_generations')<>nil,'Save persists logical configuration generations');
    Check(not Snapshot.Get('adaptive_concurrency',True),'Save persists fixed concurrency');
@@ -944,14 +944,14 @@ begin
   end;
   L:=TStringList.Create;
   try
-   Name:=D.SaveFileName;L.LoadFromFile(Name);Before:=L.Text;
+   Name:=D.SaveFileName;L.Text:=TournamentText(Name);Before:=L.Text;
    J:=Response('query_tournament id='+IntToStr(Id),'OK');
    try Check(J.Get('games_completed',0)=25,'25 resolved games');Check(J.Get('pairs_completed',0)=12,'Only 12 complete opening pairs');
     Check((J.Get('wins',0)=1) and (J.Get('draws',0)=23) and (J.Get('losses',0)=1),'Results follow engine1 perspective, including both colours and both formats');
    finally J.Free;end;
-   L.LoadFromFile(Name);Check(L.Text=Before,'Query does not save/change document');
+   L.Text:=TournamentText(Name);Check(L.Text=Before,'Query does not save/change document');
    J:=Response('stop_tournament id='+IntToStr(Id),'OK');J.Free;
-   L.LoadFromFile(Name);Check(L.Text=Before,'Repeated Stop leaves stopped results and file unchanged');
+   L.Text:=TournamentText(Name);Check(L.Text=Before,'Repeated Stop leaves stopped results and file unchanged');
    PairDetails(Id,D,V,A);
    Check(RenameFile(Name,Name+'.backup'),'Preserve tournament before blocking save');
    try
@@ -972,7 +972,7 @@ begin
    Grid.Row:=1;D.RescheduleSelectedGame(nil);
    J:=Response('query_tournament id='+IntToStr(Id),'OK');
    try Check((J.Get('games_completed',0)=24) and (J.Get('pairs_completed',0)=11),'Counts decrease after GUI reschedule');finally J.Free;end;
-   L.LoadFromFile(Name);Before:=L.Text;
+   L.Text:=TournamentText(Name);Before:=L.Text;
    J:=Response('query_tournament id='+IntToStr(Id)+' pairs=true','OK');
    try
     Check((PairScores(J,0).Items[0].JSONType=jtNull) and
@@ -980,14 +980,14 @@ begin
       'Earlier incomplete pairs stay ahead of later completed pairs');
     PairText:=TJSONArray(J.Find('pairs')).AsJSON;
    finally J.Free;end;
-   L.LoadFromFile(Name);Check(L.Text=Before,'Detailed query does not save/change file');
+   L.Text:=TournamentText(Name);Check(L.Text=Before,'Detailed query does not save/change file');
    D.LoadTournamentFromFile(Name);
    J:=Response('query_tournament id='+IntToStr(Id)+' pairs=true','OK');
    try Check(TJSONArray(J.Find('pairs')).AsJSON=PairText,'Reloading the same saved event reconstructs pair results');finally J.Free;end;
    Doc:=ReadTournamentDocument(Name,GameGuiProfileFor(V).FileFormat);
    try
     Obj:=TJSONObject(TJSONArray(Doc.Find('games')).Objects[0].Find('record'));
-    Obj.Strings['capture_error']:='Injected capture failure';L.Text:=Doc.AsJSON;L.SaveToFile(Name);
+    Obj.Strings['capture_error']:='Injected capture failure';WriteTournamentFixture(Name,Doc.AsJSON);
    finally Doc.Free;end;
    D.LoadTournamentFromFile(Name);
    J:=Response('query_tournament id='+IntToStr(Id),'OK');
@@ -998,7 +998,7 @@ begin
    Doc:=ReadTournamentDocument(Name,GameGuiProfileFor(V).FileFormat);
    try
      Obj:=TJSONObject(TJSONArray(Doc.Find('games')).Objects[0].Find('record'));
-     Obj.Strings['black_engine_key']:=Obj.Get('white_engine_key','');L.Text:=Doc.AsJSON;L.SaveToFile(Name);
+     Obj.Strings['black_engine_key']:=Obj.Get('white_engine_key','');WriteTournamentFixture(Name,Doc.AsJSON);
    finally Doc.Free;end;
    D.LoadTournamentFromFile(Name);Error('query_tournament id='+IntToStr(Id),'MATCH_CHANGED');
    Error('query_tournament id='+IntToStr(Id)+' pairs=true','MATCH_CHANGED');

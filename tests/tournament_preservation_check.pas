@@ -4,7 +4,7 @@ program tournament_preservation_check;
   {$FATAL Build this test with its .lpi project to enable noninteractive dialogs}
 {$ENDIF}
 uses
-  {$IFDEF UNIX}cthreads,{$ENDIF} uEngineInstallationFixture,
+  {$IFDEF UNIX}cthreads,{$ENDIF} uTournamentFixture, uEngineInstallationFixture,
   Interfaces,SynEdit, Forms, StrUtils, Classes, SysUtils, StdCtrls, Grids, ExtCtrls, CheckLst, Controls, FPJSON, JSONParser, uGuiDialogs,
   uEngineRegistry, uTournamentStorage, uTournamentDialog, uTournamentGridModel, uMainForm, uRunningGame, uGameSetupTypes,
   uGameOrchestrator, uGameTreeActor, uGameTreeBuilder, uDraughtsPdn, uDraughtsPosition, uDraughtsHubEngine, uDraughtsDxpEngine, uGamePosition;
@@ -48,7 +48,7 @@ begin
     Lines.Text := '{"tournament_name":"' + Name + '","games":[' +
       '{"game":1,"round":1,"white":"White","black":"Black",' +
       '"result":"*","reason":""}]}';
-    Lines.SaveToFile(FileName);
+    if ExtractFileExt(FileName)='.zgt' then WriteTournamentFixture(FileName,Lines.Text) else Lines.SaveToFile(FileName);
   finally
     Lines.Free;
   end;
@@ -190,19 +190,19 @@ begin
     Dialog.FailCapture := True; Dialog.GameStopped(Game);
     Check(Dialog.StorageError = '', 'capture failure is row data, not a global storage failure');
     Grid.Row := 2; Dialog.SetSelectedResult('1-1');
-    Dialog.SaveTournamentToFile(Fixture + '.saved');
-    Reloaded.LoadTournamentFromFile(Fixture + '.saved');
+    Dialog.SaveTournamentToFile(Fixture + '.saved.zgt');
+    Reloaded.LoadTournamentFromFile(Fixture + '.saved.zgt');
     Check(TStringGrid(Reloaded.FindComponent('TournamentPairings')).Cells[TournamentColResult, 2] = '1-1',
       'other results remain editable and durable while a capture is pending');
-    Data := ReadTournamentDocument(Fixture + '.saved');
+    Data := ReadTournamentDocument(Fixture + '.saved.zgt');
     try Check(Pos('capture_error', Data.AsJSON) > 0, 'capture diagnostic is persisted explicitly');
     finally Data.Free; end;
     Dialog.GameRemoved(Game); FreeAndNil(Game);
-    Dialog.SaveTournamentToFile(Fixture + '.after-removal');
+    Dialog.SaveTournamentToFile(Fixture + '.after-removal.zgt');
     Grid.Row := 1; Dialog.RescheduleSelectedGame(nil);
     Check((Grid.Cells[TournamentColResult, 1] = '*') and (Grid.Cells[TournamentColReason, 1] = ''),
       'failed capture row can be rescheduled after its live game is removed');
-    Dialog.SaveTournamentToFile(Fixture + '.rescheduled');
+    Dialog.SaveTournamentToFile(Fixture + '.rescheduled.zgt');
   finally Game.Free; Reloaded.Free; Dialog.Free; end;
 end;
 
@@ -275,8 +275,8 @@ begin
   try
     Dialog.LoadTournamentFromFile(Fixture);
     Dialog.SetSelectedResult('1-1');
-    Dialog.SaveTournamentToFile(Fixture + '.before');
-    Before.LoadFromFile(Fixture + '.before');
+    Dialog.SaveTournamentToFile(Fixture + '.before.zgt');
+    Before.Text:=TournamentText(Fixture + '.before.zgt');
     for I := Low(InvalidDocuments) to High(InvalidDocuments) do
     begin
       Bad.Text := InvalidDocuments[I];
@@ -289,8 +289,8 @@ begin
           Raised := True;
       end;
       Check(Raised, 'malformed tournament must be rejected');
-      Dialog.SaveTournamentToFile(Fixture + '.after');
-      After.LoadFromFile(Fixture + '.after');
+      Dialog.SaveTournamentToFile(Fixture + '.before.zgt');
+      After.Text:=TournamentText(Fixture + '.before.zgt');
       Check(After.Text = Before.Text,
         'failed load must preserve all current settings and results');
     end;
@@ -299,8 +299,7 @@ begin
     Fen.Text := 'B:W31-50:B1-20';
     Check(Panel.Visible, 'failed load must not leave change tracking disabled');
   finally
-    DeleteFile(Fixture + '.before');
-    DeleteFile(Fixture + '.after');
+    DeleteFile(Fixture + '.before.zgt');
     DeleteFile(Fixture + '.bad');
     Bad.Free;
     After.Free;
@@ -330,7 +329,7 @@ begin
     Name.Text := 'Renamed tournament';
     Dialog.SetSelectedResult('1-1');
     Check(Dialog.PdnFileName = OriginalPdn, 'renaming must not redirect game records');
-    Lines.LoadFromFile(Fixture);
+    Lines.Text:=TournamentText(Fixture);
     Data := GetJSON(Lines.Text);
     try
       Check(TJSONObject(Data).Get('tournament_id', '') <> '', 'autosave must retain identity');
@@ -376,7 +375,8 @@ procedure CheckUnsavedTournamentGetsRecoveryFile;
 var
   Dialog: TTournamentDialog;
   Grid: TStringGrid;
-  RecoveryFile: string;
+  RecoveryFile,Stem,Stamp: string;
+  Second:TTournamentDialog;
 begin
   Dialog := TTournamentDialog.Create(nil,DefaultGameVariant);
   RecoveryFile := '';
@@ -389,6 +389,23 @@ begin
       'a tournament without a chosen filename must autosave a recovery file');
     Check(Pos(IncludeTrailingPathDelimiter(GetAppConfigDir(False)), RecoveryFile) = 1,
       'recovery files must use the application config directory');
+    Stem:=ChangeFileExt(ExtractFileName(RecoveryFile),'');
+    Stamp:=RightStr(Stem,26);
+    Check((ExtractFileExt(RecoveryFile)='.zgt') and (Length(Stamp)=26) and
+      (Stamp[11]='_') and (Stamp[20]='.') and (StrToIntDef(RightStr(Stamp,6),-1)>=0),
+      'Recovery name includes a sortable date and six fractional digits');
+    Second:=TTournamentDialog.Create(nil,DefaultGameVariant);
+    try
+      Second.TestFirstTimestamp:=Stamp;
+      Grid:=TStringGrid(Second.FindComponent('TournamentPairings'));
+      AddTournamentPairingRow(Grid,'White','Black',1);
+      Second.SetSelectedResult('2-0');
+      Check((Second.TournamentName=Dialog.TournamentName) and
+        (Second.SaveFileName<>RecoveryFile) and FileExists(Second.SaveFileName) and
+        (Second.TournamentIdentity<>Dialog.TournamentIdentity),
+        'Same-name timestamp collision retries with independent storage');
+      DeleteFile(Second.SaveFileName);DeleteFile(Second.PdnFileName);
+    finally Second.Free;end;
   finally
     Dialog.Free;
     DeleteFile(RecoveryFile);
@@ -472,7 +489,7 @@ begin
     CompleteGame(Second, '0-2');
     Dialog.GameStopped(Second);
     CheckPdnResult(PdnPath, '0-2', '2');
-    Lines.LoadFromFile(Fixture);
+    Lines.Text:=TournamentText(Fixture);
     Data := TJSONObject(GetJSON(Lines.Text));
     try
       GameData := TJSONObject(TJSONArray(Data.Find('games'))[0]);
@@ -554,13 +571,14 @@ procedure CheckLegacyPdnIsPreserved(const Fixture: string);
 var
   Dialog: TTournamentDialog;
   Lines: TStringList;
-  LegacyPath: string;
+  LegacyPath,Original: string;
 begin
   WriteFixture(Fixture, 'Legacy preservation');
   LegacyPath := ChangeFileExt(Fixture, '.pdn');
   Lines := TStringList.Create;
   Dialog := TTournamentDialog.Create(nil,DefaultGameVariant);
   try
+    Lines.LoadFromFile(Fixture);Original:=Lines.Text;
     Lines.Text := 'Original unlinked archive: keep exactly';
     Lines.SaveToFile(LegacyPath);
     Dialog.LoadTournamentFromFile(Fixture);
@@ -568,6 +586,9 @@ begin
       'legacy archives without persistent records must not be overwritten');
     Dialog.SetSelectedResult('1-1');
     CheckPdnResult(Dialog.PdnFileName, '1-1', '1');
+    Lines.LoadFromFile(Fixture);
+    Check((Original=Lines.Text) and (ExtractFileExt(Dialog.SaveFileName)='.zgt') and
+      FileExists(Dialog.SaveFileName),'Imported JSON survives subsequent edits');
     Lines.LoadFromFile(LegacyPath);
     Check(Trim(Lines.Text) = 'Original unlinked archive: keep exactly',
       'migration must preserve the older PDN file');
@@ -581,6 +602,7 @@ function FileContents(const FileName: string): string;
 var
   Stream: TFileStream;
 begin
+  if ExtractFileExt(FileName)='.zgt' then Exit(TournamentText(FileName));
   Stream := TFileStream.Create(FileName, fmOpenRead or fmShareDenyNone);
   try
     SetLength(Result, Stream.Size);
@@ -594,7 +616,7 @@ function TournamentId(const FileName: string): string;
 var
   Data: TJSONObject;
 begin
-  Data := TJSONObject(GetJSON(FileContents(FileName)));
+  Data := ReadTournamentDocument(FileName);
   try
     Result := Data.Get('tournament_id', '');
   finally
@@ -744,7 +766,7 @@ begin
     Engines.Items.Add('Engine B');
     Engines.Checked[0] := True;
     Engines.Checked[1] := True;
-    Check(RenameFile(Fixture, Fixture + '.saved'), 'prepare reset save failure');
+    Check(RenameFile(Fixture, Fixture + '.saved.zgt'), 'prepare reset save failure');
     Check(CreateDir(Fixture), 'block reset save destination');
     Dialog.SetSelectedResult('1-1');
     Check(Dialog.StorageError <> '', 'unsaved result must report save error');
@@ -760,7 +782,7 @@ begin
         'direct reset actions must also retain the only in-memory result after a save failure');
     end;
     RemoveDir(Fixture);
-    Check(RenameFile(Fixture + '.saved', Fixture), 'restore reset save destination');
+    Check(RenameFile(Fixture + '.saved.zgt', Fixture), 'restore reset save destination');
     // Revert the pending edit before recovering the original tournament save.
     TEdit(Dialog.FindComponent('TournamentStartingFEN')).Text := 'W:W31-50:B1-20';
     Dialog.SaveTournamentToFile(Fixture);
@@ -775,7 +797,7 @@ begin
       (FileContents(Fixture) = Saved), 'reset after recovery must retain the saved result');
   finally
     if DirectoryExists(Fixture) then RemoveDir(Fixture);
-    if FileExists(Fixture + '.saved') then RenameFile(Fixture + '.saved', Fixture);
+    if FileExists(Fixture + '.saved.zgt') then RenameFile(Fixture + '.saved.zgt', Fixture);
     Dialog.Free;
   end;
 end;
@@ -814,6 +836,7 @@ procedure WriteContents(const FileName, Text: string);
 var
   Stream: TFileStream;
 begin
+  if ExtractFileExt(FileName)='.zgt' then begin WriteTournamentFixture(FileName,Text);Exit;end;
   Stream := TFileStream.Create(FileName, fmCreate);
   try
     if Text <> '' then Stream.WriteBuffer(Text[1], Length(Text));
@@ -843,7 +866,7 @@ begin
     Saved := FileContents(OldJson);
     Failed := False;
     try
-      Dialog.SaveTournamentToFile(Target + '/missing/file.json');
+      Dialog.SaveTournamentToFile(Target + '/missing/file.zgt');
     except
       on E: Exception do Failed := True;
     end;
@@ -864,8 +887,9 @@ begin
     Check((Reloaded.StorageError = '') and (Reloaded.PdnFileName = NewPdn) and
       (TStringGrid(Reloaded.FindComponent('TournamentPairings')).Cells[TournamentColResult, 1] = '1-1'),
       'named save must recover result and relocated projection');
-    Dialog.SaveTournamentToFile(Target + '.copy.json');
-    Check(Dialog.PdnFileName = NewPdn, 'later Save As must retain an established non-recovery PDN');
+    Dialog.SaveTournamentToFile(Target + '.copy.zgt');
+    Check((Dialog.PdnFileName <> NewPdn) and (FileContents(Dialog.PdnFileName)=FileContents(NewPdn)),
+      'Save As must preserve the prior archive and give each database its own publication');
   finally
     Dialog.Free;
     Reloaded.Free;
@@ -894,7 +918,7 @@ begin
     Dialog.SaveTournamentToFile(Target);
     Dialog.SetSelectedResult('1-1');
     Pdn := Dialog.PdnFileName;
-    Data := TJSONObject(GetJSON(FileContents(Target)));
+    Data := ReadTournamentDocument(Target);
     try
       Check(Data.Get('pdn_file_name', '') = ExtractFileName(Pdn),
         'same-directory PDN must be serialized relative to JSON');
@@ -911,7 +935,7 @@ begin
     Reloaded.SetSelectedResult('0-2');
     CheckPdnResult(MovedPdn, '0-2', '1');
     // Simulate an older absolute path from a machine/directory that no longer exists.
-    Data := TJSONObject(GetJSON(FileContents(MovedJson)));
+    Data := ReadTournamentDocument(MovedJson);
     try
       Data.Strings['pdn_file_name'] := Target + '.absent/old.pdn';
       WriteContents(MovedJson, Data.AsJSON);
@@ -938,7 +962,15 @@ end;
 type
   TBenchmarkTournament = class(TTournamentDialog)
     function CaptureGamePdn(AGame:TObject):string; override;
+    procedure WaitForKill(Sender:TObject);
   end;
+
+procedure TBenchmarkTournament.WaitForKill(Sender:TObject);
+begin
+  WriteLn('Committed');Flush(Output);
+  Sleep(30000);
+  Halt(9);
+end;
 
 function TBenchmarkTournament.CaptureGamePdn(AGame:TObject):string;
 begin
@@ -947,9 +979,9 @@ begin
 end;
 
 // Drive the real scheduler poll without sleeps, live engines or launch stagger.
-// Four games finish together. Once, let the launch deadline expire first.
-procedure CheckSaveBatches(const Target:string);
-const GameCount=200; Batch=4;
+// Once, let the launch deadline expire first.
+procedure CheckSaveBatches(const Target:string;Batch:Integer);
+const GameCount=200;
 var
   Main:TMainForm;
   Dialog:TTournamentDialog;
@@ -958,7 +990,7 @@ var
   Rows:TJSONArray;
   Poll,Deadline:TTimer;
   I,J,Before,Publications,Snapshots:Integer;
-  Bytes,Tick,Elapsed,Longest:QWord;
+  Tick,Elapsed,Longest:QWord;
 
   function FindTimer(Parent:TComponent):TTimer;
   var K:Integer;
@@ -970,12 +1002,7 @@ var
     raise Exception.Create('Missing tournament timer');
   end;
 
-  function SizeOnDisk(const Path:string):Int64;
-  var Stream:TFileStream;
-  begin
-    Stream:=TFileStream.Create(Path,fmOpenRead or fmShareDenyNone);
-    try Result:=Stream.Size;finally Stream.Free;end;
-  end;
+
 begin
   Data:=TJSONObject.Create;
   try
@@ -996,7 +1023,7 @@ begin
     Deadline:=FindTimer(Dialog.FindComponent('TournamentEventLog'));
     Snapshots:=Dialog.TestSnapshotWrites;
     Publications:=Dialog.TestPublicationWrites;
-    Bytes:=0;Longest:=0;
+    Longest:=0;
     for I:=1 to GameCount do begin
       Games[I]:=NewGame(1000+I);
       Main.TestRegisterGame(Games[I]);
@@ -1007,10 +1034,16 @@ begin
       Check(Deadline.Enabled,'Launch must arm the deferred save');
       if I=2*Batch then begin
         Deadline.OnTimer(Deadline);
-        Inc(Bytes,SizeOnDisk(Target));
+
         Check(Dialog.TestSnapshotWrites=Before+1,'One snapshot for pending launches');
         Check(Dialog.TestPublicationWrites=Publications+1,'Starts leave PDN alone');
         Inc(Before);
+      end;
+      if (ParamStr(1)='--crash') and (I=2) then begin
+        Games[3]:=NewGame(1003);
+        Main.TestRegisterGame(Games[3]);
+        Dialog.RegisterRunningGame(3,Games[3]);
+        Dialog.TestBeforeAppend:=@TBenchmarkTournament(Dialog).WaitForKill;
       end;
       for J:=I-Batch+1 to I do CompleteGame(Games[J],'2-0');
       Tick:=GetTickCount64;
@@ -1021,7 +1054,6 @@ begin
       Check((Dialog.TestSnapshotWrites=Before+1) and not Deadline.Enabled,
         'One immediate result save per poll with no outstanding timer');
       Check(Dialog.TestPublicationWrites=Publications+I div Batch,'One PDN write per batch');
-      Inc(Bytes,SizeOnDisk(Target)+SizeOnDisk(Dialog.PdnFileName));
       Data:=ReadTournamentDocument(Target);
       try
         for J:=I-Batch+1 to I do
@@ -1029,8 +1061,7 @@ begin
       finally Data.Free;end;
     end;
     WriteLn(GameCount,' games, 10 KB each: ',Dialog.TestSnapshotWrites-Snapshots,
-      ' JSON, ',Dialog.TestPublicationWrites-Publications,' PDN, ',Bytes,
-      ' bytes, longest GUI poll ',Longest,' ms');
+      ' SQLite commits, ',Dialog.TestPublicationWrites-Publications,' PDN writes, longest GUI poll ',Longest,' ms');
     Before:=Dialog.TestPublicationWrites;
     Dialog.SaveTournamentToFile(Target);
     Check(Dialog.TestPublicationWrites=Before,'Identical PDN must not be replaced');
@@ -1088,7 +1119,7 @@ begin
     WriteLn('1000 games, 10 KB each: autosave ', Elapsed, ' ms');
     Check(Elapsed < 2000, 'large autosave must stay below the two-second regression limit');
     Data.Free;
-    Data := TJSONObject(GetJSON(FileContents(Target)));
+    Data := ReadTournamentDocument(Target);
     Games := TJSONArray(Data.Find('games'));
     Check((Games.Count = 1000) and
       (TJSONObject(TJSONObject(Games[999]).Find('record')).Get('pdn', '') = Pdn),
@@ -1172,7 +1203,7 @@ begin
     Source.SetSelectedResult('2-0');
     Collision := Fixture + '.unrelated.pdn';
     WriteContents(Collision, '[Event "Unrelated"]' + #13#10 + '1. 33-28 *' + #13#10);
-    Data := TJSONObject(GetJSON(FileContents(Fixture)));
+    Data := ReadTournamentDocument(Fixture);
     try
       Data.Strings['pdn_file_name'] := ExtractFileName(Collision);
       WriteContents(Fixture, Data.AsJSON);
@@ -1211,7 +1242,7 @@ begin
       'saving an empty new tournament must not blank an existing same-name PDN');
     UnclaimedPdn := Dialog.PdnFileName;
     Check(UnclaimedPdn <> OriginalPdn, 'a new tournament must choose an unused projection target');
-    Data := TJSONObject(GetJSON(FileContents(Fixture)));
+    Data := ReadTournamentDocument(Fixture);
     try
       Check(not Data.Get('pdn_owned', True), 'an uncreated projection must not be claimed as owned');
       Check(Data.Get('pdn_file_name', '') = ExtractFileName(UnclaimedPdn), 'JSON must record the unused target');
@@ -1233,7 +1264,7 @@ begin
       (FileContents(UnclaimedPdn) = ArrivalText),
       'first and subsequent autosaves must preserve both unrelated files byte for byte');
     CheckPdnResult(CurrentPdn, '1-1', '1');
-    Data := TJSONObject(GetJSON(FileContents(Fixture)));
+    Data := ReadTournamentDocument(Fixture);
     try
       Check(Data.Get('pdn_owned', False), 'ownership must persist only after successful first publication');
       Check(Data.Get('pdn_file_name', '') = ExtractFileName(CurrentPdn), 'JSON and published PDN path must agree');
@@ -1357,7 +1388,7 @@ begin
     Dialog.SaveTournamentToFile(Fixture);
     Dialog.SetSelectedResult('1-1');
     PdnPath := Dialog.PdnFileName;
-    Document := TJSONObject(GetJSON(FileContents(Fixture)));
+    Document := ReadTournamentDocument(Fixture);
     try
       Document.Delete('pdn_published_hash');
       WriteContents(Fixture, Document.AsJSON);
@@ -1404,11 +1435,11 @@ begin
   Dialog := TTournamentDialog.Create(nil,DefaultGameVariant);
   try
     Dialog.LoadTournamentFromFile(Fixture);
-    Dialog.SaveTournamentToFile(Fixture + '.first-saved');
-    FirstId := TournamentId(Fixture + '.first-saved');
+    Dialog.SaveTournamentToFile(Fixture + '.first-saved.zgt');
+    FirstId := TournamentId(Fixture + '.first-saved.zgt');
     Dialog.LoadTournamentFromFile(Fixture + '.second');
-    Dialog.SaveTournamentToFile(Fixture + '.second-saved');
-    Check(TournamentId(Fixture + '.second-saved') <> FirstId,
+    Dialog.SaveTournamentToFile(Fixture + '.second-saved.zgt');
+    Check(TournamentId(Fixture + '.second-saved.zgt') <> FirstId,
       'separate legacy files loaded in one dialog need distinct identities');
   finally Dialog.Free; end;
 end;
@@ -1481,47 +1512,70 @@ begin
   RegisterDefaultGameVariant(DraughtsVariant);
   RequireDerivedFormResource := False;
   Application.Initialize;
+  if ParamStr(1)='--crash' then begin CheckSaveBatches(ParamStr(2),1);Halt(8);end;
+  if ParamStr(1)='--reject-schema' then begin
+    try
+      ReadTournamentDocument(ParamStr(2)).Free;
+      Halt(2);
+    except
+      on E:EConvertError do Check(Pos('Unsupported tournament database version',E.Message)>0,E.Message);
+    end;
+    Exit;
+  end;
+  if (ParamStr(1)='--recover') or (ParamStr(1)='--referee') then begin
+    with TTournamentDialog.Create(nil,DefaultGameVariant) do
+    try
+      LoadTournamentFromFile(ParamStr(2));
+      if ParamStr(1)='--referee' then begin
+        TStringGrid(FindComponent('TournamentPairings')).Row:=1;
+        SetSelectedResult('1-1');
+      end;
+      Check(StorageError='',StorageError);
+    finally Free;end;
+    Exit;
+  end;
   Check(CreateGUID(Id) = 0, 'test directory identity');
   TestDirectory := IncludeTrailingPathDelimiter(GetTempDir) + 'gwdtour-' + GUIDToString(Id);
   Check(CreateDir(TestDirectory), 'create isolated test directory');
-  Fixture := IncludeTrailingPathDelimiter(TestDirectory) + 'tournament.json';
-  OtherFile := IncludeTrailingPathDelimiter(TestDirectory) + 'other.json';
+  Fixture := IncludeTrailingPathDelimiter(TestDirectory) + 'tournament.zgt';
+  OtherFile := IncludeTrailingPathDelimiter(TestDirectory) + 'other.zgt';
   try
     try
-      CheckSaveBatches(IncludeTrailingPathDelimiter(TestDirectory)+'batches.json');
+      CheckSaveBatches(IncludeTrailingPathDelimiter(TestDirectory)+'batches.zgt',4);
       if ParamStr(1) = '--performance' then
       begin
-        CheckLargeTournamentSave(IncludeTrailingPathDelimiter(TestDirectory) + 'large.json');
+        CheckSaveBatches(IncludeTrailingPathDelimiter(TestDirectory)+'individual.zgt',1);
+        CheckLargeTournamentSave(IncludeTrailingPathDelimiter(TestDirectory) + 'large.zgt');
       end;
       WriteFixture(Fixture, 'Original');
       WriteFixture(OtherFile, 'Other');
-      CheckStartFailuresDoNotRepeat(IncludeTrailingPathDelimiter(TestDirectory)+'start-failures.json');
-      CheckCaptureFailureDoesNotBlockSaving(IncludeTrailingPathDelimiter(TestDirectory) + 'capture-isolation.json');
-      CheckCaptureFailureStopsCleanly(IncludeTrailingPathDelimiter(TestDirectory) + 'capture-failure.json');
-      CheckShutdownCapture(IncludeTrailingPathDelimiter(TestDirectory)+'shutdown.json');
+      CheckStartFailuresDoNotRepeat(IncludeTrailingPathDelimiter(TestDirectory)+'start-failures.zgt');
+      CheckCaptureFailureDoesNotBlockSaving(IncludeTrailingPathDelimiter(TestDirectory) + 'capture-isolation.zgt');
+      CheckCaptureFailureStopsCleanly(IncludeTrailingPathDelimiter(TestDirectory) + 'capture-failure.zgt');
+      CheckShutdownCapture(IncludeTrailingPathDelimiter(TestDirectory)+'shutdown.zgt');
       CheckCompletionIsAppliedOnce(Fixture);
       CheckFailedLoadIsTransactional(Fixture);
       CheckPairingChangesWaitForShutdown(Fixture, OtherFile);
       CheckAutosaveAndFailureRecovery(Fixture);
       CheckUnsavedTournamentGetsRecoveryFile;
-      CheckFirstSaveRelocatesRecovery(IncludeTrailingPathDelimiter(TestDirectory) + 'named.json');
-      CheckRecordsAndPdnStayConsistent(IncludeTrailingPathDelimiter(TestDirectory) + 'records.json');
+      CheckFirstSaveRelocatesRecovery(IncludeTrailingPathDelimiter(TestDirectory) + 'named.zgt');
+      CheckRecordsAndPdnStayConsistent(IncludeTrailingPathDelimiter(TestDirectory) + 'records.zgt');
       CheckLegacyPdnIsPreserved(IncludeTrailingPathDelimiter(TestDirectory) + 'legacy.json');
-      CheckByeSurvivesReload(IncludeTrailingPathDelimiter(TestDirectory) + 'bye.json');
-      CheckEmptyResetKeepsStorage(IncludeTrailingPathDelimiter(TestDirectory) + 'empty-reset.json');
-      CheckResetPreservesSavedFiles(IncludeTrailingPathDelimiter(TestDirectory) + 'apply.json', 0);
-      CheckResetPreservesSavedFiles(IncludeTrailingPathDelimiter(TestDirectory) + 'create.json', 1);
-      CheckResetPreservesSavedFiles(IncludeTrailingPathDelimiter(TestDirectory) + 'clear.json', 2);
-      CheckResetWaitsForSuccessfulSave(IncludeTrailingPathDelimiter(TestDirectory) + 'failed-reset.json');
+      CheckByeSurvivesReload(IncludeTrailingPathDelimiter(TestDirectory) + 'bye.zgt');
+      CheckEmptyResetKeepsStorage(IncludeTrailingPathDelimiter(TestDirectory) + 'empty-reset.zgt');
+      CheckResetPreservesSavedFiles(IncludeTrailingPathDelimiter(TestDirectory) + 'apply.zgt', 0);
+      CheckResetPreservesSavedFiles(IncludeTrailingPathDelimiter(TestDirectory) + 'create.zgt', 1);
+      CheckResetPreservesSavedFiles(IncludeTrailingPathDelimiter(TestDirectory) + 'clear.zgt', 2);
+      CheckResetWaitsForSuccessfulSave(IncludeTrailingPathDelimiter(TestDirectory) + 'failed-reset.zgt');
       CheckResetPreservesRecoveryFiles;
-      CheckPortableTournamentPaths(IncludeTrailingPathDelimiter(TestDirectory) + 'portable.json');
-      CheckStableEngineRows(IncludeTrailingPathDelimiter(TestDirectory) + 'stable-engines.json');
-      CheckMovedOwnedProjection(IncludeTrailingPathDelimiter(TestDirectory) + 'owned-collision.json');
-      CheckNewProjectionPreservesExistingPdn(IncludeTrailingPathDelimiter(TestDirectory) + 'collision.json');
-      CheckProjectionAvoidsExistingDirectory(IncludeTrailingPathDelimiter(TestDirectory) + 'directory.json');
-      CheckEngineArgumentIdentity(IncludeTrailingPathDelimiter(TestDirectory) + 'argument-identities.json');
-      CheckUnfingerprintedProjection(IncludeTrailingPathDelimiter(TestDirectory) + 'old-fingerprint.json');
-      CheckExternalPdnEdits(IncludeTrailingPathDelimiter(TestDirectory) + 'external-edits.json');
+      CheckPortableTournamentPaths(IncludeTrailingPathDelimiter(TestDirectory) + 'portable.zgt');
+      CheckStableEngineRows(IncludeTrailingPathDelimiter(TestDirectory) + 'stable-engines.zgt');
+      CheckMovedOwnedProjection(IncludeTrailingPathDelimiter(TestDirectory) + 'owned-collision.zgt');
+      CheckNewProjectionPreservesExistingPdn(IncludeTrailingPathDelimiter(TestDirectory) + 'collision.zgt');
+      CheckProjectionAvoidsExistingDirectory(IncludeTrailingPathDelimiter(TestDirectory) + 'directory.zgt');
+      CheckEngineArgumentIdentity(IncludeTrailingPathDelimiter(TestDirectory) + 'argument-identities.zgt');
+      CheckUnfingerprintedProjection(IncludeTrailingPathDelimiter(TestDirectory) + 'old-fingerprint.zgt');
+      CheckExternalPdnEdits(IncludeTrailingPathDelimiter(TestDirectory) + 'external-edits.zgt');
       CheckIndependentLegacyIdentities(IncludeTrailingPathDelimiter(TestDirectory) + 'legacy-identities.json');
       CheckLegacyMigrationCollision(IncludeTrailingPathDelimiter(TestDirectory) + 'legacy-collision.json');
       CheckUnmarkedV2PdnIsPreserved(IncludeTrailingPathDelimiter(TestDirectory) + 'unmarked-v2.json');

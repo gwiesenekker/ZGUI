@@ -1,12 +1,21 @@
 #!/usr/bin/env python3
 """Integrated stdin/stdout + GUI checks. Run only on tests/run_hidden_gui.py's display."""
-import ctypes,json,os,pathlib,select,shutil,subprocess,sys,tempfile,time
+import sqlite3,ctypes,json,os,pathlib,select,shutil,subprocess,sys,tempfile,time
 helper=str(pathlib.Path(sys.argv[1]).resolve()); actual=str(pathlib.Path(sys.argv[2]).resolve()) if len(sys.argv)>2 else None
 checks=0
 def check(b,label):
  global checks
  checks+=1
  if not b: raise AssertionError(label)
+def tournament_document(path):
+ check(path.suffix=='.zgt','CLI returns native tournament path')
+ with sqlite3.connect(path.as_uri()+'?mode=ro',uri=True) as db:
+  check(db.execute('pragma user_version').fetchone()==(1,),'tournament schema version')
+  check(db.execute('pragma journal_mode').fetchone()==('delete',),'rollback journal')
+  doc=json.loads(db.execute('select settings from tournament').fetchone()[0])
+  doc['event_log']=[json.loads(row[0]) for row in db.execute('select data from events order by seq')]
+  doc['games']=[json.loads(row[0]) for row in db.execute('select data from games order by position')]
+ return doc
 class Client:
  def __init__(self,exe,args,folder):
   self.log=open(folder/'stderr.log','wb'); self.buffer=b''
@@ -155,8 +164,17 @@ with tempfile.TemporaryDirectory(prefix='zgui-cli-application-') as tmp:
      time.sleep(.08)
     check(q['state']=='completed' and not q['storage_pending'] and 'instance_preparation' not in q,'finalized after cleanup')
     saved=pathlib.Path(match['file'])
-    doc=json.loads(saved.read_text())
+    doc=tournament_document(saved)
     check(doc['event_log'][-1]['message'].startswith('Play ended') and len(doc['event_log'])==len(q['log']),'last event persisted before finalized')
+    kind='pgn' if engine==1 else 'pdn'
+    archive=folder/'export.json'
+    notation=folder/('export.'+kind)
+    for fmt,target in [('json',archive),(kind,notation)]:
+     request=f'export_tournament id=1 format={fmt} file="{target}"'
+     check(c.command(request)['file']==str(target) and target.stat().st_size>0,'CLI tournament export')
+     check(c.command(request,'ERROR')['code']=='STORAGE','export protects existing files')
+    check(json.loads(archive.read_text())['games']==doc['games'],'legacy export includes both games')
+    check(notation.read_text().count('[Result ')==2,'complete notation export')
     if engine==3:
      c.command('run_tournament engine1_id=3 engine2_id=4 concurrent=2 time=120')
      c.command('stop_tournament id=2')
@@ -170,6 +188,7 @@ with tempfile.TemporaryDirectory(prefix='zgui-cli-application-') as tmp:
     # Keep both original inodes alive. Atomic replacement with identical
     # bytes must fail this check even on a filesystem with coarse timestamps.
     publication=saved.parent/doc['pdn_file_name']
+    saved_bytes=saved.read_bytes()
     with saved.open('rb') as original, publication.open('rb') as games:
      reply=c.command('shutdown')
      check(reply==dict(status='OK',command='shutdown',state='shutting_down'),'shutdown acknowledgement')
@@ -177,7 +196,8 @@ with tempfile.TemporaryDirectory(prefix='zgui-cli-application-') as tmp:
      for stream in (original,games):
       check(os.path.samefile(stream.fileno(),stream.name),'shutdown rewrote finalized '+stream.name)
     c.check_tail()
-    check(json.loads(saved.read_text())==doc,'shutdown preserves finalized document')
+    check(saved.read_bytes()==saved_bytes,'no in-place rewrite at shutdown')
+    check(tournament_document(saved)==doc,'shutdown preserves finalized document')
    finally:c.cleanup()
   # Run the identical release binary in a private directory, never the user's configs.
   folder=root/'actual';folder.mkdir();exe=folder/'zgui';shutil.copy2(actual,exe)

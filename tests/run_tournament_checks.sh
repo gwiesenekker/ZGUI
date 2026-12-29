@@ -11,6 +11,7 @@ if ! python3 "$ROOT_DIR/tests/build_lazarus_check.py" gtk2 "$OUT_DIR" \
 fi
 cd "$OUT_DIR"
 XDG_CONFIG_HOME="$OUT_DIR/recovery" "$OUT_DIR/tournament_preservation_check" "$@"
+python3 "$ROOT_DIR/tests/tournament_crash_check.py" "$OUT_DIR/tournament_preservation_check"
 
 echo "==> chess_tournament_check (GTK2, existing tournament dialog and runners)"
 if ! python3 "$ROOT_DIR/tests/build_lazarus_check.py" gtk2 "$OUT_DIR/chess" \

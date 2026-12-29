@@ -1,7 +1,7 @@
 unit uInteractiveCommands;
 {$mode objfpc}{$H+}
 interface
-uses Classes,SysUtils,FPJSON,uEngineRegistry,uCliCommand,uTournamentHostForm,uTournamentDialog;
+uses Classes,SysUtils,FPJSON,uEngineRegistry,uCliCommand,uTournamentHostForm,uTournamentDialog,uTournamentDatabase;
 type
   TCliShutdownCheck=function:string of object;
   TCliEngineBusyCheck=function(Engine:TExternalEngineDefinition):string of object;
@@ -238,8 +238,12 @@ begin
       'name','ballot','shuffle_opening_pairs','fixed_depth','fixed_depth_timeout','time','moves','increment','concurrent','adaptive_concurrency','allow_shared_executable',
       'time_forfeit','time_forfeit_id','time_forfeit_key','adjudication_time','adjudication_threshold'])
    else if Name='configure_engine' then AddParams(['engine','engine_id','engine_key','options','environment','feature_flags','file','dry_run'])
-   else if (Name='query_tournament') or (Name='stop_tournament') then begin
+   else if (Name='query_tournament') or (Name='stop_tournament') or (Name='export_tournament') then begin
      Spec.Arguments.Add(TParameterDefinition.Create('id',True));
+     if Name='export_tournament' then begin
+       Spec.Arguments.Add(TParameterDefinition.Create('format',True));
+       Spec.Arguments.Add(TParameterDefinition.Create('file',True));
+     end;
      if Name='query_tournament' then AddParams(['pairs','sprt','log']);
    end
    else if (Name<>'list_engines') and (Name<>'shutdown') then Fail('BAD_ARGUMENT','Unknown interactive command: '+Name);
@@ -270,12 +274,22 @@ begin
        Msg:=EngineExecutableProblem(A);Item.Add('available',Msg='');Item.Add('error',Msg);
        Msg:=BusyReason(A);Item.Add('busy',Msg<>'');Item.Add('busy_reason',Msg);
      end;
-   end else if (Name='query_tournament') or (Name='stop_tournament') then begin
+   end else if (Name='query_tournament') or (Name='stop_tournament') or (Name='export_tournament') then begin
      Id:=IntegerValue('id');if (Id<1) or (Id>Length(FBindings)) then Fail('UNKNOWN_TOURNAMENT','Unknown tournament ID');
      BindIndex:=Id-1;D:=FHost.DialogById(FBindings[BindIndex].TabId);
      if D=nil then Fail('UNKNOWN_TOURNAMENT','Tournament tab is closed');
      if D.TournamentIdentity<>FBindings[BindIndex].Uuid then Fail('TOURNAMENT_REPLACED','Tournament tab contains a different event');
-     if Name='stop_tournament' then begin
+     if Name='export_tournament' then begin
+       Msg:=Cmd['file'];
+       if not FilenameIsAbsolute(Msg) then Msg:=IncludeTrailingPathDelimiter(FBaseDirectory)+Msg;
+       Msg:=ExpandFileName(Msg);
+       try D.ExportTournament(Msg,LowerCase(Cmd['format']));
+       except
+         on E:EConvertError do Fail('BAD_ARGUMENT',E.Message);
+         on E:Exception do Fail('STORAGE',E.Message);
+       end;
+       J.Add('tournament',Id);J.Add('file',Msg);J.Add('format',LowerCase(Cmd['format']));
+     end else if Name='stop_tournament' then begin
        // Stopping needs the same live tab/event, not an unchanged match shape.
        // The GUI button and CLI share the entire existing asynchronous stop path.
        D.StopTournament;J.Add('tournament',Id);
@@ -345,6 +359,7 @@ begin
      end;
      Phase:='CONFIGURE';
      try
+       if not TournamentDatabaseAvailable(Msg) then Fail('STORAGE',Msg);
        D:=FHost.NewTournament(V);if D=nil then Fail('BUSY','Tournament host is busy');
        D.ConfigureNewTournament(Settings);
        if not D.ConfirmSharedExecutables(True,AllowShared) then

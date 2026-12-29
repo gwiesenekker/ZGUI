@@ -55,7 +55,11 @@ begin
   for Format:=Low(Format) to High(Format) do begin
     Probe:=nil;
     try
-      try Probe:=ReadTournamentDocument(Name,Format);except on E:Exception do Continue;end;
+      try Probe:=ReadTournamentDocument(Name,Format);
+      except
+        on E:EInOutError do raise;
+        on E:Exception do Continue;
+      end;
       Exit(VariantForFormat(Format,Fallback));
     finally Probe.Free;end;
   end;

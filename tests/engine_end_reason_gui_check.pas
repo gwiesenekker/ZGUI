@@ -1,6 +1,6 @@
 program engine_end_reason_gui_check;
 {$mode objfpc}{$H+}
-uses {$IFDEF UNIX}cthreads,{$ENDIF} Interfaces,Forms,Classes,SysUtils,SyncObjs,
+uses {$IFDEF UNIX}cthreads,{$ENDIF} uTournamentFixture, Interfaces,Forms,Classes,SysUtils,SyncObjs,
  Grids,uEngineBase,uEngineRegistry,uGameRunnerThread,uGameSetupTypes,uGameOrchestrator,
  uGamePosition,uDraughtsPosition,uChessPosition,uGameGuiProfile,uRunningGame,
  uGameTreeActor,uGameTreeBuilder,uTournamentDialog,uTournamentGridModel;
@@ -48,7 +48,7 @@ begin
  L:=TStringList.Create;
  try L.Text:='{'+Metadata+'"tournament_name":"Termination test","games":['+
   '{"game":1,"round":1,"white":"White","black":"Black","result":"*","reason":"","record":{}}]}';
-  L.SaveToFile(FileName);
+  WriteTournamentFixture(FileName,L.Text);
  finally L.Free;end;
 end;
 procedure RunCase(V:TGameVariant;Kind:TExternalEngineKind;
@@ -118,8 +118,8 @@ begin
    'referee provenance survives save/reload');
   Reloaded.Free;Reloaded:=nil;
   with TStringList.Create do try
-   LoadFromFile(FileName);Text:=StringReplace(Text,'Referee declared win for Black',
-    'Operator set result to '+V.ResultText(goBlackWins),[rfReplaceAll]);SaveToFile(FileName);
+   Text:=StringReplace(TournamentText(FileName),'Referee declared win for Black',
+    'Operator set result to '+V.ResultText(goBlackWins),[rfReplaceAll]);WriteTournamentFixture(FileName,Text);
   finally Free;end;
   Reloaded:=TTournamentDialog.Create(nil,V);Reloaded.LoadTournamentFromFile(FileName);
   Check(TStringGrid(Reloaded.FindComponent('TournamentPairings')).Cells[TournamentColReason,1]=ManualReason,
@@ -188,7 +188,7 @@ begin
  RegisterGame(TDraughtsVariant.Create,DraughtsGuiProfile);RegisterGame(TChessVariant.Create,ChessGuiProfile);
  RegisterDefaultGameVariant(RegisteredGame(0));
  RegisterGameEngineFactory(eekDxp,@Factory);RegisterGameEngineFactory(eekHub,@Factory);RegisterGameEngineFactory(eekUci,@Factory);
- CreateGUID(Id);Directory:=GetTempDir+'end-reason-'+GUIDToString(Id);ForceDirectories(Directory);FileName:=Directory+'/tournament.json';
+ CreateGUID(Id);Directory:=GetTempDir+'end-reason-'+GUIDToString(Id);ForceDirectories(Directory);FileName:=Directory+'/tournament.zgt';
  try
   V:=RegisteredGame(0);CheckReset(V);
   RunCase(V,eekDxp,'Draw claimed','*','Claim fixture (White) claimed draw (DXP reason 2)',FileName,False,gsWhite,'DXP reason 2');

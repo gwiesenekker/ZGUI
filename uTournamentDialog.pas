@@ -5,7 +5,7 @@ unit uTournamentDialog;
 interface
 
 uses
-  uTournamentConcurrency, uTournamentEvents, uGameInterruption, uLogMenu, uPreferences, FPJSON,uEngineInstances,uTimeForfeit, uTournamentFileLocks,uSprt,uSprtPanel,uTournamentPairResults,
+  SHA1, uTournamentDatabase, uTournamentConcurrency, uTournamentEvents, uGameInterruption, uLogMenu, uPreferences, FPJSON,uEngineInstances,uTimeForfeit, uTournamentFileLocks,uSprt,uSprtPanel,uTournamentPairResults,
   CheckLst, uGuiLayout, Classes, Contnrs, Controls, ExtCtrls, Forms, Grids, StdCtrls, SysUtils,
   Menus, SyncObjs, Types, uEngineRegistry, uGameSetupTypes, uTournamentGameRecord,
   uGameGuiProfile,uGamePosition,uGameOrchestrator;
@@ -72,7 +72,7 @@ type
     FGameCombo:TComboBox;
     FTimeForfeitCombo:TComboBox;
     FAdjudicationTime,FAdjudicationThreshold:TEdit;
-    function ReadForfeit:TTimeForfeitSettings;
+    function ReadForfeit(ForStorage:Boolean=False):TTimeForfeitSettings;
     procedure SetForfeit(const S:TTimeForfeitSettings);
     function ForfeitEngine:TExternalEngineDefinition;
     procedure ForfeitChanged(Sender:TObject);
@@ -86,6 +86,7 @@ type
     FVariant:TGameVariant;
     FProfile:TGameGuiProfile;
     FAcceptedTournamentSignature: string;
+    FLoadedForfeit:TTimeForfeitSettings;
     FInitialSettingsSignature, FSavedSettingsSignature: string;
     FBlackEngines: TStringList;
     FClosing, FShutdownFinalized: Boolean;
@@ -96,6 +97,13 @@ type
     FRegistry: IEngineRegistryView;
     FEngines: TExternalEngineList;
     FFileName: string;
+    FChangedRows,FCompletedRows:array of Integer;
+    FSavedEvents:Integer;
+    FPublicationContext:TSHA1Context;
+    FPublicationSize:Int64;
+    FPublicationStamp:LongInt;
+    FPublicationPath,FPlannedText,FPreviousHash:string;
+    FPlannedAppend,FPlannedReplace:Boolean;
     FPdnFileName: string;
     FPdnFileOwned: Boolean;
     FPdnPublishedHash: string;
@@ -175,12 +183,19 @@ type
     procedure CaptureGameOptions(Row:Integer; AGame:TObject);
     procedure CaptureTournamentGame(ARunningGame: TTournamentRunningGame;
       AGame: TObject);
-    procedure WritePdnProjection;
+    procedure MarkChanged(Row:Integer;Completed:Boolean=False);
+    function RenderRow(Row:Integer):string;
+    function AppendResults:Boolean;
+    function ReserveTournamentPath(const Base:string):string;
+    procedure WriteCurrentGames(Output:TStringStream);
+    procedure PlanPublication;
+    procedure SaveWithPublication(LaunchOnly,Delta:Boolean);
+    procedure ExportClick(Sender:TObject);
     procedure ClearPairingsClick(Sender: TObject);
     procedure ClearStaleRunningReasons;
-    procedure AutoSaveTournament(LaunchOnly:Boolean=False);
+    procedure AutoSaveTournament(LaunchOnly:Boolean=False;Delta:Boolean=False);
     procedure NoteSuccessfulSave;
-    procedure SaveTournamentSnapshot(const AFileName: string);
+    procedure SaveTournamentSnapshot(const AFileName: string;Delta:Boolean=False);
     procedure EnsureStoragePaths;
     function StartNewTournamentStorage: Boolean;
     procedure ClearTournamentGameRefs;
@@ -274,6 +289,7 @@ type
     procedure ResetForVariant(AVariant:TGameVariant);
     procedure LoadTournamentFromFile(const AFileName: string);
     procedure SaveTournamentToFile(const AFileName: string);
+    procedure ExportTournament(const Path,Kind:string);
     procedure SetSelectedResult(const AResultText: string);
     function GameSetupForRow(ARow: Integer; out ASetup: TGameSetup): Boolean;
     procedure RescheduleSelectedGame(Sender: TObject);
@@ -289,7 +305,10 @@ type
     property Variant:TGameVariant read FVariant;
     destructor Destroy; override;
     {$IFDEF GWDGUI_NONINTERACTIVE_TEST}property TestSnapshotWrites:Integer read FTestSnapshotWrites;
-    property TestPublicationWrites:Integer read FTestPublicationWrites;{$ENDIF}
+    property TestPublicationWrites:Integer read FTestPublicationWrites;
+    var TestBeforeAppend: TNotifyEvent;
+    TestFirstTimestamp:string;
+    {$ENDIF}
     procedure GameStopped(AGame: TObject;SaveNow:Boolean=True);
     procedure GameRemoved(AGame: TObject);
     procedure RegisterRunningGame(ARow: Integer; AGame: TObject);
@@ -315,7 +334,7 @@ type
 implementation
 
 uses uEngineInstallation,
-  uGameDocumentContext, Dialogs, SHA1, Graphics, JSONParser, Math, LazFileUtils,
+  uGameDocumentContext, Dialogs, Graphics, JSONParser, Math, LazFileUtils,
   uGuiDialogs, uMainForm, uRunningGame, uTournamentGridModel, uTournamentModel,
   uTournamentPairing, uTournamentResults, uTournamentTypes, uTournamentStorage,
   uAtomicFile, uTournamentBallot, uGameTreePdn, uDraughtsPdn, LazLoggerBase, uTournamentEngineQueue;
@@ -835,6 +854,8 @@ begin
   FDiagnosticsItem.OnClick:=@ShowLaunchDiagnostics;
   PairingPopup.Items.Add(FDiagnosticsItem);
   PairingPopup.OnPopup:=@PairingPopupOpen;
+  PairingPopup.Items.Add(NewLine);
+  PairingPopup.Items.Add(NewItem('Export tournament...',0,False,True,@ExportClick,0,''));
   FGrid.PopupMenu := PairingPopup;
   Splitter:=TSplitter.Create(Self);Splitter.Parent:=PairingPanel;Splitter.Align:=alBottom;Splitter.Height:=6;
   Splitter.ResizeAnchor:=akBottom;
@@ -1201,13 +1222,13 @@ begin
   Dialog := TSaveDialog.Create(Self);
   try
     Dialog.Title := 'Save tournament';
-    Dialog.Filter := 'Tournament files (*.json)|*.json|All files (*.*)|*.*';
-    Dialog.DefaultExt := 'json';
+    Dialog.Filter := 'ZGUI tournaments (*.zgt)|*.zgt';
+    Dialog.DefaultExt := 'zgt';
     Dialog.Options := Dialog.Options + [ofOverwritePrompt];
     if FFileName <> '' then
       Dialog.FileName := FFileName
     else
-      Dialog.FileName := SafeFileNameText(FTournamentNameEdit.Text) + '.json';
+      Dialog.FileName := SafeFileNameText(FTournamentNameEdit.Text) + TournamentExtension;
     if not ExecuteGuiFileDialog(Dialog) then Exit;
     FileName:=ExpandFileName(Dialog.FileName);
     if Assigned(FOnTargets) then FOnTargets(Self,FileName,FPdnFileName,FTournamentId);
@@ -1244,6 +1265,8 @@ begin
   ResetConcurrency;
   FreeAndNil(FInstances);FInstanceGenerations:='';FInstanceError:='';FInstanceEvidenceAmended:=False;
   FGameRecords.Clear;
+  FSavedEvents:=0;FPublicationPath:='';
+  FPreviousHash:='';
   ClearPendingSave;
   FLastSaveFailure:='';
   FLogEntries:=nil;
@@ -1313,7 +1336,7 @@ begin
  if DepthSelected then Exit;
  if FTimeForfeitCombo.ItemIndex>0 then Result:=TExternalEngineDefinition(FTimeForfeitCombo.Items.Objects[FTimeForfeitCombo.ItemIndex]);
 end;
-function TTournamentDialog.ReadForfeit:TTimeForfeitSettings;
+function TTournamentDialog.ReadForfeit(ForStorage:Boolean):TTimeForfeitSettings;
 var E:TExternalEngineDefinition;
 begin
  Result:=DefaultTimeForfeit;
@@ -1321,6 +1344,7 @@ begin
  E:=ForfeitEngine;
  if FTimeForfeitCombo.ItemIndex=0 then Exit;
  if FTimeForfeitCombo.ItemIndex>0 then begin
+  if (E=nil) and ForStorage then Exit(FLoadedForfeit);
   if E=nil then raise EConvertError.Create(MissingAdjudicatorText);
   Result.EngineKey:=EngineIdentityKey(E);Result.EngineName:=E.IdText;
  end;
@@ -1332,6 +1356,7 @@ end;
 procedure TTournamentDialog.SetForfeit(const S:TTimeForfeitSettings);
 var I:Integer;E:TExternalEngineDefinition;
 begin
+ FLoadedForfeit:=S;
  for I:=FTimeForfeitCombo.Items.Count-1 downto 1 do
   if FTimeForfeitCombo.Items.Objects[I]=nil then FTimeForfeitCombo.Items.Delete(I);
  FTimeForfeitCombo.ItemIndex:=0;
@@ -1493,8 +1518,8 @@ begin
     if FFileName <> '' then
     begin
       BaseName := ExtractFilePath(ExpandFileName(FFileName)) +
-        SafeFileNameText(FTournamentNameEdit.Text) + '.' + NewId;
-      NewFileName := BaseName + '.json';
+        SafeFileNameText(FTournamentNameEdit.Text);
+      NewFileName := ReserveTournamentPath(BaseName);
     end;
   until (NewFileName = '') or
     (not FileExists(NewFileName) and not DirectoryExists(NewFileName) and
@@ -1511,6 +1536,31 @@ begin
   Result := True;
 end;
 
+function TTournamentDialog.ReserveTournamentPath(const Base:string):string;
+var Attempt:Integer;
+begin
+  if FFileLocks=nil then FFileLocks:=TTournamentFileLocks.Create;
+  for Attempt:=0 to 99 do begin
+    if Attempt>0 then Sleep(1);
+    {$IFDEF GWDGUI_NONINTERACTIVE_TEST}
+    if (Attempt=0) and (TestFirstTimestamp<>'') then
+      Result:=Base+'.'+TestFirstTimestamp+TournamentExtension
+    else
+    {$ENDIF}
+      Result:=Base+'.'+TournamentTimestamp+TournamentExtension;
+    if FileExists(Result+'.lock') then Continue;
+    try FFileLocks.Acquire(Result);
+    except on E:EInvalidOperation do begin
+      if FileExists(Result+'.lock') then Continue;
+      raise;
+    end;end;
+    if not FileExists(Result) and not DirectoryExists(Result) and
+       not FileExists(ChangeFileExt(Result,GameFileExtension)) and
+       not DirectoryExists(ChangeFileExt(Result,GameFileExtension)) then Exit;
+  end;
+  raise EInOutError.Create('Could not reserve a unique tournament filename');
+end;
+
 procedure TTournamentDialog.EnsureStoragePaths;
 var
   DirectoryName: string;
@@ -1520,8 +1570,8 @@ begin
     DirectoryName := IncludeTrailingPathDelimiter(GetAppConfigDir(False)) + 'tournaments';
     if not ForceDirectories(DirectoryName) then
       raise EInOutError.Create('Could not create tournament recovery directory');
-    FFileName := IncludeTrailingPathDelimiter(DirectoryName) +
-      SafeFileNameText(FTournamentNameEdit.Text) + '.' + FTournamentId + '.json';
+    FFileName := ReserveTournamentPath(IncludeTrailingPathDelimiter(DirectoryName)+
+      SafeFileNameText(FTournamentNameEdit.Text));
   end;
   if FPdnFileName = '' then
     FPdnFileName := ChangeFileExt(ExpandFileName(FFileName), GameFileExtension);
@@ -1548,20 +1598,14 @@ begin
   SaveTimerTick(nil);
 end;
 
-procedure TTournamentDialog.AutoSaveTournament(LaunchOnly:Boolean);
+procedure TTournamentDialog.AutoSaveTournament(LaunchOnly,Delta:Boolean);
 begin
   if FLoadingTournament or FReadOnly then Exit;
   try
-    ReadSettings;ReadForfeit;MaxConcurrentGames;
+    ReadSettings(False);ReadForfeit(True);MaxConcurrentGames;
     EnsureStoragePaths;
-    try
-      // A new launch has no game record to publish. A result always uses
-      // the full save path, including any starts still waiting for a save.
-      if not LaunchOnly then WritePdnProjection;
-    finally
-      // JSON remains authoritative even when publication of its PDN fails.
-      SaveTournamentSnapshot(FFileName);
-    end;
+    Delta:=(Delta or LaunchOnly) and FileExists(FFileName) and (FStorageError='');
+    SaveWithPublication(LaunchOnly,Delta);
     FFileLocks.KeepOnly(FFileName,FPdnFileName);
     NoteSuccessfulSave;
   except
@@ -1639,6 +1683,7 @@ begin
   // Reschedules and concurrent games need not initialize in grid order.
   for I:=1 to FGameRecords.Count do R.LaunchOrder:=Max(R.LaunchOrder,GameRecord(I).LaunchOrder);
   Inc(R.LaunchOrder);
+  MarkChanged(Row);
   R.WhiteOptions:=RecordOptions(Game.GameOptions(gsWhite));
   R.BlackOptions:=RecordOptions(Game.GameOptions(gsBlack));
   CompareLast(R.WhiteEngineKey,FGrid.Cells[TournamentColWhite,Row],R.WhiteOptions);
@@ -1652,6 +1697,7 @@ begin
   if (ARunningGame = nil) or not (AGame is TRunningGame) then Exit;
   try
     R:=GameRecord(ARunningGame.Row);
+    MarkChanged(ARunningGame.Row,True);
     CaptureGameOptions(ARunningGame.Row,AGame);
     R.LaunchDiagnostics:=TRunningGame(AGame).LaunchDiagnostics;
     Info:=TRunningGame(AGame).Interruption;
@@ -1684,22 +1730,109 @@ begin
   end;
 end;
 
-procedure TTournamentDialog.WritePdnProjection;
+procedure TTournamentDialog.MarkChanged(Row:Integer;Completed:Boolean);
+var I:Integer;
+begin
+  if Completed then begin
+    SetLength(FCompletedRows,Length(FCompletedRows)+1);
+    FCompletedRows[High(FCompletedRows)]:=Row;
+  end;
+  for I in FChangedRows do if I=Row then Exit;
+  SetLength(FChangedRows,Length(FChangedRows)+1);
+  FChangedRows[High(FChangedRows)]:=Row;
+end;
+
+function TTournamentDialog.RenderRow(Row:Integer):string;
+begin
+  Result:=GameRecord(Row).RenderGame(FProfile.FileFormat,FTournamentId,
+    FTournamentNameEdit.Text,FGrid.Cells[TournamentColRound,Row],
+    FGrid.Cells[TournamentColGame,Row],FGrid.Cells[TournamentColWhite,Row],
+    FGrid.Cells[TournamentColBlack,Row],StartingFENForRow(Row));
+end;
+
+function TTournamentDialog.AppendResults:Boolean;
+var I,Row:Integer;BatchText,Part:string;Info:TSearchRec;Ctx:TSHA1Context;Digest:TSHA1Digest;
+begin
+  Result:=False;
+  if (Length(FCompletedRows)=0) or not FPdnFileOwned or
+     (FPublicationPath<>FPdnFileName) or (FPublicationSize=0) then Exit;
+  if FindFirst(FPdnFileName,faAnyFile,Info)<>0 then Exit;
+  try
+    if (Info.Size<>FPublicationSize) or (Info.Time<>FPublicationStamp) then Exit;
+  finally FindClose(Info);end;
+  BatchText:='';
+  for I:=High(FCompletedRows) downto 0 do begin
+    Row:=FCompletedRows[I];
+    Part:=Trim(RenderRow(Row));
+    if Part<>'' then BatchText+=LineEnding+Part+LineEnding;
+  end;
+  if BatchText='' then Exit;
+  FPdnWriteLock.Acquire;
+  try
+    FPlannedText:=Trim(BatchText);FPlannedAppend:=True;
+    SHA1Update(FPublicationContext,BatchText[1],Length(BatchText));
+    Inc(FPublicationSize,Length(BatchText));
+    FPublicationStamp:=FileAge(FPdnFileName);
+    Ctx:=FPublicationContext;
+    SHA1Final(Ctx,Digest);
+    FPdnPublishedHash:=SHA1Print(Digest);
+    FVerifiedPdnFingerprint:=FPdnFileName+'|'+FPdnPublishedHash;
+    Result:=True;
+  finally FPdnWriteLock.Release;end;
+end;
+
+// Commit row(s), events and the intended publication fingerprint together.
+// A crash before publication leaves the previous fingerprint for repair.
+procedure TTournamentDialog.SaveWithPublication(LaunchOnly,Delta:Boolean);
+var PriorHash:string;PriorOwned:Boolean;
+begin
+  PriorHash:=FPdnPublishedHash;
+  PriorOwned:=FPdnFileOwned;
+  FPlannedText:='';FPlannedAppend:=False;
+  try
+    try
+      if not LaunchOnly then begin
+        if FPreviousHash='' then FPreviousHash:=PriorHash;
+        if not Delta or not AppendResults then PlanPublication;
+      end;
+    finally
+      SaveTournamentSnapshot(FFileName,Delta);
+    end;
+    if FPlannedText<>'' then begin
+      {$IFDEF GWDGUI_NONINTERACTIVE_TEST}
+      if FPlannedAppend and Assigned(TestBeforeAppend) then TestBeforeAppend(Self);
+      {$ENDIF}
+      if FPlannedAppend then AppendTextFileDurably(FPdnFileName,FPlannedText)
+      else WriteTextFileAtomically(FPdnFileName,FPlannedText,FPlannedReplace);
+      FPublicationStamp:=FileAge(FPdnFileName);
+      {$IFDEF GWDGUI_NONINTERACTIVE_TEST}Inc(FTestPublicationWrites);{$ENDIF}
+    end;
+    FPreviousHash:='';FPlannedText:='';
+  except
+    FPublicationPath:='';
+    FPdnPublishedHash:=PriorHash;FPdnFileOwned:=PriorOwned;
+    raise;
+  end;
+end;
+
+procedure TTournamentDialog.WriteCurrentGames(Output:TStringStream);
+var Row:Integer;
+begin
+  for Row:=1 to FGrid.RowCount-1 do
+    if TournamentGridHasPairingAtRow(FGrid,Row) and GameRecord(Row).HasRecord and
+      not SameText(FGrid.Cells[TournamentColReason,Row],'Bye') then
+      Output.WriteString(Trim(RenderRow(Row))+LineEnding+LineEnding);
+end;
+
+procedure TTournamentDialog.PlanPublication;
 var
-  Row: Integer;
   PdnText, PublishedText, ActualHash, PublishedHash, Fingerprint: string;
   Output: TStringStream;
   OwnedContent: Boolean;
 begin
   Output := TStringStream.Create('');
   try
-    for Row := 1 to FGrid.RowCount - 1 do
-      if TournamentGridHasPairingAtRow(FGrid, Row) and
-        not SameText(FGrid.Cells[TournamentColReason, Row], 'Bye') then
-        Output.WriteString(GameRecord(Row).RenderGame(FProfile.FileFormat,FTournamentId,
-          FTournamentNameEdit.Text, FGrid.Cells[TournamentColRound, Row],
-          FGrid.Cells[TournamentColGame, Row], FGrid.Cells[TournamentColWhite, Row],
-          FGrid.Cells[TournamentColBlack, Row], StartingFENForRow(Row)) + LineEnding);
+    WriteCurrentGames(Output);
     PdnText := Output.DataString;
   finally
     Output.Free;
@@ -1727,7 +1860,7 @@ begin
             TournamentPdnMatchesId(FPdnFileName, FTournamentId,FProfile.FileFormat);
         end
         else
-          OwnedContent := (ActualHash = FPdnPublishedHash) and
+          OwnedContent := ((ActualHash = FPdnPublishedHash) or (ActualHash=FPreviousHash)) and
             ((FVerifiedPdnFingerprint = Fingerprint) or
              TournamentPdnMatchesId(FPdnFileName, FTournamentId,FProfile.FileFormat));
       end;
@@ -1747,9 +1880,13 @@ begin
     // Check ownership and the actual file before skipping a replacement.
     if not FPdnFileOwned or (ActualHash <> PublishedHash) then
     begin
-      WriteTextFileAtomically(FPdnFileName, PublishedText, FPdnFileOwned);
-      {$IFDEF GWDGUI_NONINTERACTIVE_TEST}Inc(FTestPublicationWrites);{$ENDIF}
+      FPlannedText:=PublishedText;FPlannedReplace:=FPdnFileOwned;
     end;
+    FPublicationPath:=FPdnFileName;
+    FPublicationSize:=Length(PublishedText);
+    FPublicationStamp:=FileAge(FPdnFileName);
+    SHA1Init(FPublicationContext);
+    SHA1Update(FPublicationContext,PublishedText[1],Length(PublishedText));
     FPdnPublishedHash := PublishedHash;
     FPdnFileOwned := True;
     FVerifiedPdnFingerprint := FPdnFileName + '|' + FPdnPublishedHash;
@@ -2626,6 +2763,7 @@ begin
   if (AResultText <> '*') and
     not TournamentResultIsKnown(ParseTournamentResult(AResultText,FProfile.FileFormat)) then
     raise EConvertError.Create('Invalid manual tournament result');
+  MarkChanged(FGrid.Row);
   GameRecord(FGrid.Row).OverrideResult(AResultText);
   FGrid.Cells[TournamentColResult, FGrid.Row] := GameRecord(FGrid.Row).EffectiveResult;
   if GameRecord(FGrid.Row).ManualResult <> '' then
@@ -2639,7 +2777,7 @@ begin
   if AResultText='*' then LogEvent('Referee cleared override for game '+IntToStr(FGrid.Row))
   else LogEvent('Referee set game '+IntToStr(FGrid.Row)+' result to '+AResultText);
   UpdateCrossTable;
-  AutoSaveTournament;
+  AutoSaveTournament(False,True);
 end;
 
 procedure TTournamentDialog.SetSelectedResultClick(Sender: TObject);
@@ -2657,6 +2795,7 @@ begin
     if Running.Row = Row then
     begin Running.PendingCapture := False; Running.Active := False; Running.GameId := 0; end;
   end;
+  MarkChanged(Row);
   GameRecord(Row).Reschedule;
   FGrid.Cells[TournamentColResult, Row] := '*';
   FGrid.Cells[TournamentColReason, Row] := '';
@@ -2680,7 +2819,57 @@ begin
   FGrid.Invalidate;
   UpdateCrossTable;
   UpdateButtons;
-  AutoSaveTournament;
+  AutoSaveTournament(False,True);
+end;
+
+procedure TTournamentDialog.ExportTournament(const Path,Kind:string);
+var Doc:TJSONObject;I:Integer;Output:TStringStream;
+begin
+  if (Kind<>'json') and ('.'+Kind<>GameFileExtension) then
+    raise EConvertError.Create('Expected json or '+Copy(GameFileExtension,2,3));
+  if not SameText(ExtractFileExt(Path),'.'+Kind) then
+    raise EConvertError.Create('Export filename must end in .'+Kind);
+  if FileExists(Path) or DirectoryExists(Path) or SameFileName(Path,FPdnFileName) then
+    raise EInOutError.Create('Choose a new export filename');
+  if FFileName='' then raise EInvalidOperation.Create('No tournament to export');
+  FlushPendingSave;
+  if FStorageError<>'' then raise EInOutError.Create(FStorageError);
+  if Kind='json' then begin
+    Doc:=ReadTournamentDocument(FFileName,FProfile.FileFormat);
+    try
+      Doc.Booleans['pdn_owned']:=False;
+      Doc.Strings['pdn_file_name']:=ExtractFileName(ChangeFileExt(Path,GameFileExtension));
+      Doc.Strings['pdn_published_hash']:='';
+      if Doc.Find('pdn_previous_hash')<>nil then Doc.Delete('pdn_previous_hash');
+      for I:=0 to Doc.Arrays['games'].Count-1 do
+        if Doc.Arrays['games'].Objects[I].Find('_state')<>nil then
+          Doc.Arrays['games'].Objects[I].Delete('_state');
+      WriteTextFileAtomically(Path,TournamentDocumentText(Doc),False);
+    finally Doc.Free;end;
+  end else begin
+    Output:=TStringStream.Create('');
+    try
+      WriteCurrentGames(Output);
+      WriteTextFileAtomically(Path,Output.DataString,False);
+    finally Output.Free;end;
+  end;
+end;
+
+procedure TTournamentDialog.ExportClick(Sender:TObject);
+var D:TSaveDialog;Kind:string;
+begin
+  D:=TSaveDialog.Create(Self);
+  try
+    Kind:=Copy(GameFileExtension,2,3);
+    D.Title:='Export tournament';
+    D.Filter:='Games (*.'+Kind+')|*.'+Kind+'|Tournament JSON (*.json)|*.json';
+    D.FileName:=SafeFileNameText(FTournamentNameEdit.Text);
+    if not ExecuteGuiFileDialog(D) then Exit;
+    if D.FilterIndex=2 then Kind:='json';
+    if ExtractFileExt(D.FileName)='' then D.FileName:=D.FileName+'.'+Kind;
+    try ExportTournament(ExpandFileName(D.FileName),Kind);
+    except on E:Exception do ShowGuiOkDialog(Self,D.Title,E.Message);end;
+  finally D.Free;end;
 end;
 
 procedure TTournamentDialog.SaveClick(Sender: TObject);
@@ -2711,7 +2900,7 @@ begin
       Dialog.InitialDir := ExtractFilePath(FFileName)
     else if DirectoryExists(IncludeTrailingPathDelimiter(GetAppConfigDir(False)) + 'tournaments') then
       Dialog.InitialDir := IncludeTrailingPathDelimiter(GetAppConfigDir(False)) + 'tournaments';
-    Dialog.Filter := 'Tournament files (*.json)|*.json|All files (*.*)|*.*';
+    Dialog.Filter := 'Tournaments (*.zgt, *.json)|*.zgt;*.json|All files (*.*)|*.*';
     Dialog.Options := Dialog.Options + [ofFileMustExist];
     if ExecuteGuiFileDialog(Dialog) then
     try
@@ -2726,14 +2915,15 @@ end;
 
 procedure TTournamentDialog.SaveTournamentToFile(const AFileName: string);
 var
-  OldJson, OldPdn, OldHash, OldVerified, RecoveryDirectory: string;
+  OldDatabase, OldPdn, OldHash, OldVerified, RecoveryDirectory: string;
   OldOwned, Relocate: Boolean;
   I: Integer;
   Running: TTournamentRunningGame;
   Game: TRunningGame;
 begin
   if FReadOnly then raise EInvalidOperation.Create('Tournament is read-only');
-  ReadSettings;MaxConcurrentGames;
+  if not IsTournamentDatabase(AFileName) then raise EInOutError.Create('Save tournaments with the .zgt extension');
+  ReadSettings(False);MaxConcurrentGames;
   if Assigned(FOnTargets) then FOnTargets(Self,AFileName,FPdnFileName,FTournamentId);
   for I := 0 to FRunningGames.Count - 1 do
   begin
@@ -2742,38 +2932,35 @@ begin
     Game := TournamentRunningGameFor(Owner, Running);
     if Game <> nil then CaptureTournamentGame(Running, Game);
   end;
-  OldJson := FFileName;
+  OldDatabase := FFileName;
   OldPdn := FPdnFileName;
   OldOwned := FPdnFileOwned;
   OldHash := FPdnPublishedHash;
   OldVerified := FVerifiedPdnFingerprint;
   RecoveryDirectory := IncludeTrailingPathDelimiter(ExpandFileName(
     IncludeTrailingPathDelimiter(GetAppConfigDir(False)) + 'tournaments'));
-  Relocate := (OldJson <> '') and
-    (ExtractFilePath(ExpandFileName(OldJson)) = RecoveryDirectory) and
+  Relocate := (OldDatabase <> '') and
+    (ExtractFilePath(ExpandFileName(OldDatabase)) = RecoveryDirectory) and
     (ExtractFilePath(ExpandFileName(AFileName)) <> RecoveryDirectory);
   try
-    if Relocate and ((OldPdn = '') or
-      (ExtractFilePath(ExpandFileName(OldPdn)) = RecoveryDirectory)) then
+    if (OldDatabase<>'') and not SameFileName(OldDatabase,ExpandFileName(AFileName)) then
     begin
       FPdnFileName := UnusedTournamentPdnPath(ChangeFileExt(
         ExpandFileName(AFileName), GameFileExtension),FProfile.FileFormat);
-      FPdnFileOwned := False;
+      FPdnFileOwned := False;FPdnPublishedHash:='';FPreviousHash:='';
     end;
     FFileName := ExpandFileName(AFileName);
     EnsureStoragePaths;
-    try
-      WritePdnProjection;
-    finally
-      SaveTournamentSnapshot(AFileName);
-    end;
+    SaveWithPublication(False,False);
   except
     // A failed Save As must leave the recoverable source and its identity intact.
-    FFileName := OldJson;
+    FFileName := OldDatabase;
     FPdnFileName := OldPdn;
     FPdnFileOwned := OldOwned;
     FPdnPublishedHash := OldHash;
     FVerifiedPdnFingerprint := OldVerified;
+    FPublicationPath:='';FPreviousHash:='';
+    if FFileLocks<>nil then FFileLocks.KeepOnly(OldDatabase,OldPdn);
     raise;
   end;
   if Relocate then
@@ -2781,29 +2968,62 @@ begin
     // Only remove the source once both new files have been published successfully.
     if OldOwned and (OldPdn <> FPdnFileName) and
       (ExtractFilePath(ExpandFileName(OldPdn)) = RecoveryDirectory) and
-      FileExists(OldPdn) and not DeleteFile(OldPdn) then
+      FileExists(OldPdn) and (SHA1Print(SHA1File(OldPdn))=OldHash) and not DeleteFile(OldPdn) then
       raise EInOutError.Create('Tournament saved, but could not remove recovery PDN');
-    if FileExists(OldJson) and not DeleteFile(OldJson) then
-      raise EInOutError.Create('Tournament saved, but could not remove recovery JSON');
+    if FileExists(OldDatabase) and not DeleteFile(OldDatabase) then
+      raise EInOutError.Create('Tournament saved, but could not remove recovery database');
   end;
   FFileLocks.KeepOnly(FFileName,FPdnFileName);
   NoteSuccessfulSave;
   UpdateButtons;
 end;
 
-procedure TTournamentDialog.SaveTournamentSnapshot(const AFileName: string);
+procedure TTournamentDialog.SaveTournamentSnapshot(const AFileName: string;Delta:Boolean);
 var
   Data: TJSONObject;
   EngineArray, EngineKeys: TJSONArray;
   Game: TJSONObject;
   Games,Positions:TJSONArray;
   Ballot:TJSONObject;
-  I: Integer;
+  I,First: Integer;
+  Events:TJSONArray;
+  State:string;
   NextPdnFileName: string;
   Clock:TTimeControl;
+  procedure AddRow(I:Integer);
+  begin
+      if TournamentGridHasPairingAtRow(FGrid, I) then
+      begin
+        // Byes award points without a running game producing a record.
+        if SameText(FGrid.Cells[TournamentColReason, I], 'Bye') and
+          not GameRecord(I).HasRecord then
+          GameRecord(I).RecordPlayedGame('', FGrid.Cells[TournamentColResult, I]);
+        EngineForRow(I, True);
+        EngineForRow(I, False);
+        Game := TJSONObject.Create;
+        Game.Add('game', StrToIntDef(FGrid.Cells[TournamentColGame, I], I));
+        Game.Add('round', StrToIntDef(FGrid.Cells[TournamentColRound, I], 1));
+        Game.Add('white', FGrid.Cells[TournamentColWhite, I]);
+        Game.Add('black', FGrid.Cells[TournamentColBlack, I]);
+        Game.Add('result', GameRecord(I).EffectiveResult);
+        Game.Add('record', GameRecord(I).ToJson);
+        Game.Add('reason', FGrid.Cells[TournamentColReason, I]);
+        if SameText(FGrid.Cells[TournamentColReason,I],'Bye') then State:='bye'
+        else if GameRecord(I).ManualResult<>'' then State:='referee'
+        else if GameRecord(I).EffectiveResult<>'*' then State:='finished'
+        else if IsRowRunning(I) then State:='running'
+        else if (FGrid.Cells[TournamentColReason,I]='') or
+          (TournamentRowState(FGrid.Cells[TournamentColReason,I]) in [rsWaiting,rsPreparing]) then State:='pending'
+        else State:='interrupted';
+        Game.Add('_state',State);
+        Game.Add('_position',I);
+        Games.Add(Game);
+      end;
+
+  end;
 begin
   {$IFDEF GWDGUI_NONINTERACTIVE_TEST}Inc(FTestSnapshotWrites);{$ENDIF}
-  Clock:=ReadSettings;
+  Clock:=ReadSettings(False);
   NextPdnFileName := FPdnFileName;
   if NextPdnFileName = '' then
     NextPdnFileName := ChangeFileExt(ExpandFileName(AFileName), GameFileExtension);
@@ -2811,22 +3031,25 @@ begin
     NextPdnFileName := UnusedTournamentPdnPath(NextPdnFileName,FProfile.FileFormat);
   if FFileLocks=nil then FFileLocks:=TTournamentFileLocks.Create;
   FFileLocks.Acquire(AFileName);FFileLocks.Acquire(NextPdnFileName);
+  Ballot:=nil;Events:=nil;Games:=nil;
   Data := TJSONObject.Create;
   try
     if FBallotPositions.Count>0 then begin
       Data.Add('storage_version',4);Data.Add('game_variant',GameVariantId(FVariant));
       Data.Add('notation_format',FProfile.FileExtension);Data.Add('force_ponder_off',FProfile.TournamentForcePonderOff);
-      Ballot:=TJSONObject.Create;Data.Add('opening_ballot',Ballot);Ballot.Add('file_name',FBallotFileName);
+      if not Delta then begin
+      Ballot:=TJSONObject.Create;Ballot.Add('file_name',FBallotFileName);
       Ballot.Add('shuffle_opening_pairs',FShuffleOpeningPairs.Checked);
       Positions:=TJSONArray.Create;Ballot.Add('positions',Positions);
       for I:=0 to FBallotPositions.Count-1 do Positions.Add(FBallotPositions[I]);
+      end;
     end else if FProfile.FileFormat=gffPgn then begin
       Data.Add('storage_version',3);Data.Add('game_variant','chess');
       Data.Add('notation_format','pgn');Data.Add('force_ponder_off',FProfile.TournamentForcePonderOff);
     end else Data.Add('storage_version', 2);
     if FSprt.Config.Stored then Data.Add('sprt_view',SprtConfigJson(FSprt.Config));
     if not DepthSelected and (FTimeForfeitCombo.ItemIndex>0) then begin
-      Data.Integers['storage_version']:=5;Data.Add('time_forfeit',TimeForfeitJson(ReadForfeit));
+      Data.Integers['storage_version']:=5;Data.Add('time_forfeit',TimeForfeitJson(ReadForfeit(True)));
       if Data.Find('game_variant')=nil then begin
         Data.Add('game_variant',GameVariantId(FVariant));Data.Add('notation_format',FProfile.FileExtension);
         Data.Add('force_ponder_off',FProfile.TournamentForcePonderOff);
@@ -2859,6 +3082,7 @@ begin
       NextPdnFileName));
     Data.Add('pdn_owned', FPdnFileOwned);
     Data.Add('pdn_published_hash', FPdnPublishedHash);
+    if (FPlannedText<>'') and (FPlannedAppend or FPlannedReplace) and (FPreviousHash<>'') then Data.Add('pdn_previous_hash',FPreviousHash);
     Data.Add('tournament_name', FTournamentNameEdit.Text);
     if Trim(FStartingFENEdit.Text)='' then Data.Add('starting_fen',FVariant.DefaultStartingFEN)
     else Data.Add('starting_fen', Trim(FStartingFENEdit.Text));
@@ -2887,36 +3111,22 @@ begin
         EngineKeys.Add(EngineIdentityKey(TExternalEngineDefinition(FEngineCheckList.Items.Objects[I])));
       end;
 
-    Data.Add('event_log',TournamentEventsJson(FLogEntries));
+    if Delta then First:=FSavedEvents else First:=0;
+    Events:=TournamentEventsJson(FLogEntries,First);
     Games := TJSONArray.Create;
-    Data.Add('games', Games);
-    for I := 1 to FGrid.RowCount - 1 do
-      if TournamentGridHasPairingAtRow(FGrid, I) then
-      begin
-        // Byes award points without a running game producing a record.
-        if SameText(FGrid.Cells[TournamentColReason, I], 'Bye') and
-          not GameRecord(I).HasRecord then
-          GameRecord(I).RecordPlayedGame('', FGrid.Cells[TournamentColResult, I]);
-        EngineForRow(I, True);
-        EngineForRow(I, False);
-        Game := TJSONObject.Create;
-        Game.Add('game', StrToIntDef(FGrid.Cells[TournamentColGame, I], I));
-        Game.Add('round', StrToIntDef(FGrid.Cells[TournamentColRound, I], 1));
-        Game.Add('white', FGrid.Cells[TournamentColWhite, I]);
-        Game.Add('black', FGrid.Cells[TournamentColBlack, I]);
-        Game.Add('result', GameRecord(I).EffectiveResult);
-        Game.Add('record', GameRecord(I).ToJson);
-        Game.Add('reason', FGrid.Cells[TournamentColReason, I]);
-        Games.Add(Game);
-      end;
 
-    WriteTextFileAtomically(AFileName, TournamentDocumentText(Data));
+    if Delta then begin
+      for I in FChangedRows do AddRow(I);
+    end else
+      for I:=1 to FGrid.RowCount-1 do AddRow(I);
+    CommitTournament(AFileName,FTournamentId,Data,Ballot,Games,Events,First,not Delta);
+    FSavedEvents:=Length(FLogEntries);
     ClearPendingSave;
     FFileName := ExpandFileName(AFileName);
     FPdnFileName := NextPdnFileName;
     FSavedSettingsSignature:=SettingsSignature;
   finally
-    Data.Free;
+    Games.Free;Events.Free;Ballot.Free;Data.Free;
   end;
 end;
 
@@ -2937,7 +3147,7 @@ var
   Setup:TGameSetup;
   Ballot:TJSONObject;Positions:TJSONArray;RecordData:TJSONObject;
   SavedEvents:TLogEvents;
-  LoadLocks,OldLocks:TTournamentFileLocks;Publication:string;LoadReadOnly:Boolean;
+  LoadLocks,OldLocks:TTournamentFileLocks;Publication:string;LoadReadOnly,NeedsSave:Boolean;
 begin
   if IsRunning then
     Exit;
@@ -3051,7 +3261,8 @@ begin
       end;
 
     ClearTournamentGameRefs;
-    FLogEntries:=SavedEvents;
+    NeedsSave:=not IsTournamentDatabase(AFileName) or (Data.Get('tournament_id','')='');
+    FLogEntries:=SavedEvents;FSavedEvents:=Length(FLogEntries);
     RefreshLog;
     FInstanceGenerations:='';FInstanceEvidenceAmended:=Data.Get('instance_evidence_amended',False);
     if Data.Find('instance_generations')<>nil then begin
@@ -3070,6 +3281,8 @@ begin
             Game.Get('black', ''), Game.Get('round', 1));
           FGrid.Cells[TournamentColGame, Row] := IntToStr(Game.Get('game', Row));
           GameRecord(Row).LoadFromJson(Game);
+          if GameRecord(Row).HasRecord and not Data.Get('pdn_owned',False) and
+             not SameText(Game.Get('reason',''),'Bye') then NeedsSave:=True;
 
           FGrid.Cells[TournamentColResult, Row] := GameRecord(Row).EffectiveResult;
           if GameRecord(Row).ManualResult <> '' then
@@ -3077,6 +3290,13 @@ begin
               Game.Get('reason',''),GameRecord(Row).EffectiveResult,FProfile.FileFormat)
           else
             FGrid.Cells[TournamentColReason, Row] := Game.Get('reason', '');
+          if IsTournamentDatabase(AFileName) and (Game.Get('_state','')='running') then begin
+            FGrid.Cells[TournamentColReason,Row]:='Interrupted before a result was saved';
+            NeedsSave:=True;
+          end;
+          if IsTournamentDatabase(AFileName) and (Game.Get('_state','')='interrupted') and
+            (FGrid.Cells[TournamentColReason,Row]='') then
+            FGrid.Cells[TournamentColReason,Row]:='Interrupted before a result was saved';
           if GameRecord(Row).CaptureError <> '' then
             FGrid.Cells[TournamentColReason, Row] := 'Capture failed: ' + GameRecord(Row).CaptureError;
         end;
@@ -3088,6 +3308,7 @@ begin
       FTournamentId := GUIDToString(Id);
     end;
     FPdnPublishedHash := Data.Get('pdn_published_hash', '');
+    FPreviousHash:=Data.Get('pdn_previous_hash','');
     FVerifiedPdnFingerprint := '';
     FStorageNotice := '';
     FPdnFileName := Data.Get('pdn_file_name', ChangeFileExt(ExpandFileName(AFileName), GameFileExtension));
@@ -3098,7 +3319,8 @@ begin
       Data.Get('pdn_owned', False);
     if (FPdnFileName = '') or not DirectoryExists(ExtractFilePath(FPdnFileName)) then
     begin
-      // Rebuild from authoritative JSON at the new location. A pre-existing
+      NeedsSave:=True;
+      // Rebuild from the saved games at the new location. A pre-existing
       // sibling PDN has not been claimed by this snapshot and must be preserved.
       FPdnFileName := ChangeFileExt(ExpandFileName(AFileName), GameFileExtension);
       FPdnFileOwned := False;
@@ -3115,6 +3337,13 @@ begin
     end;
     FStorageError := '';
     FFileName := ExpandFileName(AFileName);
+    if not IsTournamentDatabase(FFileName) and not FReadOnly then begin
+      // The import and any published games linked to it stay intact.
+      FFileName:=ChangeFileExt(FFileName,TournamentExtension);
+      if FileExists(FFileName) or DirectoryExists(FFileName) then
+        FFileName:=ReserveTournamentPath(ChangeFileExt(FFileName,''));
+      FPdnFileOwned:=False;FPdnPublishedHash:='';
+    end;
     FAcceptedTournamentSignature := TournamentSignature;
     if FInvalidationPanel <> nil then
       FInvalidationPanel.Visible := False;
@@ -3125,7 +3354,15 @@ begin
     Data.Free;OldLocks.Free;
   end;
   // Opening a tournament for inspection must leave its history unchanged.
-  RefreshSprt;AutoSaveTournament;UpdateButtons;
+  RefreshSprt;
+  if not FReadOnly and (NeedsSave or (FPdnFileOwned and
+      (not FileExists(FPdnFileName) or (SHA1Print(SHA1File(FPdnFileName))<>FPdnPublishedHash)))) then
+    AutoSaveTournament
+  else begin
+    FPreviousHash:='';
+    FSavedSettingsSignature:=SettingsSignature;
+  end;
+  UpdateButtons;
   if Assigned(FOnTitleChanged) then FOnTitleChanged(Self);
 end;
 
@@ -3503,7 +3740,7 @@ begin
   end;
   // Ordinary removals save immediately. During application shutdown the
   // destructor saves the drained results once, after all captures finish.
-  if not FClosing then AutoSaveTournament;
+  if not FClosing then AutoSaveTournament(False,True);
 end;
 
 procedure TTournamentDialog.GameStopped(AGame: TObject;SaveNow:Boolean);
@@ -3523,6 +3760,7 @@ begin
       Continue;
 
     WasActive:=RunningGame.Active;
+    MarkChanged(RunningGame.Row);
     if TRunningGame(AGame).Lifecycle = rglFinished then
       CaptureTournamentGame(RunningGame, AGame);
     if (RunningGame.Row > 0) and (RunningGame.Row < FGrid.RowCount) then
@@ -3582,7 +3820,7 @@ begin
     UpdateButtons;
   end;
   FinishRefereeStop;
-  if SaveNow then AutoSaveTournament;
+  if SaveNow then AutoSaveTournament(False,True);
   ReleaseIdleInstances;
 end;
 
@@ -3593,6 +3831,7 @@ begin
   if not (AGame is TRunningGame) or
     (not TournamentGridHasPairingAtRow(FGrid, ARow)) or IsRowRunning(ARow) then
     raise EInvalidOperation.Create('Cannot register a game for this tournament row');
+  MarkChanged(ARow);
   NoteSprtStarted;
   RunningGame := TTournamentRunningGame.Create;
   RunningGame.Active := True;
@@ -3637,13 +3876,14 @@ procedure TTournamentDialog.ClearPendingSave;
 begin
   FSaveTimer.Enabled:=False;
   FSaveTimer.Interval:=LogSaveDelayMs;
+  FChangedRows:=nil;FCompletedRows:=nil;
   FLaunchPending:=False;
   FLogDirty:=False;
   FLogSaveError:='';
 end;
 
 procedure TTournamentDialog.FlushPendingSave;
-var Data:TJSONObject;
+var Events:TJSONArray;
 begin
   if not FLogDirty or FReadOnly then Exit;
   if FLaunchPending then begin
@@ -3659,14 +3899,12 @@ begin
   FSaveTimer.Enabled:=False;
   if FFileLocks=nil then raise EInOutError.Create('Missing tournament file lock');
   FFileLocks.Acquire(FFileName);
-  Data:=ReadTournamentDocument(FFileName,FProfile.FileFormat);
+  Events:=TournamentEventsJson(FLogEntries,FSavedEvents);
   try
-    if Data.Get('tournament_id','')<>FTournamentId then
-      raise EInOutError.Create('Tournament identity changed while saving log');
-    Data.Elements['event_log']:=TournamentEventsJson(FLogEntries);
-    WriteTextFileAtomically(FFileName,TournamentDocumentText(Data));
+    CommitTournament(FFileName,FTournamentId,nil,nil,nil,Events,FSavedEvents,False);
+    FSavedEvents:=Length(FLogEntries);
     ClearPendingSave;
-  finally Data.Free;end;
+  finally Events.Free;end;
 end;
 
 procedure TTournamentDialog.SaveTimerTick(Sender:TObject);
@@ -3784,10 +4022,11 @@ end;
 procedure TTournamentDialog.StartFailure(ARow: Integer; const AReason: string);
 begin
   FGrid.Cells[TournamentColResult,ARow]:='*';
+  MarkChanged(ARow);
   FGrid.Cells[TournamentColReason,ARow]:='Could not start: '+AReason;
   LogResult(ARow);
   DebugLn(['Tournament row ',ARow,': ',FGrid.Cells[TournamentColReason,ARow]]);
-  AutoSaveTournament;
+  AutoSaveTournament(False,True);
 end;
 
 procedure TTournamentDialog.ReleaseIdleInstances;
@@ -3909,7 +4148,7 @@ begin
   if Result then begin
     FGrid.Invalidate;
     UpdateCrossTable;
-    AutoSaveTournament;
+    AutoSaveTournament(False,True);
   end;
 end;
 
@@ -4116,6 +4355,7 @@ begin
     if Game.Lifecycle <> rglFinished then begin
       ObserveLaunch(RunningGame,Game);
       if (GameRecord(RunningGame.Row).LaunchRetry=lrScheduled) and Game.EnginesReady then begin
+        MarkChanged(RunningGame.Row);
         GameRecord(RunningGame.Row).LaunchRetry:=lrSucceeded;
         SaveResults := True;
       end;
@@ -4157,7 +4397,7 @@ begin
 
   FinishRefereeStop;
   // Commit all completions from this poll before admitting more games.
-  if SaveResults then AutoSaveTournament;
+  if SaveResults then AutoSaveTournament(False,True);
   UpdateCrossTable;
   if FRunning then
     StartPendingGames

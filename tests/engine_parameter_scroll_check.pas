@@ -130,7 +130,7 @@ begin
  D:=nil;P:=TStartProbe.Create;Engines:=TExternalEngineList.Create;Saved:=TMemoryStream.Create;
  Had:=FileExists(EnginesJsonFileName);if Had then Saved.LoadFromFile(EnginesJsonFileName);
  CreateGUID(Id);Directory:=GetTempDir+'tournament-view-'+GUIDToString(Id);ForceDirectories(Directory);
- FileName:=Directory+'/tournament.json';
+ FileName:=Directory+'/tournament.zgt';
  try
   for I:=1 to 8 do begin
    E:=TExternalEngineDefinition.Create;

@@ -39,6 +39,9 @@ Thumbs.db
 /*.trace
 
 # Local SQLite databases, journals and write-ahead logs
+*.zgt
+*.zgt-journal
+*.zgt.lock
 *.sqlite
 *.sqlite-*
 *.sqlite3

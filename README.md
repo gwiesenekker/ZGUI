@@ -50,8 +50,8 @@ chmod +x zgui
 ```
 
 The Linux x86_64 build requires GTK2 and SQLite3 available as `libsqlite3.so`.
-The Windows portable package includes 64-bit `sqlite3.dll` for database features;
-keep it beside `zgui.exe`. A source build does not copy that DLL automatically.
+The Windows portable package includes 64-bit `sqlite3.dll` for tournaments and databases.
+Keep it beside `zgui.exe`. A source build does not copy that DLL automatically.
 No external
 piece font is required: both boards draw their pieces directly. Engines and
 engine data files are not bundled; install engines separately. Human-versus-human
@@ -83,8 +83,10 @@ certutil -hashfile zgui.exe SHA1
 Keep the application directory writable: `engines.json` and `prefs.json` are
 stored beside the executable. Per-engine `.params.json` files are stored beside
 the engine. Save games, databases and named tournaments wherever you prefer.
-Unsaved tournament recovery files use the operating system's per-user
-configuration directory.
+ZGUI saves each tournament in a separate SQLite `.zgt` file and publishes a live
+PGN or PDN. Use **Load** in a fresh tab to browse the per-user recovery directory
+or import older tournament JSON. Use **Export tournament...** or the CLI
+`export_tournament` command to write a separate snapshot.
 
 Engine paths are machine-specific. Re-register or edit engine entries when
 moving between Linux and Windows. Give simultaneous DXP connections separate

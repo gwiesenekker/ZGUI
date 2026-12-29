@@ -75,7 +75,23 @@ hidden tournament-form regressions. They cover stale completion callbacks,
 manual overrides, rescheduling and pairing actions during pending shutdown.
 All generated binaries, preference files and fixtures stay outside the repo.
 The tournament checks also cover failed-load isolation, autosave recovery in a
-fresh form, stable PDN paths, unnamed recovery files and failure/retry behavior.
+fresh form, live publications, timestamp collisions and JSON imports. The
+crash test uses Python 3 and SQLite to interrupt an append, leave a hot
+rollback journal, check recovered rows and events, and verify that a referee
+correction leaves other rows alone. It also checks schema version rejection.
+
+Add `--performance` to compare 200 games finishing four at once or one at a
+time in real GTK timer callbacks and to time a 1,000-game full save.
+
+Run `bash tests/run_tournament_database_benchmark.sh` separately to measure
+200, 1,000 and 10,000 synthetic 20 KB game records. Each synchronous result
+includes a SQLite commit and a durable live PDN append. Linux reports bytes
+accepted by write calls from `/proc/self/io` (wchar), including journal writes.
+The benchmark includes initial pairing storage in the totals and excludes
+GUI work. Use a disk-backed temporary directory for representative latency.
+On Windows compile `tests/tournament_database_benchmark.pas` with the project
+root on the FPC unit path and place sqlite3.dll beside the test executable.
+
 `atomic_file_check` verifies replacement and cleanup after a failed atomic save.
 
 `main_form_boundaries_check` runs as part of `run_gui_checks.sh`. Before the

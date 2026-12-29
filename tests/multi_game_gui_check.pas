@@ -699,6 +699,7 @@ var Main:TMainForm;Engines:TExternalEngineList;Defs:array[0..5]of TExternalEngin
     CT:=TStringGrid(C.FindComponent('TournamentPairings'));DT:=TStringGrid(D.FindComponent('TournamentPairings'));
     Check((CT.RowCount=3) and (DT.RowCount=3),'Each tournament filters its own two playing engines');
     CFile:=GetTempFileName(GetTempDir,'ct');DFile:=GetTempFileName(GetTempDir,'dt');
+    DeleteFile(CFile);DeleteFile(DFile);CFile+='.zgt';DFile+='.zgt';
     try
       C.SaveTournamentToFile(CFile);D.SaveTournamentToFile(DFile);
       Check((TournamentFileVariant(CFile,Chess)=Chess) and (TournamentFileVariant(DFile,Chess)=Draughts),

@@ -120,20 +120,20 @@ procedure ForVariant(V:TGameVariant);
 var M:TMainForm;D:TTournamentDialog;Req:TStartupCommand;MessageText,Name,Before:string;
  I,Count:Integer;Tick:QWord;G:TRunningGame;L:TStringList;Raised:Boolean;Holder:TProcess;Pairings:TStringGrid;Bounds:TRect;
 begin
- Name:=Directory+'/'+GameVariantId(V)+' Ö.json';D:=TTournamentDialog.Create(nil,V);
+ Name:=Directory+'/'+GameVariantId(V)+' Ö.zgt';D:=TTournamentDialog.Create(nil,V);
  try
   TButton(D.FindComponent('CreatePairing')).Click;
   D.SaveTournamentToFile(Name);
-  Holder:=HoldFile(Name+'.other.json');
+  Holder:=HoldFile(Name+'.other.zgt');
   try
-   Raised:=False;try D.SaveTournamentToFile(Name+'.other.json');except on E:EInvalidOperation do Raised:=True;end;
+   Raised:=False;try D.SaveTournamentToFile(Name+'.other.zgt');except on E:EInvalidOperation do Raised:=True;end;
    Check(Raised and (D.SaveFileName=Name),'Failed Save As retains source file identity');
    Check(ChildTry(Name)=5,'Failed Save As retains source lease');
-   Check(not FileExists(Name+'.other.json'),'Failed Save As does not publish destination');
+   Check(not FileExists(Name+'.other.zgt'),'Failed Save As does not publish destination');
   finally Holder.Terminate(9);Holder.WaitOnExit;Holder.Free;end;
-  D.SaveTournamentToFile(Name+'.other.json');
+  D.SaveTournamentToFile(Name+'.other.zgt');
   Check(ChildTry(Name)=0,'Successful Save As releases old JSON');
-  Check(ChildTry(Name+'.other.json')=5,'Successful Save As protects new JSON');
+  Check(ChildTry(Name+'.other.zgt')=5,'Successful Save As protects new JSON');
   Check(ChildTry(D.PublicationFileName)=5,'Successful Save As keeps publication protected');
   D.SaveTournamentToFile(Name);
  finally D.Free;end;
@@ -179,7 +179,7 @@ var D:TTournamentDialog;M:TMainForm;Name,Folder,Before,MessageText,PubBefore:str
  L:TStringList;Req:TStartupCommand;Raised:Boolean;P:TProcess;Grid:TStringGrid;
 begin
  {$IFDEF UNIX}
- Folder:=Directory+'/readonly-'+GameVariantId(V);ForceDirectories(Folder);Name:=Folder+'/archive.json';
+ Folder:=Directory+'/readonly-'+GameVariantId(V);ForceDirectories(Folder);Name:=Folder+'/archive.zgt';
  D:=TTournamentDialog.Create(nil,V);
  try
   TButton(D.FindComponent('CreatePairing')).Click;
@@ -211,8 +211,8 @@ begin
     Grid:=TStringGrid(D.FindComponent('TournamentPairings'));Grid.Row:=1;
     D.SetSelectedResult('*');D.RescheduleSelectedGame(nil);
     Check(Grid.Cells[4,1]=V.ResultText(goDraw),'Direct result/replay operations cannot change archive');
-    Raised:=False;try D.SaveTournamentToFile(Directory+'/forbidden.json');except on E:EInvalidOperation do Raised:=True;end;
-    Check(Raised and not FileExists(Directory+'/forbidden.json'),'Direct Save As refused');
+    Raised:=False;try D.SaveTournamentToFile(Directory+'/forbidden.zgt');except on E:EInvalidOperation do Raised:=True;end;
+    Check(Raised and not FileExists(Directory+'/forbidden.zgt'),'Direct Save As refused');
     GuiTestConfirmationResult:=0;
     try Check(M.TournamentHost.CloseTournament(D),'Read-only close needs no save/discard prompt');
     finally GuiTestConfirmationResult:=mrYes;end;

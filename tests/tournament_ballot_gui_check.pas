@@ -58,7 +58,7 @@ var D,Loaded:TTournamentDialog;P:TGamePosition;Fens:TStringList;List:TCheckListB
 begin
  D:=nil;Loaded:=nil;P:=V.CreatePosition;Fens:=TStringList.Create;
  Probe:=TStartProbe.Create;Probe.Positions:=TStringList.Create;Exported:=TStringList.Create;
- FileName:=Directory+'/'+Name+'.fen';Snapshot:=Directory+'/'+Name+'.json';Bad:=Directory+'/'+Name+'-bad.json';
+ FileName:=Directory+'/'+Name+'.fen';Snapshot:=Directory+'/'+Name+'.zgt';Bad:=Directory+'/'+Name+'-bad.json';
  try
   P.LoadFromFEN(V.DefaultStartingFEN);P.PlayMove(P.LegalMove(0));Fens.Add(P.ToFEN);
   P.PlayMove(P.LegalMove(0));Fens.Add(P.ToFEN);WriteFile(FileName,Fens.Text);
@@ -146,7 +146,7 @@ var D,Loaded:TTournamentDialog;Source,Order:TStringList;P:TGamePosition;B:TCheck
 begin
  D:=TTournamentDialog.Create(nil,V);Loaded:=nil;Source:=TStringList.Create;Order:=TStringList.Create;
  P:=V.CreatePosition;Defs:=TExternalEngineList.Create;
- FileName:=Directory+'/'+GameVariantId(V)+'-shuffle.fen';Snapshot:=ChangeFileExt(FileName,'.json');
+ FileName:=Directory+'/'+GameVariantId(V)+'-shuffle.fen';Snapshot:=ChangeFileExt(FileName,'.zgt');
  try
   B:=TCheckBox(D.FindComponent('TournamentShuffleOpeningPairs'));
   Check((B<>nil) and not B.Checked and not B.Enabled,'Shuffling defaults off and requires a ballot');
@@ -241,7 +241,7 @@ begin
   Limit.Text:='0';
   Check(TButton(D.FindComponent('TournamentPlay')).Enabled,'Restoring the timeout enables Play again');
   Check(D.GameSetupForRow(1,Setup) and (Setup.FixedDepth=1) and (Setup.TimeForfeitEngine=nil),'Depth reaches normal game setup');
-  FileName:=Directory+'/depth.json';D.SaveTournamentToFile(FileName);
+  FileName:=Directory+'/depth.zgt';D.SaveTournamentToFile(FileName);
   Doc:=ReadTournamentDocument(FileName,gffPdn);
   try Check((Doc.Get('storage_version',0)=7) and (Doc.Get('fixed_depth',0)=1),'Saved depth');
   finally Doc.Free;end;
@@ -249,8 +249,8 @@ begin
   Check(Depth.Visible and (Depth.Text='') and Minutes.Enabled,'Switching to chess resets the depth');
   Depth.Text:='8';Limit.Text:='42';
   Check(not Minutes.Enabled and D.CreatePairing(Msg,True),'Chess depth replaces the clock');
-  D.SaveTournamentToFile(Directory+'/chess-depth.json');
-  D.ResetForVariant(RegisteredGame(0));D.LoadTournamentFromFile(Directory+'/chess-depth.json');
+  D.SaveTournamentToFile(Directory+'/chess-depth.zgt');
+  D.ResetForVariant(RegisteredGame(0));D.LoadTournamentFromFile(Directory+'/chess-depth.zgt');
   Check((Depth.Text='8') and not Minutes.Enabled and D.GameSetupForRow(1,Setup) and
     (Setup.FixedDepth=8) and (Setup.DepthTimeoutSeconds=42) and Setup.ForcePonderOff,'Saved UCI depth keeps tournament pondering off');
   D.ResetForVariant(RegisteredGame(1));D.LoadTournamentFromFile(FileName);
@@ -272,8 +272,8 @@ begin
   Check(Grid.RowCount=1+2*Fens.Count,'Actual ballot creates exactly two rows per entry');
   for I:=1 to 2*Fens.Count do
    Check(D.GameSetupForRow(I,Setup) and (Setup.StartingFEN=Fens[(I-1) div 2]),'Every actual ballot row reaches the normal setup path');
-  D.SaveTournamentToFile(Directory+'/real-ballot.json');
-  Data:=ReadTournamentDocument(Directory+'/real-ballot.json',gffPdn);
+  D.SaveTournamentToFile(Directory+'/real-ballot.zgt');
+  Data:=ReadTournamentDocument(Directory+'/real-ballot.zgt',gffPdn);
   try Check(TJSONArray(Data.Find('games')).Count=2*Fens.Count,'Actual ballot snapshot contains every game');finally Data.Free;end;
   WriteLn('Actual GUI ballot: ',Fens.Count,' positions, ',Grid.RowCount-1,' rows');
  finally D.Free;Fens.Free;end;

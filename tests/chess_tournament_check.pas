@@ -1,7 +1,7 @@
 program chess_tournament_check;
 {$mode objfpc}{$H+}
 {$IFNDEF GWDGUI_NONINTERACTIVE_TEST}{$FATAL Use the LPI}{$ENDIF}
-uses {$IFDEF UNIX}cthreads,{$ENDIF} uEngineInstallationFixture, Interfaces,SynEdit,SynEditMiscClasses,Graphics,Forms,Controls,Classes,SysUtils,StdCtrls,
+uses {$IFDEF UNIX}cthreads,{$ENDIF} uTournamentFixture, uEngineInstallationFixture, Interfaces,SynEdit,SynEditMiscClasses,Graphics,Forms,Controls,Classes,SysUtils,StdCtrls,
  Clipbrd,Menus,ExtCtrls,Grids,CheckLst,FPJSON,JSONParser,uChessPosition,uGamePosition,uGameGuiProfile,
  uEngineRegistry,uEngineParamsJson,uTournamentDialog,uTournamentGridModel,uTournamentResults,
  uTournamentStorage,uGameSetupTypes,uMainForm,uRunningGame,uGameOrchestrator,uChessUciEngine,
@@ -37,10 +37,10 @@ procedure Check(B:Boolean;const S:string);
 begin Inc(Checks);if not B then raise Exception.Create(S);end;
 function Contents(const Name:string):string;
 var L:TStringList;
-begin L:=TStringList.Create;try L.LoadFromFile(Name);Result:=L.Text;finally L.Free;end;end;
+begin if ExtractFileExt(Name)='.zgt' then Exit(TournamentText(Name)); L:=TStringList.Create;try L.LoadFromFile(Name);Result:=L.Text;finally L.Free;end;end;
 procedure WriteFile(const Name,Text:string);
 var L:TStringList;
-begin L:=TStringList.Create;try L.Text:=Text;L.SaveToFile(Name);finally L.Free;end;end;
+begin if ExtractFileExt(Name)='.zgt' then begin WriteTournamentFixture(Name,Text);Exit;end; L:=TStringList.Create;try L.Text:=Text;L.SaveToFile(Name);finally L.Free;end;end;
 procedure THost.Start(Sender:TObject;const Setup:TGameSetup;const Title:string;out Game:TObject);
 begin
  Check(Setup.ForcePonderOff,'Tournament setup enforces runtime ponder-off');
@@ -152,7 +152,7 @@ begin
   Configure(D,2,'7k/8/5KQ1/8/8/8/8/8 w - - 0 1');
   Grid:=TStringGrid(D.FindComponent('TournamentPairings'));
   Check(Grid.RowCount=Expected+1,'Existing round-robin pairing count');
-  FileName:=Directory+'/tournament-'+BoolToStr(Real,True)+'.json';D.SaveTournamentToFile(FileName);Saved:=Contents(FileName);
+  FileName:=Directory+'/tournament-'+BoolToStr(Real,True)+'.zgt';D.SaveTournamentToFile(FileName);Saved:=Contents(FileName);
   BeforeRows:=Grid.RowCount;
   WriteFile(Directory+'/wrong.json','{"storage_version":2,"starting_fen":"W:W31-50:B1-20"}');
   Raised:=False;try D.LoadTournamentFromFile(Directory+'/wrong.json');except on E:Exception do Raised:=True;end;
@@ -230,7 +230,7 @@ begin
    Inc(Byes);Check(Grid.Cells[TournamentColResult,I]='1-0','Swiss BYE has chess result spelling');
   end;
   Check(Byes=1,'One Swiss BYE');
-  Name:=Directory+'/swiss.json';D.SaveTournamentToFile(Name);
+  Name:=Directory+'/swiss.zgt';D.SaveTournamentToFile(Name);
   GuiTestConfirmationResult:=mrOk;
   try Button(D,'Create pairing').Click;finally GuiTestConfirmationResult:=0;end;
   Check(Grid.RowCount=4,'Unknown chess results block Swiss advancement');
@@ -394,7 +394,7 @@ begin
   end
   else Configure(D,1,ChessStartingFEN);
   Grid:=TStringGrid(D.FindComponent('TournamentPairings'));
-  FileName:=Directory+'/'+Mode+'.json';D.SaveTournamentToFile(FileName);
+  FileName:=Directory+'/'+Mode+'.zgt';D.SaveTournamentToFile(FileName);
   GuiTestConfirmationResult:=mrYes;try Button(D,'Play').Click;finally GuiTestConfirmationResult:=0;end;
   if (Mode<>'crash') and (Copy(Mode,1,7)<>'launch-') then begin
    Tick:=GetTickCount64;
@@ -551,7 +551,7 @@ begin
       Reloaded.LoadTournamentFromFile(FileName);
       Popup:=TStringGrid(Reloaded.FindComponent('TournamentPairings')).PopupMenu;
       Popup.OnPopup(Popup);GuiTestTextOnShow:=@Probe.View;
-      Popup.Items[Popup.Items.Count-1].Click;
+      Popup.Items.Find('Show diagnostics...').Click;
       Check(Probe.Viewed,'Reloaded diagnostic text');
     finally GuiTestTextOnShow:=nil;Probe.Free;Reloaded.Free;end;
    end;

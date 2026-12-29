@@ -18,9 +18,9 @@ begin
   if Kind=sckTournamentHelp then
     Result:='ZGUI - run_tournament'+LineEnding+LineEnding+
       'Start or resume a saved chess or draughts tournament in the GUI:'+LineEnding+
-      '  zgui run_tournament file="tournament.json"'+LineEnding+
-      '  zgui run_tournament --file "tournament.json"'+LineEnding+
-      '  zgui run_tournament "tournament.json"'+LineEnding+LineEnding+
+      '  zgui run_tournament file="tournament.zgt"'+LineEnding+
+      '  zgui run_tournament --file "tournament.zgt"'+LineEnding+
+      '  zgui run_tournament "tournament.zgt"'+LineEnding+LineEnding+
       'Relative paths use the launch directory. Play starts automatically.'+LineEnding+
       'Completed results are preserved. Use Reschedule to replay a game.'+LineEnding+
       'The GUI stays open after completion.'+LineEnding+LineEnding+
@@ -32,6 +32,7 @@ begin
       'Use the returned tournament ID to check progress or stop play:'+LineEnding+
       '  query_tournament id=1 log=true'+LineEnding+
       '  stop_tournament id=1'+LineEnding+
+      '  export_tournament id=1 format=json file=results.json'+LineEnding+
       'Wait for finalized=true on all tournaments, then enter shutdown to exit.'
   else
     Result:='ZGUI command-line help'+LineEnding+LineEnding+
@@ -43,7 +44,7 @@ begin
       '  zgui help run_tournament       Print tournament usage and exit'+LineEnding+LineEnding+
       'Commands in --cli mode (one JSON reply per command):'+LineEnding+
       '  list_engines, configure_engine, run_tournament, query_tournament,'+LineEnding+
-      '  stop_tournament, shutdown';
+      '  stop_tournament, export_tournament, shutdown';
 end;
 function ToolkitOption(const Token:string;out NeedsValue:Boolean):Boolean;
 var Key:string;P:Integer;

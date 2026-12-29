@@ -1,6 +1,6 @@
 program tournament_tabs_check;
 {$mode objfpc}{$H+}
-uses {$IFDEF UNIX}cthreads,{$ENDIF} uEngineInstallationFixture, Interfaces,uGuiLayoutTestWatch,
+uses {$IFDEF UNIX}cthreads,{$ENDIF} uTournamentFixture, uEngineInstallationFixture, Interfaces,uGuiLayoutTestWatch,
   {$IFDEF MSWINDOWS}Windows,{$ENDIF}
   {$IFDEF LCLgtk2}Gtk2,Gtk2Proc,Graphics,{$ENDIF} Forms,Classes,SysUtils,Controls,
   StdCtrls,ExtCtrls,ComCtrls,CheckLst,Grids,Dialogs,LCLIntf,FPJSON,JSONParser,uMainForm,
@@ -77,7 +77,7 @@ procedure Pump;
 begin LayoutWatch.Step('');Application.ProcessMessages;Sleep(10);end;
 function Contents(const Name:string):string;
 var L:TStringList;
-begin L:=TStringList.Create;try L.LoadFromFile(Name);Result:=L.Text;finally L.Free;end;end;
+begin if ExtractFileExt(Name)='.zgt' then Exit(TournamentText(Name)); L:=TStringList.Create;try L.LoadFromFile(Name);Result:=L.Text;finally L.Free;end;end;
 type TDecisions=class
 public
  Answers:array of Integer;Index:Integer;
@@ -378,7 +378,7 @@ begin
  end;
  Check(Host.Count=4,'Two chess and two draughts tournaments have separate tabs');
  for I:=0 to 3 do begin
-  Tabs[I].SaveTournamentToFile(Directory+'/tour'+IntToStr(I)+'.json');
+  Tabs[I].SaveTournamentToFile(Directory+'/tour'+IntToStr(I)+'.zgt');
   Check(Tabs[I].Owner=Main,'Main-form component owner is preserved');
   for J:=0 to I-1 do begin
    Check(Tabs[J].TournamentIdentity<>Tabs[I].TournamentIdentity,'Tournament IDs are independent');
@@ -459,7 +459,7 @@ procedure CheckPairingRequired(V:TGameVariant);
 var D,R:TTournamentDialog;B:TButton;Name:string;
 begin
  D:=TTournamentDialog.Create(nil,V);R:=nil;
- Name:=Directory+'/pairing-required-'+GameVariantId(V)+'.json';
+ Name:=Directory+'/pairing-required-'+GameVariantId(V)+'.zgt';
  try
   B:=Button(D,'Play');Check(not B.Enabled,'Play disabled without pairings');
   B.OnClick(B);
@@ -481,7 +481,7 @@ var D,R:TTournamentDialog;U:TComboBox;Value:TEdit;Data:TJSONObject;
 const TimeNames:array[0..4]of string=('TournamentMoves','TournamentMinutes','TournamentTimeUnit',
  'TournamentIncrement','TournamentIncrementMode');
 begin
- D:=TTournamentDialog.Create(nil,V);R:=nil;Name:=Directory+'/units-'+GameVariantId(V)+'.json';
+ D:=TTournamentDialog.Create(nil,V);R:=nil;Name:=Directory+'/units-'+GameVariantId(V)+'.zgt';
  try
   D.Show;Pump;D.RefreshLayout;Pump;
   U:=TComboBox(D.FindComponent('TournamentTimeUnit'));Value:=TEdit(D.FindComponent('TournamentMinutes'));
@@ -536,10 +536,10 @@ begin
   Check((U.ItemIndex=1) and (TEdit(R.FindComponent('TournamentMinutes')).Text='12.5'),'Revert restores value and unit together');
   Data:=ReadTournamentDocument(Name,GameGuiProfileFor(V).FileFormat);
   try
-   Data.Strings['time_unit']:='hours';L.Text:=Data.AsJSON;L.SaveToFile(Name);
+   Data.Strings['time_unit']:='hours';L.Text:=Data.AsJSON;WriteTournamentFixture(Name,L.Text);
    Rejected:=False;try R.LoadTournamentFromFile(Name);except on E:EConvertError do Rejected:=True;end;
    Check(Rejected and (U.ItemIndex=1),'Invalid saved units are rejected before changing the dialog');
-   Data.Delete('time_unit');L.Text:=Data.AsJSON;L.SaveToFile(Name);R.LoadTournamentFromFile(Name);
+   Data.Delete('time_unit');L.Text:=Data.AsJSON;WriteTournamentFixture(Name,L.Text);R.LoadTournamentFromFile(Name);
    Check((U.ItemIndex=0) and (Abs(StrToFloat(TEdit(R.FindComponent('TournamentMinutes')).Text)*60-12.5)<1e-9),
     'Legacy files default to minutes with unchanged actual duration');
   finally Data.Free;end;
@@ -570,7 +570,7 @@ begin
     Grid(D).Cells[TournamentColResult,1]+'; reason='+Grid(D).Cells[TournamentColReason,1]+'; stop='+G.StopReason);
   Check(Button(D,'Play').Enabled and not Button(D,'Stop').Enabled,'Idle controls return after shutdown');
   Check(Button(D,'Save...').Enabled and Button(D,'Load...').Enabled,'File controls return after shutdown');
-  Name:=Directory+'/referee-stop-'+GameVariantId(V)+'.json';D.SaveTournamentToFile(Name);
+  Name:=Directory+'/referee-stop-'+GameVariantId(V)+'.zgt';D.SaveTournamentToFile(Name);
   R:=TTournamentDialog.Create(nil,V);R.LoadTournamentFromFile(Name);
   Check(Grid(R).Cells[TournamentColReason,1]='Referee stopped tournament','Referee stop reason survives save/reload');
  finally
@@ -729,7 +729,7 @@ begin
   try Check(not Host.PrepareCloseAll,'Later Cancel abandons every close plan');
   finally GuiTestConfirmationOnShow:=nil;end;
   Check((Decisions.Index=2) and Tabs[0].IsRunning and Tabs[2].IsRunning,'Prepare-all cancellation stops nothing');
-  SaveName:=Directory+'/closed.json';D:=Tabs[0];Identity:=D.TournamentIdentity;
+  SaveName:=Directory+'/closed.zgt';D:=Tabs[0];Identity:=D.TournamentIdentity;
   GuiTestConfirmationResult:=mrYes;GuiTestFileDialogResult:=1;GuiTestFileName:=SaveName;
   try Check(Host.CloseTournament(D),'Save stops, captures and closes one running tournament');
   finally GuiTestConfirmationResult:=0;GuiTestFileDialogResult:=-1;end;
@@ -755,7 +755,7 @@ begin
   Check(Grid(D).Cells[TournamentColResult,1]='1-0','Resume does not replay a completed pairing');
   DiscardAll;
   RegisterEngines(False);D:=Host.NewTournament(Chess);Configure(D);
-  SaveName:=Directory+'/ownership.json';D.SaveTournamentToFile(SaveName);Before:=Contents(SaveName);
+  SaveName:=Directory+'/ownership.zgt';D.SaveTournamentToFile(SaveName);Before:=Contents(SaveName);
   Other:=Host.NewTournament(Chess);Configure(Other);Rejected:=False;
   try Other.SaveTournamentToFile(SaveName);except on E:EInvalidOperation do Rejected:=True;end;
   Check(Rejected and (Contents(SaveName)=Before),'Save As rejects another tab file without changing bytes');

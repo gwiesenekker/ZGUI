@@ -1,6 +1,6 @@
 program time_forfeit_gui_check;
 {$mode objfpc}{$H+}
-uses {$IFDEF UNIX}cthreads,{$ENDIF} uEngineInstallationFixture,Interfaces,Forms,Controls,Classes,SysUtils,StdCtrls,ExtCtrls,Grids,FPJSON,JSONParser,
+uses {$IFDEF UNIX}cthreads,{$ENDIF} uTournamentFixture, uEngineInstallationFixture,Interfaces,Forms,Controls,Classes,SysUtils,StdCtrls,ExtCtrls,Grids,FPJSON,JSONParser,
  uMainForm,uTournamentDialog,uTournamentGridModel,uTournamentStorage,uTimeForfeit,uGamePosition,uChessPosition,
  uDraughtsPosition,uGameGuiProfile,uEngineRegistry,uGameSetupTypes,uGuiDialogs,Dialogs,uEngineBase;
 var Checks:Integer=0;Chess,Draughts:TGameVariant;Main:TMainForm;JudgeScore:string='3';Directory:string;
@@ -73,12 +73,12 @@ begin
  Check(D.GameSetupForRow(1,S) and (S.TimeForfeit.EngineKey=EngineIdentityKey(S.TimeForfeitEngine)),'Shared setup retains adjudicator');
  L:=TStringList.Create;
  try
-  FileName:=Directory+'/'+Name+'.json';D.SaveTournamentToFile(FileName);L.LoadFromFile(FileName);Before:=L.Text;
+  FileName:=Directory+'/'+Name+'.zgt';D.SaveTournamentToFile(FileName);L.Text:=TournamentText(FileName);Before:=L.Text;
   Doc:=TJSONObject(GetJSON(Before));try C:=ReadTimeForfeit(Doc.Find('time_forfeit'));Check(Doc.Get('storage_version',0)=5,'Adjudication policies use guarded version 5');Check((C.Seconds=1) and (C.ThresholdCp=200) and (C.EngineKey<>''),'Saved adjudication policy');finally Doc.Free;end;
   D.ResetForVariant(V);D.LoadTournamentFromFile(FileName);
   Combo:=TComboBox(D.FindComponent('TournamentTimeForfeit'));Check(Combo.ItemIndex>0,'Reload keeps adjudicator');
   ReadOnly:=TEdit(D.FindComponent('TournamentAdjudicationTime'));Check(ReadOnly.Enabled,'Adjudication edits enabled for engine policy');
-  J:=D.SprtSnapshot;J.Free;L.LoadFromFile(FileName);Check(L.Text=Before,'Read-only reports leave policy and records unchanged');
+  J:=D.SprtSnapshot;J.Free;L.Text:=TournamentText(FileName);Check(L.Text=Before,'Read-only reports leave policy and records unchanged');
   D.ResetForVariant(V);Check(Combo.ItemIndex=0,'New event defaults to Orchestrator');Check(not ReadOnly.Enabled,'Orchestrator disables adjudication edits');
  finally L.Free;end;
 end;

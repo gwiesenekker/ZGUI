@@ -1106,7 +1106,7 @@ You can rename a registered engine. ZGUI checks the other identity fields,
 updates the tournament labels and logs the rename. The pairing keeps its
 original keys so an existing CLI session and SPRT comparison still work.
 
-After both engines start, the tournament JSON records each side's options in
+After both engines start, the tournament database records each side's options in
 `white_options` and `black_options`. Values are plain text strings. ZGUI uses
 the UCI settings sent for the game, Hub parameters and registered DXP parameters.
 If an engine's options change, the log compares them with its previous game,
@@ -1147,12 +1147,12 @@ Its result stays `*`. Engine crashes still appear as **[ERROR]**.
 The summary groups game numbers by cause, including crashes and search
 timeouts. See each game's result line for the engine, side and details.
 
-The tournament JSON file keeps the complete event log, including the final
+The tournament database keeps the complete event log, including the final
 summary when play finishes or the referee stops the tournament. Each entry
-in `event_log` has a `timestamp`, a `severity` (`info`, `warning` or `error`)
+in the JSON export’s `event_log` has a `timestamp`, a `severity` (`info`, `warning` or `error`)
 and a `message`. Game results, reasons and engine diagnostics remain separate.
 
-Each tournament save includes all events so far. ZGUI normally saves remaining
+ZGUI appends new events to the database. ZGUI normally saves remaining
 events within about a second. When a game starts, its launch details and log
 entries can wait up to three seconds for a shared save. Closing the tournament
 flushes pending entries. A log-only
@@ -1169,7 +1169,7 @@ Older files without a log start with an empty history. Replacing the pairings
 starts a new log. Adding a Swiss round keeps the previous rounds’ entries.
 
 The pane and **Save As...** include all matching entries, with no line limit.
-Filters leave the tournament JSON and CLI replies unchanged.
+Filters leave the tournament database and CLI replies unchanged.
 
 #### Automatic engine instances
 
@@ -1449,7 +1449,7 @@ Both reports retain up to 16 KiB per stream by default. Change the limit under
 **Preferences > Engines**. Only stdout is interpreted as engine protocol traffic.
 Use **Launch engine** in the engine editor to investigate a repeatable failure.
 
-Tournament JSON stores launch reports under `record.launch_diagnostics` and
+The JSON export stores launch reports under `record.launch_diagnostics` and
 crash reports under `record.interruption.diagnostics`. The interruption also
 identifies the side, registration, engine key and exit status for a crash.
 Rescheduling moves the report into that record's attempt history. Review
@@ -1494,13 +1494,13 @@ score.
   Automatic saving continues while games run. ZGUI saves results detected
   together in one operation before scheduling more games. It leaves an
   unchanged PGN or PDN file in place.
-- Changes and results save automatically. Use **Save** to choose the JSON file;
+- Changes and results save automatically. Use **Save** to choose the `.zgt` file.
   **Load** opens a saved tournament in its own tab without starting it. Opening
   the same file or tournament identity again selects its existing tab. Other
-  tournaments may continue running; two tabs cannot write the same JSON or
+  tournaments may continue running; two tabs cannot write the same database or
   publication file.
-- The tournament PGN/PDN is created beside the JSON when first saved outside recovery.
-  Move the JSON and its linked PGN/PDN together.
+- The tournament PGN/PDN is created beside the database as games finish.
+  Move the database and its linked PGN/PDN together.
 - An older or externally changed PGN/PDN is preserved rather than overwritten.
 - Engine definitions must match the saved identities. Renaming the tournament
   is safe; changing an engine's executable, registered protocol ID/name, arguments
@@ -1559,7 +1559,7 @@ memory. Choose Threads, Hash and concurrency to fit the machine; ZGUI does not
 allocate cores automatically or claim that such games are isolated measurements.
 
 Completed games, manual results and attempt history use the existing recovery
-workflow. Chess saves a versioned JSON tournament and a companion **PGN** with
+workflow. Chess saves a `.zgt` tournament and a companion **PGN** with
 the game's start date, actual moves, comments and variations. Externally changed
 PGNs are preserved. Loading restores records without starting processes; use
 **Play** to continue pending rows. A stopped or failed row remains unfinished
@@ -1571,21 +1571,39 @@ loading a chess file opens/selects a chess tab.
 
 ### 7.6 Tournament files in detail
 
-Tournament changes and results are saved automatically. Until you choose a file,
-ZGUI uses a recovery file in its application configuration directory; **Load**
-opens that directory for a new tournament. Save errors pause scheduling and appear
-in the tournament window title. Pairings cannot be replaced while games are still
-running or stopping.
+Each chess or draughts tournament has its own **.zgt** SQLite database.
+It contains the settings, engine identities, opening order, pairings, results,
+reasons, game records, SPRT settings and complete event log. ZGUI commits
+a result and its log entries together. Normal results update the affected
+rows, so previously finished games do not have to be written again.
 
-Applying changed settings, recreating round-robin pairings, or clearing pairings
-starts a new tournament ID with separate files beside the previous JSON. The
-previous tournament JSON and PGN/PDN remain available to load later. An unnamed
-tournament gets a separate recovery file instead. These actions are blocked
-until any save error has been resolved, so unsaved results are retained.
+**Recover after a crash.** Open **Tournaments**, create a new tab and click
+**Load**. The file picker starts in the per-user recovery folder for an
+unnamed tournament. Choose the most recent matching file, for example
+`Tournament1.2026-12-29_14-03-08.123456.zgt`. If you already used **Save**,
+open the file you chose. Check the results and use **Play** to resume pending
+games. A saved running game appears as interrupted. Use **Reschedule selected
+game** to replay it. A launch still awaiting its first save may appear pending.
 
-Use **Save** to write the tournament state as JSON. The file contains the
-settings, selected engine names, pairings, results, reasons, and concurrency
-limit. Use **Load** to open it later in its own tab, then **Play** to resume.
+Two running copies of ZGUI can both create Tournament1. Automatic filenames
+include the local date and time down to six fractional digits. If the name
+is taken, ZGUI waits one millisecond and tries again. The internal tournament
+ID stays the same when you rename or save the tournament. A file lock prevents
+another process from writing the same tournament. SQLite may create a temporary
+`-journal` file. Leave it in place after a crash so SQLite can recover.
+
+**Save** chooses a named database. The first successful save outside recovery
+removes the old recovery files. Later saves under a different name leave the
+previous database and its games in place. Save errors pause scheduling and
+appear in the tournament title. Replacing a pairing with played records starts
+a separate tournament and preserves the earlier files.
+
+**Import an older tournament.** Select the original `.json` file in **Load**.
+ZGUI saves a separate `.zgt` beside it when the folder is writable. It preserves
+the JSON, any existing database and the older PGN or PDN. Use the new database
+for subsequent sessions. Older standings without game records cannot restore
+missing moves. Keep the original game archive.
+
 Engines are matched by saved identity keys based on
 the executable, protocol ID, arguments, initialization text, INI path/contents
 and DXP connection settings. The registered protocol ID is also the name shown
@@ -1598,35 +1616,19 @@ in each tournament record. Resumed or replayed games use the matching
 registration's current options. Keep a copy of the engine configuration used for
 a comparison, and avoid changing it during a fixed match or SPRT experiment.
 
-The JSON also contains each played game, its comments and variations, any manual
-result override, and earlier attempts of rescheduled pairings. Manual corrections
-change the standings while retaining the original played result. Rescheduling
-archives the previous attempt and clears the current result.
+**Live game file.** As games finish, ZGUI appends them to a companion
+PGN for chess or PDN for draughts. Games may appear out of order. Use the
+`GameNo` and `Round` headers to identify them. Byes are omitted. A referee
+correction or reschedule rebuilds the file from the current attempts.
+The database keeps the original played result, comments, variations and
+previous attempts. Move the database and companion file together after
+closing the tab. Loading repairs missing or stale publications. If ZGUI
+detects an external edit, it preserves that file and chooses another name.
 
-ZGUI regenerates the tournament PGN/PDN from these saved records, with one game
-per current pairing attempt, including games ending before their first move.
-Byes do not create PGN/PDN games. The PGN/PDN path is chosen beside the first JSON file
-and remains fixed when you rename the tournament or save the JSON elsewhere.
-On the first save outside the recovery directory, the PGN/PDN moves beside the chosen
-JSON; the old recovery files are removed after both new files are saved. A failed
-save keeps the recovery files available.
-An existing file or directory is never adopted as a new PGN/PDN target: ZGUI uses
-a unique filename instead. Its first write also refuses to replace a file that
-appeared after the name was chosen. Later saves update the PGN/PDN created for that
-tournament. Saving over an existing JSON file asks for overwrite confirmation.
-Older JSON files without the PGN/PDN ownership marker preserve any existing PGN/PDN as
-an archive and generate a separate projection from the saved records.
-Manual overrides are identified in the PGN/PDN headers along with the played result.
-Loading the JSON repairs a stale or missing PGN/PDN. Paths are saved relative to the
-JSON, so move the JSON and PGN/PDN together. If an older path points to a missing
-directory, ZGUI generates a new PGN/PDN beside the JSON and preserves any existing
-archive there. Earlier attempts remain in JSON.
-
-Older tournament files did not contain the played games. When loading one with
-an existing PGN/PDN archive, ZGUI preserves that archive and creates a separate PGN/PDN
-for the linked records. Missing older moves cannot be recovered from standings.
-Preserve the older archive along with the tournament JSON. ZGUI prompts to save
-tournament state when closing if unsaved tournament data exists.
+**Export a copy.** Right-click the games grid and choose **Export tournament...**.
+Choose PGN or PDN for the current game records in pairing order, or JSON for
+the full tournament snapshot. Use a new filename. Exporting leaves the live
+database and companion file in place.
 
 ### Time forfeit adjudication
 
@@ -1690,7 +1692,7 @@ requires an engine policy. Decimal CLI values use a dot. The policy is configure
 through the same tournament controls and execution used by the GUI.
 
 An adjudicated tournament saves its engine identity, display name, time and
-threshold in version-5 tournament JSON. Older ZGUI versions refuse that format.
+threshold in the database. JSON exports require storage version 5 or later.
 Existing older files retain the orchestrator policy. Loading a file with a
 missing adjudicator displays **Missing engine** and prevents starting those games
 until that registration is restored or the policy is explicitly changed. Changing
@@ -1791,7 +1793,7 @@ support the same error-rate claim as a preplanned test. A fixed, curated ballot
 also differs from independent random sampling.
 
 Explicit comparison settings are saved in optional versioned `sprt_view` metadata
-inside tournament JSON; reopening reconstructs the graph and first crossing.
+inside the tournament database. Reopening reconstructs the graph and first crossing.
 Older tournament files without this block open with exploratory defaults. Older
 ZGUI versions may drop this view metadata when resaving; game records are unaffected.
 In **SPRT settings**, **OK** accepts the values and closes the dialog. **Cancel**
@@ -2150,10 +2152,10 @@ Check reports for sensitive engine output before sharing a tournament file.
 
 ## 11. Command-line interface
 
-For machine-readable replies, start ZGUI with `--cli`. All six interactive
+For machine-readable replies, start ZGUI with `--cli`. All seven interactive
 commands return one JSON object per line, including when piped. The
 `status` field is `"OK"` on success or `"ERROR"` on failure.
-See **Example replies for all six interactive commands** below.
+See **Example replies for all seven interactive commands** below.
 
 ### Getting help in a terminal
 
@@ -2180,12 +2182,12 @@ Running `zgui` alone opens the normal GUI. Playing a tournament and using
 
 Use the normal ZGUI executable; the tournament opens live in the Tournaments
 window, using the same Play action, clocks, engine reservations and scheduler as
-manual play. Both chess and draughts saved tournament JSON files are supported.
+manual play. Both games accept saved `.zgt` files and older JSON imports.
 
 ```text
-zgui run_tournament file="GWD-Kingsrow.json"
-zgui.exe run_tournament --file "C:\Tournaments\GWD versus Kingsrow.json"
-zgui run_tournament "tournament.json"
+zgui run_tournament file="GWD-Kingsrow.zgt"
+zgui.exe run_tournament --file "C:\Tournaments\GWD versus Kingsrow.zgt"
+zgui run_tournament "tournament.zgt"
 ```
 
 Relative filenames use the directory from which you launch ZGUI. The saved file
@@ -2272,7 +2274,7 @@ run_tournament engine1="GWD candidate" engine2="GWD baseline" ballot="ballot2.fe
 ```
 
 This interactive `run_tournament` form creates a match. The separate one-shot
-startup form `zgui run_tournament file="saved.json"` opens a saved event. Do not
+startup form `zgui run_tournament file="saved.zgt"` opens a saved event. Do not
 combine that startup command with `--cli`.
 
 `query_tournament` reads the current event without changing its board or saved
@@ -2607,6 +2609,7 @@ on Windows or `./zgui --cli` on Linux. The same commands work through pipes.
 | `run_tournament` | Two engine selectors; optional settings below | Create and start a two-engine match in a normal tournament tab. Returns immediately with a tournament ID. |
 | `query_tournament` | Required `id=N`; optional `pairs=true`, `sprt=true`, `log=true` (all default false) | Read the current state of the CLI-created tournament with that returned ID. Repeat to monitor progress. |
 | `stop_tournament` | Required `id=N` | Request the GUI Stop action for that tournament; return immediately and keep its tab/results. Query to monitor the stop. |
+| `export_tournament` | Required `id=N`, `format=json`, `format=pgn` or `format=pdn`, and `file="path"` | Save a snapshot or games in pairing order. Use PGN for chess and PDN for draughts. The file must be new and have the matching extension. |
 | `shutdown` | None | Flush pending tournament logs and close idle ZGUI after sending the reply. |
 
 Parameters for `run_tournament` use `name=value` syntax. Quote values containing
@@ -2686,7 +2689,7 @@ the interactive prompt, are:
 | --- | --- |
 | `zgui.exe --version` | Print the version as plain text and exit. |
 | `zgui.exe --cli` | Open the GUI and interactive terminal/pipe input. |
-| `zgui.exe run_tournament file="C:\Matches\tournament.json"` | Open and start a saved tournament. Also accepts `--file "path"` or a positional filename. |
+| `zgui.exe run_tournament file="C:\Matches\tournament.zgt"` | Open and start a saved tournament. Also accepts `--file "path"` or a positional filename. |
 | `zgui.exe help` or `zgui.exe --help` | Print general help and exit. |
 | `zgui.exe help run_tournament` | Print tournament usage and examples, then exit. |
 
@@ -2701,7 +2704,7 @@ Hub/UCI engine name, `adjudication_time=1.0` (seconds), and
 Use `time_forfeit_id` or `time_forfeit_key` instead of its name if ambiguous.
 See **Time forfeit adjudication** in section 7 for the outcome and reason rules.
 
-#### Example replies for all six interactive commands
+#### Example replies for all seven interactive commands
 
 Parse the entire line as JSON and check `status`. If you used an older
 version of ZGUI, remove any code that splits off a leading status word.
@@ -2749,7 +2752,7 @@ while play is still in progress.
 
 ```text
 run_tournament engine1_id=1 engine2_id=2 name="Trial" time=300 moves=0
-{ "command" : "run_tournament", "tournament" : 1, "uuid" : "{7BBDAB50-1F91-40F2-B706-7030225D59EB}", "file" : "/home/alex/Trial.json", "engine1" : 1, "engine2" : 2, "state" : "running", "games_total" : 2, "pairs_total" : 1, "status" : "OK" }
+{ "command" : "run_tournament", "tournament" : 1, "uuid" : "{7BBDAB50-1F91-40F2-B706-7030225D59EB}", "file" : "/home/alex/Trial.2026-12-29_14-03-08.123456.zgt", "engine1" : 1, "engine2" : 2, "state" : "running", "games_total" : 2, "pairs_total" : 1, "status" : "OK" }
 ```
 
 **Check progress.** Here game 1 is active and game 2 is waiting. Neither
@@ -2767,6 +2770,15 @@ query_tournament id=1 pairs=true log=true
 ```text
 stop_tournament id=1
 { "command" : "stop_tournament", "tournament" : 1, "status" : "OK" }
+```
+
+**Export a tournament.** Use the ID from `run_tournament`. Relative paths
+use the launch directory. Wait for `finalized=true` to include the final
+results and log.
+
+```text
+export_tournament id=1 format=json file="results.json"
+{ "command" : "export_tournament", "tournament" : 1, "file" : "/home/alex/results.json", "format" : "json", "status" : "OK" }
 ```
 
 **Exit when idle.** This is the last reply in a successful session.
@@ -2959,14 +2971,14 @@ game to an existing collection.
 
 ### A database will not open on Windows
 
-The database features require **64-bit `sqlite3.dll`** for the x86_64 ZGUI build.
+Tournaments and game databases require **64-bit `sqlite3.dll`** for the x86_64 ZGUI build.
 Place it beside `zgui.exe` so ZGUI can find it without relying on another program's
 installation or PATH. Building ZGUI does not copy this library into the folder.
 The SQLite command-line program `sqlite3.exe` is not a replacement for the DLL.
 
-ZGUI loads SQLite when a database operation needs it. Starting the GUI or playing
-a game without an error does not prove that SQLite is available. Test **Create
-database** or **Open database** on Windows before distributing an installation.
+ZGUI checks for SQLite on normal GUI startup. An interactive match request
+reports a storage error if the library cannot load. Test a tournament and
+**Create database** on Windows before distributing an installation.
 If it already works with no DLL in the ZGUI folder, the library is being found
 elsewhere on that computer. With a database open, PowerShell can show its location:
 
@@ -2985,8 +2997,8 @@ boards draw their pieces directly; no external piece font is required.
 **Runtime libraries:** Linux needs GTK2 and SQLite3. This build's SQLite loader
 looks for `libsqlite3.so`; having only `libsqlite3.so.0` without the expected
 library name may be insufficient.
-Windows database features need the matching 64-bit `sqlite3.dll`; include it beside
-`zgui.exe` in a portable release. SQLite is loaded on demand, not compiled into
+Windows tournaments and game databases need the matching 64-bit `sqlite3.dll`; include it beside
+`zgui.exe` in a portable release. SQLite is loaded separately from
 ZGUI. Engines and their networks, books or tablebases are installed separately.
 
 A typical source build is:

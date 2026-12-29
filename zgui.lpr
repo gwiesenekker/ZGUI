@@ -9,7 +9,7 @@ uses
   uCliProtocolOutput, // reserve protocol stdout before LCL/widgetset initialization
   Interfaces,
   Forms, Classes, SysUtils, LazUTF8, uStartupCommand,
-  uMainForm,
+  uMainForm, Dialogs, uTournamentDatabase,
   // The game and its engine protocols register themselves when linked.
   uPreferences, uGamePosition, uChessPosition, uGameGuiProfile, uChessUciEngine,
   uDraughtsPosition, uDraughtsHubEngine, uDraughtsDxpEngine;
@@ -40,6 +40,11 @@ begin
     Application.Scaled := True;
     Application.Initialize;
     Application.CreateForm(TMainForm, MainForm);
+    if (Request.Kind=sckNone) and (ErrorText='') and not TournamentDatabaseAvailable(ErrorText) then
+    begin
+      MessageDlg(ErrorText,mtWarning,[mbOK],0);
+      ErrorText:='';
+    end;
     MainForm.QueueStartupCommand(Request,ErrorText);
     Application.Run;
   finally

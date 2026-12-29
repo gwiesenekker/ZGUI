@@ -8,7 +8,7 @@ function TournamentPdnTag(const AName, AValue: string): string;
 function UnusedTournamentPdnPath(const ACandidate: string; AFormat:TGameFileFormat=gffPdn): string;
 function TournamentPdnMatchesId(const AFileName, AId: string; AFormat:TGameFileFormat=gffPdn): Boolean;
 implementation
-uses uGameSetupTypes,uTournamentBallot,uTimeForfeit,uSprt, Classes, SysUtils, JSONParser, uTournamentTypes, uTournamentResults, uDraughtsPdn, uChessPgn, Math;
+uses uTournamentDatabase,uGameSetupTypes,uTournamentBallot,uTimeForfeit,uSprt, Classes, SysUtils, JSONParser, uTournamentTypes, uTournamentResults, uDraughtsPdn, uChessPgn, Math;
 
 function TournamentDocumentText(AData: TJSONData): string;
 var
@@ -404,8 +404,11 @@ begin
   Data := nil;
   Lines := TStringList.Create;
   try
-    Lines.LoadFromFile(AFileName);
-    Data := GetJSON(Lines.Text);
+    if IsTournamentDatabase(AFileName) then Data:=LoadTournamentDatabase(AFileName)
+    else begin
+      Lines.LoadFromFile(AFileName);
+      Data := GetJSON(Lines.Text);
+    end;
     if (Data = nil) or (Data.JSONType <> jtObject) then
       raise EConvertError.Create('Tournament document must be a JSON object');
     ValidateDocument(TJSONObject(Data),AFormat);

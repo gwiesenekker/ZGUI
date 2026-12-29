@@ -1,6 +1,6 @@
 program tournament_history_gui_check;
 {$mode objfpc}{$H+}
-uses {$IFDEF UNIX}cthreads,{$ENDIF} uEngineInstallationFixture,Interfaces,Forms,Controls,Classes,SysUtils,StdCtrls,Grids,FPJSON,JSONParser,
+uses {$IFDEF UNIX}cthreads,{$ENDIF} uTournamentFixture, uEngineInstallationFixture,Interfaces,Forms,Controls,Classes,SysUtils,StdCtrls,Grids,FPJSON,JSONParser,
  uMainForm,uTournamentDialog,uTournamentGridModel,uGamePosition,uChessPosition,uDraughtsPosition,
  uGameGuiProfile,uEngineRegistry,uGameSetupTypes,uTimeForfeit,uGuiDialogs,Dialogs,uRunningGame;
 var Checks:Integer=0;Chess,Draughts:TGameVariant;Main:TMainForm;Directory:string;
@@ -27,8 +27,8 @@ begin
  try
   LoadExternalEngines(EnginesJsonFileName,Defs);Settings:=Default(TTournamentMatchSettings);
   Settings.Engine1Key:=EngineIdentityKey(Defs[Base]);Settings.Engine2Key:=EngineIdentityKey(Defs[Base+1]);D.ConfigureNewTournament(Settings);
-  Check(D.CreatePairing(MessageText,True),'Existing pairing');FileName:=Directory+'/'+GameVariantId(V)+'.json';D.SaveTournamentToFile(FileName);
-  Lines.LoadFromFile(FileName);Doc:=TJSONObject(GetJSON(Lines.Text));
+  Check(D.CreatePairing(MessageText,True),'Existing pairing');FileName:=Directory+'/'+GameVariantId(V)+'.zgt';D.SaveTournamentToFile(FileName);
+  Lines.Text:=TournamentText(FileName);Doc:=TJSONObject(GetJSON(Lines.Text));
   try
    Item:=TJSONArray(Doc.Find('games')).Objects[0];RecordData:=TJSONObject(Item.Find('record'));
    Text:='[Event "History test"]'+LineEnding+'[White "Saved white"]'+LineEnding+'[Black "Saved black"]'+LineEnding+
@@ -36,9 +36,9 @@ begin
    if V=Chess then Text+='1. e4 {saved comment} (1. d4) e5 1-0'
    else Text+='1. 31-26 {saved comment} (1. 32-27) 16-21 2-0';
    RecordData.Strings['pdn']:=Text;RecordData.Strings['played_result']:=V.ResultText(goWhiteWins);Item.Strings['result']:=V.ResultText(goWhiteWins);
-   Lines.Text:=Doc.AsJSON;Lines.SaveToFile(FileName);
+   Lines.Text:=Doc.AsJSON;WriteTournamentFixture(FileName,Lines.Text);
   finally Doc.Free;end;
-  D.LoadTournamentFromFile(FileName);Lines.LoadFromFile(FileName);Before:=Lines.Text;
+  D.LoadTournamentFromFile(FileName);Lines.Text:=TournamentText(FileName);Before:=Lines.Text;
   Grid:=TStringGrid(D.FindComponent('TournamentPairings'));Grid.Row:=1;History:=TListBox(Main.FindComponent('GameHistoryList'));Count:=Main.TestGameCount;
   Check(Assigned(Grid.OnDblClick),'Saved tournament supports double-click');Grid.OnDblClick(Grid);Pump;
   Check(Main.TestGameCount=Count+1,'Archived game added to existing history');
@@ -52,7 +52,7 @@ begin
   Grid.OnDblClick(Grid);Pump;Check((Main.TestGameCount=Count+1) and (Main.ActiveGameTree=Game.GameTree),'Repeated double-click reuses entry');
   D.ResetForVariant(V);D.LoadTournamentFromFile(FileName);Grid.Row:=1;Grid.OnDblClick(Grid);Pump;
   Check((Main.TestGameCount=Count+1) and (Main.ActiveGameTree=Game.GameTree),'Reloaded same event reuses history identity');
-  Lines.LoadFromFile(FileName);Check(Lines.Text=Before,'Viewing does not rewrite tournament');
+  Lines.Text:=TournamentText(FileName);Check(Lines.Text=Before,'Viewing does not rewrite tournament');
   Doc:=TJSONObject(GetJSON(Before));
   try
    Doc.Integers['storage_version']:=5;

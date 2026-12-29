@@ -89,5 +89,5 @@ if len(sys.argv)>1:
     general=help_text('help')
     assert general==help_text('--help') and 'zgui --cli' in general and 'zgui help run_tournament' in general
     tournament=help_text('help','run_tournament')
-    assert tournament!=general and 'file="tournament.json"' in tournament and 'engine1_id=' in tournament
+    assert tournament!=general and 'file="tournament.zgt"' in tournament and 'engine1_id=' in tournament
 print('Version reporting checks passed (metadata, archives and optional display-free executable)')

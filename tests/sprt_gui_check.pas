@@ -1,6 +1,6 @@
 program sprt_gui_check;
 {$mode objfpc}{$H+}
-uses {$IFDEF UNIX}cthreads,{$ENDIF} uEngineInstallationFixture, Interfaces,Forms,Classes,SysUtils,StdCtrls,ExtCtrls,Grids,Graphics,CheckLst,Controls,FPJSON,JSONParser,
+uses {$IFDEF UNIX}cthreads,{$ENDIF} uTournamentFixture, uEngineInstallationFixture, Interfaces,Forms,Classes,SysUtils,StdCtrls,ExtCtrls,Grids,Graphics,CheckLst,Controls,FPJSON,JSONParser,
  uTournamentDialog,uTournamentGridModel,uTournamentStorage,uSprt,uSprtPanel,uGamePosition,uChessPosition,uDraughtsPosition,
  uGameGuiProfile,uEngineRegistry,uGameSetupTypes,uGuiDialogs,Dialogs;
 type TGraphAccess=class(TSprtGraph)
@@ -79,7 +79,7 @@ begin
   Check(Abs(J.Get('llr',0.0)-P.Report.LLR)<1e-12,'GUI and CLI use exactly the same report');
   Old:=P.Config;P.ApplyConfig(Old);Check(P.Config.BeforePlay=Old.BeforePlay,'Unchanged Apply preserves declaration');
   C:=P.Config;C.Elo1:=500;P.ApplyConfig(C);Check(not P.Config.BeforePlay,'Changing hypotheses after play is exploratory');
-  Lines.LoadFromFile(D.SaveFileName);Doc:=TJSONObject(GetJSON(Lines.Text));
+  Lines.Text:=TournamentText(D.SaveFileName);Doc:=TJSONObject(GetJSON(Lines.Text));
   try GamesText:=Doc.Find('games').AsJSON;finally Doc.Free;end;
   // The existing standings checkboxes must not redefine the comparison.
   with TCheckListBox(D.FindComponent('TournamentEngines')) do begin Checked[0]:=False;Checked[1]:=False;end;
@@ -87,7 +87,7 @@ begin
   TButton(P.FindComponent('SprtSwap')).Click;Query;
   Check((J.Get('decision','')='h0') and (J.Get('decision_pair',0)=2),'Swap reverses candidate perspective');
   Check(G.RowCount=37,'SPRT changes never change the schedule');
-  Lines.LoadFromFile(D.SaveFileName);Doc:=TJSONObject(GetJSON(Lines.Text));
+  Lines.Text:=TournamentText(D.SaveFileName);Doc:=TJSONObject(GetJSON(Lines.Text));
   try Check(Doc.Find('games').AsJSON=GamesText,'Role/settings changes leave game records unchanged');finally Doc.Free;end;
   TButton(P.FindComponent('SprtToggle')).Click;Check(P.Expanded,'Pane expands');
   Application.ProcessMessages;Graph:=TSprtGraph(P.FindComponent('SprtGraph'));Graph.Repaint;PointIndex:=-1;
@@ -117,8 +117,8 @@ begin
   end;
   TButton(P.FindComponent('SprtToggle')).Click;D.SetBounds(0,0,1000,700);D.RefreshLayout;Application.ProcessMessages;
   Check(not P.Expanded and (P.Height<80),'Collapsed pane remains compact after font changes');
-  Name:=Directory+'/'+GameVariantId(V)+'.json';D.SaveTournamentToFile(Name);Identity:=D.TournamentIdentity;
-  Lines.LoadFromFile(Name);Before:=Lines.Text;
+  Name:=Directory+'/'+GameVariantId(V)+'.zgt';D.SaveTournamentToFile(Name);Identity:=D.TournamentIdentity;
+  Lines.Text:=TournamentText(Name);Before:=Lines.Text;
   Loaded:=TTournamentDialog.Create(nil,V);
   try
    Loaded.Show;Application.ProcessMessages;Loaded.LoadTournamentFromFile(Name);
@@ -131,11 +131,11 @@ begin
   D.LoadTournamentFromFile(Name);
   Check((P.Report.Decision='h0') and (P.Report.DecisionPair=2),'Reload refreshes visible report before query');Query;
   Check((D.TournamentIdentity=Identity) and (J.Get('decision','')='h0') and (J.Get('decision_pair',0)=2),'Save/load replays same configured decision');
-  Lines.LoadFromFile(Name);Check(Lines.Text=Before,'Reading SPRT leaves saved file unchanged');
-  Doc:=TJSONObject(GetJSON(Before));try TJSONObject(Doc.Find('sprt_view')).Floats['alpha']:=0;Lines.Text:=Doc.AsJSON;Lines.SaveToFile(Name);finally Doc.Free;end;
+  Lines.Text:=TournamentText(Name);Check(Lines.Text=Before,'Reading SPRT leaves saved file unchanged');
+  Doc:=TJSONObject(GetJSON(Before));try TJSONObject(Doc.Find('sprt_view')).Floats['alpha']:=0;Lines.Text:=Doc.AsJSON;WriteTournamentFixture(Name,Lines.Text);finally Doc.Free;end;
   Failed:=False;try D.LoadTournamentFromFile(Name);except on E:EConvertError do Failed:=True;end;
   Check(Failed and (D.TournamentIdentity=Identity),'Malformed SPRT metadata refuses before replacing tournament');
-  Lines.Text:=Before;Lines.SaveToFile(Name);
+  Lines.Text:=Before;WriteTournamentFixture(Name,Lines.Text);
  finally J.Free;D.Free;Defs.Free;Lines.Free;Ballot.Free;end;
 end;
 procedure LegacyLoadCheck(V:TGameVariant);
@@ -149,7 +149,7 @@ begin
   D.ConfigureNewTournament(Settings);Check(D.CreatePairing(MessageText,True),'Existing two-engine pairing');
   G:=TStringGrid(D.FindComponent('TournamentPairings'));
   for I:=1 to 2 do begin G.Row:=I;D.SetSelectedResult(V.ResultText(goDraw));end;
-  FileName:=Directory+'/'+GameVariantId(V)+'-legacy.json';D.SaveTournamentToFile(FileName);Lines.LoadFromFile(FileName);Before:=Lines.Text;
+  FileName:=Directory+'/'+GameVariantId(V)+'-legacy.zgt';D.SaveTournamentToFile(FileName);Lines.Text:=TournamentText(FileName);Before:=Lines.Text;
   Doc:=TJSONObject(GetJSON(Before));try Check(Doc.Find('sprt_view')=nil,'Legacy fixture has no saved SPRT design');finally Doc.Free;end;
   Loaded:=TTournamentDialog.Create(nil,V);Loaded.Show;Application.ProcessMessages;
   P:=TSprtPanel(Loaded.FindComponent('TournamentSprt'));
@@ -163,7 +163,7 @@ begin
    Application.ProcessMessages;
    Check(not P.Config.Stored and not P.Config.BeforePlay,'Automatic legacy selection stays exploratory after native events');
   end;
-  Lines.LoadFromFile(FileName);Check(Lines.Text=Before,'Legacy display refresh does not write SPRT metadata');
+  Lines.Text:=TournamentText(FileName);Check(Lines.Text=Before,'Legacy display refresh does not write SPRT metadata');
  finally Loaded.Free;D.Free;Defs.Free;Lines.Free;end;
 end;
 

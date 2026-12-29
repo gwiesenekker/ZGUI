@@ -12,7 +12,7 @@ type
   TLogEvents=array of TLogEvent;
 
 function LogLine(const Entry:TLogEvent):string;
-function TournamentEventsJson(const Entries:TLogEvents):TJSONArray;
+function TournamentEventsJson(const Entries:TLogEvents;First:Integer=0):TJSONArray;
 function ReadTournamentEvents(Data:TJSONData):TLogEvents;
 
 implementation
@@ -27,12 +27,13 @@ begin
   Result:=Entry.Timestamp+' '+Prefix[Entry.Severity]+Entry.MessageText;
 end;
 
-function TournamentEventsJson(const Entries:TLogEvents):TJSONArray;
-var Entry:TLogEvent;Item:TJSONObject;
+function TournamentEventsJson(const Entries:TLogEvents;First:Integer=0):TJSONArray;
+var Entry:TLogEvent;Item:TJSONObject;I:Integer;
 begin
   Result:=TJSONArray.Create;
   try
-    for Entry in Entries do begin
+    for I:=First to High(Entries) do begin
+      Entry:=Entries[I];
       Item:=TJSONObject.Create;
       Result.Add(Item);
       Item.Add('timestamp',Entry.Timestamp);
