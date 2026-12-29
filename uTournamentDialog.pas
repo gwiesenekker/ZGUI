@@ -113,8 +113,8 @@ type
     FEventLog:TFilteredLog;
     FOnEditEngines: TNotifyEvent;
     FLogEntries:TLogEvents;
-    FLogTimer:TTimer;
-    FLogDirty:Boolean;
+    FSaveTimer:TTimer;
+    FLogDirty,FLaunchPending:Boolean;
     FLogSaveError:string;
     FRetryPass:Boolean;
     FLogSplitter:TSplitter;
@@ -139,7 +139,7 @@ type
     FOnStartGame: TTournamentStartGameEvent;
     FPdnWriteLock: TCriticalSection;
     FRoundRobinGroup: TRadioGroup;
-    {$IFDEF GWDGUI_NONINTERACTIVE_TEST}FTestSnapshotWrites:Integer;{$ENDIF}
+    {$IFDEF GWDGUI_NONINTERACTIVE_TEST}FTestSnapshotWrites,FTestPublicationWrites:Integer;{$ENDIF}
     FRunning: Boolean;
     FRunningGames: TList;
     FGameRecords: TObjectList;
@@ -178,7 +178,7 @@ type
     procedure WritePdnProjection;
     procedure ClearPairingsClick(Sender: TObject);
     procedure ClearStaleRunningReasons;
-    procedure AutoSaveTournament;
+    procedure AutoSaveTournament(LaunchOnly:Boolean=False);
     procedure NoteSuccessfulSave;
     procedure SaveTournamentSnapshot(const AFileName: string);
     procedure EnsureStoragePaths;
@@ -226,8 +226,9 @@ type
     procedure RefereeStopClick(Sender: TObject);
     procedure StartPendingGames;
     procedure LeaveEngineQueue;
-    procedure FlushLog;
-    procedure LogTimerTick(Sender:TObject);
+    procedure ClearPendingSave;
+    procedure FlushPendingSave;
+    procedure SaveTimerTick(Sender:TObject);
     procedure FinishRefereeStop;
     procedure EditEnginesClick(Sender: TObject);
     procedure ToggleLogFilter(Sender:TObject);
@@ -287,7 +288,8 @@ type
     procedure AddEditEnginesAction(Handler: TNotifyEvent);
     property Variant:TGameVariant read FVariant;
     destructor Destroy; override;
-    {$IFDEF GWDGUI_NONINTERACTIVE_TEST}property TestSnapshotWrites:Integer read FTestSnapshotWrites;{$ENDIF}
+    {$IFDEF GWDGUI_NONINTERACTIVE_TEST}property TestSnapshotWrites:Integer read FTestSnapshotWrites;
+    property TestPublicationWrites:Integer read FTestPublicationWrites;{$ENDIF}
     procedure GameStopped(AGame: TObject;SaveNow:Boolean=True);
     procedure GameRemoved(AGame: TObject);
     procedure RegisterRunningGame(ARow: Integer; AGame: TObject);
@@ -362,6 +364,8 @@ end;
 
 const
   TournamentLaunchStaggerMs = 1000;
+  LogSaveDelayMs = 750;
+  LaunchSaveDelayMs = 3000;
 
 function TournamentEngineEndText(AGame:TRunningGame):string;
 var Reason,Actor,Code:string;
@@ -867,10 +871,10 @@ begin
   PopulateEngines(CurrentEngineRegistry);
   AdjustPairingGridColumnWidths;
 
-  FLogTimer:=TTimer.Create(FEventLog);
-  FLogTimer.Enabled:=False;
-  FLogTimer.Interval:=750;
-  FLogTimer.OnTimer:=@LogTimerTick;
+  FSaveTimer:=TTimer.Create(FEventLog);
+  FSaveTimer.Enabled:=False;
+  FSaveTimer.Interval:=LogSaveDelayMs;
+  FSaveTimer.OnTimer:=@SaveTimerTick;
   FTimer := TTimer.Create(Self);
   FTimer.Interval := 250;
   FTimer.Enabled := False;
@@ -1051,7 +1055,7 @@ var Profile:TGameGuiProfile;Id:TGUID;
 begin
   if AVariant=nil then raise EGamePositionError.Create('Missing dialog game variant');
   if IsRunning then raise EInvalidOperation.Create('Stop tournament before changing game');
-  FlushLog;
+  FlushPendingSave;
   Profile:=GameGuiProfileFor(AVariant);
   if CreateGUID(Id)<>0 then raise EInOutError.Create('Could not create a tournament identity');
   LeaveEngineQueue;
@@ -1141,7 +1145,7 @@ begin
   if FGrid<>nil then for Row:=1 to FGrid.RowCount-1 do
    if IsPreparingInstances(FGrid.Cells[TournamentColReason,Row]) then FGrid.Cells[TournamentColReason,Row]:='';
   LeaveEngineQueue;
-  LogTimerTick(nil);
+  SaveTimerTick(nil);
   // Snapshot before clearing FRunning. Destroy may call BeginShutdown again
   // after the main form has removed the games and drained their runners.
   if not FClosing and (FFileName<>'') and not FLoadingTournament then
@@ -1240,7 +1244,8 @@ begin
   ResetConcurrency;
   FreeAndNil(FInstances);FInstanceGenerations:='';FInstanceError:='';FInstanceEvidenceAmended:=False;
   FGameRecords.Clear;
-  FLogTimer.Enabled:=False;FLogDirty:=False;FLogSaveError:='';FLastSaveFailure:='';
+  ClearPendingSave;
+  FLastSaveFailure:='';
   FLogEntries:=nil;
   FEventLog.ResetLines;
   if FRunningGames = nil then
@@ -1467,7 +1472,7 @@ begin
   // current tournament has been saved successfully instead of discarding them.
   if IsRunning or (FStorageError <> '') then Exit;
   try
-    FlushLog;
+    FlushPendingSave;
   except
     on E:Exception do begin
       ShowGuiOkDialog(Self,'Could not save tournament log',E.Message);
@@ -1540,17 +1545,19 @@ begin
   FLastSaveFailure:='';
   LogEvent('Tournament saved again after an earlier failure');
   // Persist the recovery notice before a reset can detach the saved file.
-  LogTimerTick(nil);
+  SaveTimerTick(nil);
 end;
 
-procedure TTournamentDialog.AutoSaveTournament;
+procedure TTournamentDialog.AutoSaveTournament(LaunchOnly:Boolean);
 begin
   if FLoadingTournament or FReadOnly then Exit;
   try
     ReadSettings;ReadForfeit;MaxConcurrentGames;
     EnsureStoragePaths;
     try
-      WritePdnProjection;
+      // A new launch has no game record to publish. A result always uses
+      // the full save path, including any starts still waiting for a save.
+      if not LaunchOnly then WritePdnProjection;
     finally
       // JSON remains authoritative even when publication of its PDN fails.
       SaveTournamentSnapshot(FFileName);
@@ -1680,7 +1687,7 @@ end;
 procedure TTournamentDialog.WritePdnProjection;
 var
   Row: Integer;
-  PdnText, PublishedText, ActualHash, Fingerprint: string;
+  PdnText, PublishedText, ActualHash, PublishedHash, Fingerprint: string;
   Output: TStringStream;
   OwnedContent: Boolean;
 begin
@@ -1703,6 +1710,8 @@ begin
   FPdnWriteLock.Acquire;
   try
     PublishedText := Trim(PdnText) + LineEnding;
+    PublishedHash := SHA1Print(SHA1String(PublishedText));
+    ActualHash := '';
     if FPdnFileOwned then
     begin
       OwnedContent := False;
@@ -1714,7 +1723,7 @@ begin
         begin
           // Older snapshots had no fingerprint. Exact projection equality plus
           // the tournament identity safely establishes the first fingerprint.
-          OwnedContent := (ActualHash = SHA1Print(SHA1String(PublishedText))) and
+          OwnedContent := (ActualHash = PublishedHash) and
             TournamentPdnMatchesId(FPdnFileName, FTournamentId,FProfile.FileFormat);
         end
         else
@@ -1735,8 +1744,13 @@ begin
       end;
     end;
     FFileLocks.Acquire(FPdnFileName);
-    WriteTextFileAtomically(FPdnFileName, PublishedText, FPdnFileOwned);
-    FPdnPublishedHash := SHA1Print(SHA1String(PublishedText));
+    // Check ownership and the actual file before skipping a replacement.
+    if not FPdnFileOwned or (ActualHash <> PublishedHash) then
+    begin
+      WriteTextFileAtomically(FPdnFileName, PublishedText, FPdnFileOwned);
+      {$IFDEF GWDGUI_NONINTERACTIVE_TEST}Inc(FTestPublicationWrites);{$ENDIF}
+    end;
+    FPdnPublishedHash := PublishedHash;
     FPdnFileOwned := True;
     FVerifiedPdnFingerprint := FPdnFileName + '|' + FPdnPublishedHash;
   finally
@@ -2228,7 +2242,7 @@ begin
   Problem:='';
   Result:=PlayIdle;
   if not Result then Exit;
-  LogTimerTick(nil);
+  SaveTimerTick(nil);
   Problem:=PersistenceError(True);
   if (Problem='') and (FLogDirty or (FFileName='')) then
     Problem:='Tournament has unsaved data';
@@ -2897,7 +2911,7 @@ begin
       end;
 
     WriteTextFileAtomically(AFileName, TournamentDocumentText(Data));
-    FLogDirty:=False;FLogSaveError:='';FLogTimer.Enabled:=False;
+    ClearPendingSave;
     FFileName := ExpandFileName(AFileName);
     FPdnFileName := NextPdnFileName;
     FSavedSettingsSignature:=SettingsSignature;
@@ -2928,7 +2942,7 @@ begin
   if IsRunning then
     Exit;
   View := CurrentEngineRegistry;
-  FlushLog;
+  FlushPendingSave;
   LoadLocks:=TTournamentFileLocks.Create;LoadReadOnly:=False;
   try
     try LoadLocks.Acquire(AFileName);
@@ -3594,7 +3608,12 @@ begin
   LogEvent('Game '+IntToStr(ARow)+' started: '+FGrid.Cells[TournamentColWhite,ARow]+
     ' vs '+FGrid.Cells[TournamentColBlack,ARow]);
   UpdateButtons;
-  AutoSaveTournament;
+  // LogEvent has marked storage pending and armed the timer. Bound the
+  // delay from the first launch, even when other games start meanwhile.
+  if not FLaunchPending then begin
+    FLaunchPending:=True;
+    FSaveTimer.Interval:=LaunchSaveDelayMs;
+  end;
 end;
 
 procedure TTournamentDialog.SizeLog;
@@ -3614,13 +3633,30 @@ begin
   SizeLog;
 end;
 
-// Only patch the last committed document. Pending edits in the controls must
-// not change the tournament settings or republish the PGN/PDN on a log tick.
-procedure TTournamentDialog.FlushLog;
+procedure TTournamentDialog.ClearPendingSave;
+begin
+  FSaveTimer.Enabled:=False;
+  FSaveTimer.Interval:=LogSaveDelayMs;
+  FLaunchPending:=False;
+  FLogDirty:=False;
+  FLogSaveError:='';
+end;
+
+procedure TTournamentDialog.FlushPendingSave;
 var Data:TJSONObject;
 begin
-  if not FLogDirty or FReadOnly or (FFileName='') then Exit;
-  FLogTimer.Enabled:=False;
+  if not FLogDirty or FReadOnly then Exit;
+  if FLaunchPending then begin
+    FSaveTimer.Enabled:=False;
+    // A previous full-save failure also needs publication retried.
+    AutoSaveTournament(FStorageError='');
+    if FStorageError<>'' then raise EInOutError.Create(FStorageError);
+    Exit;
+  end;
+  // A log-only tick patches the last committed document without saving
+  // pending control edits or republishing the PGN/PDN.
+  if FFileName='' then Exit;
+  FSaveTimer.Enabled:=False;
   if FFileLocks=nil then raise EInOutError.Create('Missing tournament file lock');
   FFileLocks.Acquire(FFileName);
   Data:=ReadTournamentDocument(FFileName,FProfile.FileFormat);
@@ -3629,16 +3665,16 @@ begin
       raise EInOutError.Create('Tournament identity changed while saving log');
     Data.Elements['event_log']:=TournamentEventsJson(FLogEntries);
     WriteTextFileAtomically(FFileName,TournamentDocumentText(Data));
-    FLogDirty:=False;FLogSaveError:='';
+    ClearPendingSave;
   finally Data.Free;end;
 end;
 
-procedure TTournamentDialog.LogTimerTick(Sender:TObject);
+procedure TTournamentDialog.SaveTimerTick(Sender:TObject);
 begin
-  if FLogTimer=nil then Exit;
-  FLogTimer.Enabled:=False;
+  if FSaveTimer=nil then Exit;
+  FSaveTimer.Enabled:=False;
   try
-    FlushLog;
+    FlushPendingSave;
   except
     // Report once per failure. Retry on the next event or save, without
     // marking the game results as unsaved or starting a timer loop.
@@ -3646,7 +3682,7 @@ begin
       if (FLastSaveFailure='') and (FLogSaveError<>E.Message) then begin
         FLogSaveError:=E.Message;
         LogEvent('Could not save tournament log: '+E.Message,lsError);
-        FLogTimer.Enabled:=False;
+        FSaveTimer.Enabled:=False;
       end;
   end;
 end;
@@ -3699,7 +3735,7 @@ begin
   FLogEntries[N].Severity:=Severity;
   if not FReadOnly then begin
     FLogDirty:=True;
-    if not FClosing then FLogTimer.Enabled:=True;
+    if not FClosing then FSaveTimer.Enabled:=True;
   end;
   AppendVisibleEvent(FLogEntries[N]);
   FEventLog.FollowTail;
@@ -4053,6 +4089,7 @@ end;
 
 procedure TTournamentDialog.TimerTick(Sender: TObject);
 var
+  SaveResults: Boolean;
   Game: TRunningGame;
   I: Integer;
   RunningGame: TTournamentRunningGame;
@@ -4063,6 +4100,7 @@ begin
     Exit;
   end;
 
+  SaveResults := False;
   for I := FRunningGames.Count - 1 downto 0 do
   begin
     RunningGame := TTournamentRunningGame(FRunningGames[I]);
@@ -4079,7 +4117,7 @@ begin
       ObserveLaunch(RunningGame,Game);
       if (GameRecord(RunningGame.Row).LaunchRetry=lrScheduled) and Game.EnginesReady then begin
         GameRecord(RunningGame.Row).LaunchRetry:=lrSucceeded;
-        AutoSaveTournament;
+        SaveResults := True;
       end;
       Continue;
     end;
@@ -4114,10 +4152,12 @@ begin
     FNextLaunchTick := TournamentQueueTick + TournamentLaunchStaggerMs;
     FStaggerPublished := False;
     FGrid.Invalidate;
-    AutoSaveTournament;
+    SaveResults := True;
   end;
 
   FinishRefereeStop;
+  // Commit all completions from this poll before admitting more games.
+  if SaveResults then AutoSaveTournament;
   UpdateCrossTable;
   if FRunning then
     StartPendingGames

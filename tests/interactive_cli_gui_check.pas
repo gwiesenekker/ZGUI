@@ -184,9 +184,15 @@ begin
   D:=Main.TournamentHost.Dialogs[Main.TournamentHost.Count-1];
   Started:=GetTickCount64;Stage:=0;
   repeat
-   Pump;Inc(TestTournamentQueueTick,100);
+   Pump;
    J:=Response(Query,'OK');
    try
+    // Slots 0 and 1 are held. Let each injected failure reach the GUI
+    // before advancing the launch stagger again. Otherwise a fourth failure
+    // can already be in flight when the third halves capacity, correctly
+    // preventing the timed recovery this fixture is meant to exercise.
+    if (Stage<>0) or (J.Get('games_active',0)<=2) then
+      Inc(TestTournamentQueueTick,100);
     case Stage of
      0: if J.Get('effective_concurrency',0)=2 then begin
        Check(J.Get('launch_failures',0)=3,'Three initial failures halve capacity');

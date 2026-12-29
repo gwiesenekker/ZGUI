@@ -935,6 +935,115 @@ begin
   end;
 end;
 
+type
+  TBenchmarkTournament = class(TTournamentDialog)
+    function CaptureGamePdn(AGame:TObject):string; override;
+  end;
+
+function TBenchmarkTournament.CaptureGamePdn(AGame:TObject):string;
+begin
+  Result:='[Result "2-0"]'+LineEnding+LineEnding+
+    '1. 32-28 {'+StringOfChar('x',10000)+'} 2-0';
+end;
+
+// Drive the real scheduler poll without sleeps, live engines or launch stagger.
+// Four games finish together. Once, let the launch deadline expire first.
+procedure CheckSaveBatches(const Target:string);
+const GameCount=200; Batch=4;
+var
+  Main:TMainForm;
+  Dialog:TTournamentDialog;
+  Games:array[1..GameCount] of TRunningGame;
+  Data:TJSONObject;
+  Rows:TJSONArray;
+  Poll,Deadline:TTimer;
+  I,J,Before,Publications,Snapshots:Integer;
+  Bytes,Tick,Elapsed,Longest:QWord;
+
+  function FindTimer(Parent:TComponent):TTimer;
+  var K:Integer;
+  begin
+    for K:=0 to Parent.ComponentCount-1 do
+      if (Parent.Components[K] is TTimer) and
+         (TMethod(TTimer(Parent.Components[K]).OnTimer).Data=Pointer(Dialog)) then
+        Exit(TTimer(Parent.Components[K]));
+    raise Exception.Create('Missing tournament timer');
+  end;
+
+  function SizeOnDisk(const Path:string):Int64;
+  var Stream:TFileStream;
+  begin
+    Stream:=TFileStream.Create(Path,fmOpenRead or fmShareDenyNone);
+    try Result:=Stream.Size;finally Stream.Free;end;
+  end;
+begin
+  Data:=TJSONObject.Create;
+  try
+    Data.Add('tournament_name','Save batches');
+    Rows:=TJSONArray.Create;
+    Data.Add('games',Rows);
+    for I:=1 to GameCount do
+      Rows.Add(TJSONObject.Create(['game',I,'round',I,'white','White',
+        'black','Black','result','*','reason','']));
+    WriteContents(Target,Data.AsJSON);
+  finally Data.Free;end;
+  FillChar(Games,SizeOf(Games),0);
+  Main:=TMainForm.Create(nil);
+  try
+    Dialog:=TBenchmarkTournament.Create(Main,DefaultGameVariant);
+    Dialog.LoadTournamentFromFile(Target);
+    Poll:=FindTimer(Dialog);
+    Deadline:=FindTimer(Dialog.FindComponent('TournamentEventLog'));
+    Snapshots:=Dialog.TestSnapshotWrites;
+    Publications:=Dialog.TestPublicationWrites;
+    Bytes:=0;Longest:=0;
+    for I:=1 to GameCount do begin
+      Games[I]:=NewGame(1000+I);
+      Main.TestRegisterGame(Games[I]);
+      Before:=Dialog.TestSnapshotWrites;
+      Dialog.RegisterRunningGame(I,Games[I]);
+      Check(Dialog.TestSnapshotWrites=Before,'Launch should defer its snapshot');
+      if I mod Batch<>0 then Continue;
+      Check(Deadline.Enabled,'Launch must arm the deferred save');
+      if I=2*Batch then begin
+        Deadline.OnTimer(Deadline);
+        Inc(Bytes,SizeOnDisk(Target));
+        Check(Dialog.TestSnapshotWrites=Before+1,'One snapshot for pending launches');
+        Check(Dialog.TestPublicationWrites=Publications+1,'Starts leave PDN alone');
+        Inc(Before);
+      end;
+      for J:=I-Batch+1 to I do CompleteGame(Games[J],'2-0');
+      Tick:=GetTickCount64;
+      Poll.OnTimer(Poll);
+      Elapsed:=GetTickCount64-Tick;
+      if Elapsed>Longest then Longest:=Elapsed;
+      Check(Dialog.StorageError='',Dialog.StorageError);
+      Check((Dialog.TestSnapshotWrites=Before+1) and not Deadline.Enabled,
+        'One immediate result save per poll with no outstanding timer');
+      Check(Dialog.TestPublicationWrites=Publications+I div Batch,'One PDN write per batch');
+      Inc(Bytes,SizeOnDisk(Target)+SizeOnDisk(Dialog.PdnFileName));
+      Data:=ReadTournamentDocument(Target);
+      try
+        for J:=I-Batch+1 to I do
+          Check(Data.Arrays['games'].Objects[J-1].Get('result','')='2-0','Result durable before next launch');
+      finally Data.Free;end;
+    end;
+    WriteLn(GameCount,' games, 10 KB each: ',Dialog.TestSnapshotWrites-Snapshots,
+      ' JSON, ',Dialog.TestPublicationWrites-Publications,' PDN, ',Bytes,
+      ' bytes, longest GUI poll ',Longest,' ms');
+    Before:=Dialog.TestPublicationWrites;
+    Dialog.SaveTournamentToFile(Target);
+    Check(Dialog.TestPublicationWrites=Before,'Identical PDN must not be replaced');
+  finally
+    // Synthetic games have no runner to deliver a stop on failed assertions.
+    for I:=1 to GameCount do if Assigned(Games[I]) then begin
+      Games[I].TournamentOwner:=nil;
+      Games[I].MarkFinished;
+    end;
+    Main.Free;
+  end;
+end;
+
 procedure CheckLargeTournamentSave(const Target: string);
 var
   Data, Game, RecordData: TJSONObject;
@@ -1379,6 +1488,7 @@ begin
   OtherFile := IncludeTrailingPathDelimiter(TestDirectory) + 'other.json';
   try
     try
+      CheckSaveBatches(IncludeTrailingPathDelimiter(TestDirectory)+'batches.json');
       if ParamStr(1) = '--performance' then
       begin
         CheckLargeTournamentSave(IncludeTrailingPathDelimiter(TestDirectory) + 'large.json');

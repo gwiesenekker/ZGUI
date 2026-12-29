@@ -1152,8 +1152,10 @@ summary when play finishes or the referee stops the tournament. Each entry
 in `event_log` has a `timestamp`, a `severity` (`info`, `warning` or `error`)
 and a `message`. Game results, reasons and engine diagnostics remain separate.
 
-Each tournament save includes all events so far. ZGUI saves any remaining
-events within about a second and flushes pending entries on close. A log-only
+Each tournament save includes all events so far. ZGUI normally saves remaining
+events within about a second. When a game starts, its launch details and log
+entries can wait up to three seconds for a shared save. Closing the tournament
+flushes pending entries. A log-only
 save leaves the PGN or PDN file unchanged. A log-only failure is reported
 separately unless a tournament save failure is already active. Repeated
 attempts with the same save error produce one message. The next successful
@@ -1489,7 +1491,9 @@ score.
 
 - **Save…** and **Load…** are disabled while this tab is running or stopping.
   Other tournament tabs can continue running while an idle tab loads a file.
-  Automatic saving continues while games run.
+  Automatic saving continues while games run. ZGUI saves results detected
+  together in one operation before scheduling more games. It leaves an
+  unchanged PGN or PDN file in place.
 - Changes and results save automatically. Use **Save** to choose the JSON file;
   **Load** opens a saved tournament in its own tab without starting it. Opening
   the same file or tournament identity again selects its existing tab. Other
@@ -2653,7 +2657,7 @@ Query response fields are:
 | `command`, `tournament` | Command name and tournament's session ID. |
 | `state`, `reason` | Current state and its explanation. |
 | `finalized` | True when scheduling and stopping are idle, games and private instance cleanup have finished, and the results and log are saved. Resuming play can change this back to false. |
-| `storage_pending` | True while tournament log entries still need writing. A failed write can leave this true. |
+| `storage_pending` | True while game starts or tournament log entries still need writing. A failed write can leave this true. |
 | `storage_error` | Empty string on success. A capture or save problem prevents finalization, even when the query itself succeeds. |
 | `games_total`, `games_completed`, `games_active`, `games_pending`, `unresolved_games` | Counts of all games, known effective results, active games, pending games and unresolved stopped/failed games. |
 | `concurrency`, `effective_concurrency` | Configured maximum and current limit for new starts. |

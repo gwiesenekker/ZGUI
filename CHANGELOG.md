@@ -4,6 +4,11 @@ ZGUI changes, newest first, starting from the GWDGUI 3.4 baseline.
 
 ## Unreleased
 
+- Reduced disk writes during chess and draughts tournaments. ZGUI saves
+  results detected together in one operation before scheduling more games.
+  Game starts can share a JSON save for up to three seconds. Unchanged
+  PGN and PDN files stay in place.
+
 - Fixed slow shutdown after large chess and draughts tournaments. ZGUI
   leaves finalized JSON and PGN or PDN files untouched when clearing game
   history on exit. Games still running at shutdown are captured before
