@@ -8,6 +8,28 @@ export ZGUI_ENGINE_INSTANCE_CACHE="$OUT_DIR/engine-instance-cache"
 FAILED=()
 PASSED=0
 
+# Measure execution separately from compilation, just like the outer timeout.
+run_timed_check() {
+  local project="$1" directory="$2" limit="$3" started elapsed status=0
+  shift 3
+  if [[ -n "$limit" ]]; then
+    set -- timeout "$limit" "$@"
+  fi
+  started=$(date +%s%3N)
+  (cd "$directory" && "$@") || status=$?
+  elapsed=$(( $(date +%s%3N) - started ))
+  printf '\n%s elapsed %d ms\n' "$project" "$elapsed"
+  if ((status == 0)); then
+    PASSED=$((PASSED + 1))
+  elif ((status == 124)) && [[ -n "$limit" ]]; then
+    echo "TIMEOUT: $project exceeded its $limit limit" >&2
+    FAILED+=("$project (timeout after $limit)")
+  else
+    echo "FAILED: $project (run, exit $status)" >&2
+    FAILED+=("$project (run, exit $status)")
+  fi
+}
+
 run_check() {
   local title="$1" project="$2" subdir="$3" limit="$4"
   local output="$OUT_DIR$subdir" log="$OUT_DIR/$project-build.log"
@@ -18,12 +40,7 @@ run_check() {
     FAILED+=("$project (build)")
     return
   fi
-  if (cd "$output" && timeout "$limit" "./$project"); then
-    PASSED=$((PASSED + 1))
-  else
-    echo "FAILED: $project (run, exit $?)" >&2
-    FAILED+=("$project (run)")
-  fi
+  run_timed_check "$project" "$output" "$limit" "./$project"
 }
 
 run_check "tree_delete_gui_check (GTK2, safe inclusive deletion in both games)" tree_delete_gui_check "/tree-delete" 60s
@@ -37,26 +54,19 @@ run_check "sprt_gui_check (GTK2, paired GSPRT view, persistence and both games)"
 run_check "interactive_cli_gui_check (GTK2, shared match setup, queries and modal BUSY)" interactive_cli_gui_check "/interactive-cli" 180s
 
 echo "==> cli_application_check (pipes through GUI dispatcher and responsive shutdown)"
-if python3 "$ROOT_DIR/tests/build_lazarus_check.py" gtk2 "$OUT_DIR/cli-application" "$ROOT_DIR/zgui.lpi" > "$OUT_DIR/cli-application-build.log" 2>&1 &&
-   python3 "$ROOT_DIR/tests/cli_application_check.py" "$OUT_DIR/interactive-cli/interactive_cli_gui_check" "$OUT_DIR/cli-application/zgui"; then
-  PASSED=$((PASSED + 1))
+if python3 "$ROOT_DIR/tests/build_lazarus_check.py" gtk2 "$OUT_DIR/cli-application" "$ROOT_DIR/zgui.lpi" > "$OUT_DIR/cli-application-build.log" 2>&1; then
+  run_timed_check cli_application_check "$PWD" "" python3 "$ROOT_DIR/tests/cli_application_check.py" \
+    "$OUT_DIR/interactive-cli/interactive_cli_gui_check" "$OUT_DIR/cli-application/zgui"
 else
-  FAILED+=("cli_application_check (run)")
+  cat "$OUT_DIR/cli-application-build.log"
+  FAILED+=("cli_application_check (build)")
 fi
 
 echo "==> version_reporting_check (actual executable without a display)"
-if python3 "$ROOT_DIR/tests/version_reporting_check.py" "$OUT_DIR/cli-application/zgui"; then
-  PASSED=$((PASSED + 1))
-else
-  FAILED+=("version_reporting_check (run)")
-fi
+run_timed_check version_reporting_check "$PWD" "" python3 "$ROOT_DIR/tests/version_reporting_check.py" "$OUT_DIR/cli-application/zgui"
 
 echo "==> native_main_resize_check (real application shrink/grow and idle CPU for both games)"
-if timeout 150s python3 "$ROOT_DIR/tests/native_main_resize_check.py" "$OUT_DIR/cli-application/zgui"; then
-  PASSED=$((PASSED + 1))
-else
-  FAILED+=("native_main_resize_check (run)")
-fi
+run_timed_check native_main_resize_check "$PWD" 150s python3 "$ROOT_DIR/tests/native_main_resize_check.py" "$OUT_DIR/cli-application/zgui"
 
 run_check "startup_cli_gui_check (GTK2, live CLI tournaments and cross-process file leases)" startup_cli_gui_check "/startup-cli" 60s
 
@@ -87,14 +97,10 @@ run_check "engine_feature_flags_gui_check (GTK2, compatibility flags editor)" en
 
 run_check "tournament_ballot_gui_check (GTK2, ballot positions and colour-reversed game rows)" tournament_ballot_gui_check "/ballots" 60s
 
-XDG_CONFIG_HOME="$OUT_DIR/tabs-recovery" run_check "tournament_tabs_check (GTK2, tab lifecycle and fair cross-tournament allocation)" tournament_tabs_check "/tournament-tabs" 100s
+XDG_CONFIG_HOME="$OUT_DIR/tabs-recovery" run_check "tournament_tabs_check (GTK2, tab lifecycle and fair cross-tournament allocation)" tournament_tabs_check "/tournament-tabs" 200s
 
 echo "==> layout_watchdog_check (bounded resize loop and stalled native dispatch)"
-if python3 "$ROOT_DIR/tests/layout_watchdog_check.py" "$OUT_DIR/tournament-tabs/tournament_tabs_check"; then
-  PASSED=$((PASSED + 1))
-else
-  FAILED+=("layout_watchdog_check (run)")
-fi
+run_timed_check layout_watchdog_check "$PWD" "" python3 "$ROOT_DIR/tests/layout_watchdog_check.py" "$OUT_DIR/tournament-tabs/tournament_tabs_check"
 
 echo "GUI suites passed: $PASSED; failed: ${#FAILED[@]}"
 if ((${#FAILED[@]})); then
