@@ -4,6 +4,10 @@ ZGUI changes, newest first, starting from the GWDGUI 3.4 baseline.
 
 ## Unreleased
 
+- Chess and draughts tournaments now check that SQLite supports concurrent
+  connections from separate threads. ZGUI explains which library to install
+  if the check fails.
+
 - Each chess and draughts tournament now saves results, logs and live PGN
   or PDN updates on its own background thread. The GUI can process more
   finishes while a write is in progress. CLI queries report pending writes

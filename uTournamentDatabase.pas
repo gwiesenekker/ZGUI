@@ -42,6 +42,15 @@ begin
   if not Loaded then
     try
       InitializeSQLite;
+      // Each tournament writer uses its own connection. Both multithread
+      // and serialized builds support this, single-thread builds do not.
+      if not Assigned(sqlite3_threadsafe) or (sqlite3_threadsafe()=0) then begin
+        ReleaseSQLite;
+        Problem:='Tournament storage requires a thread-safe SQLite library. Install '+
+          {$IFDEF MSWINDOWS}'a thread-safe 64-bit sqlite3.dll beside zgui.exe'{$ELSE}'a thread-safe libsqlite3.so'{$ENDIF}+
+          ' built with SQLITE_THREADSAFE=1 or 2.';
+        Exit(False);
+      end;
       Loaded:=True;
     except on E:Exception do
       Problem:='Tournament storage requires SQLite. Install '+

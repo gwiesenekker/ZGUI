@@ -3010,7 +3010,10 @@ boards draw their pieces directly; no external piece font is required.
 looks for `libsqlite3.so`; having only `libsqlite3.so.0` without the expected
 library name may be insufficient.
 Windows tournaments and game databases need the matching 64-bit `sqlite3.dll`; include it beside
-`zgui.exe` in a portable release. SQLite is loaded separately from
+`zgui.exe` in a portable release. Tournaments require a thread-safe SQLite
+build (`SQLITE_THREADSAFE=1` or `2`) because each tournament saves from its
+own thread. ZGUI warns at startup if it cannot verify this support.
+SQLite is loaded separately from
 ZGUI. Engines and their networks, books or tablebases are installed separately.
 
 A typical source build is:

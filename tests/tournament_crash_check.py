@@ -5,12 +5,20 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+import time
 
 
 def kill_at_checkpoint(command, marker):
-    with subprocess.Popen(command, stdout=subprocess.PIPE, text=True) as child:
+    checkpoint = Path(work) / marker
+    with subprocess.Popen([*command, checkpoint]) as child:
         try:
-            assert child.stdout.readline().strip() == marker, command
+            deadline = time.monotonic() + 30
+            while not checkpoint.exists():
+                if child.poll() is not None:
+                    raise RuntimeError(f'Child exited with {child.returncode} before {marker}')
+                if time.monotonic() >= deadline:
+                    raise TimeoutError(f'Timed out waiting for {marker}')
+                time.sleep(0.01)
         finally:
             child.kill()
             child.wait()
@@ -30,8 +38,8 @@ import sqlite3, sys, time
 conn = sqlite3.connect(sys.argv[1])
 conn.execute('PRAGMA cache_size=2')
 conn.execute("UPDATE games SET data=zeroblob(100000) WHERE position <= 5")
-print("Uncommitted",flush=True)
-time.sleep(30)
+open(sys.argv[2], 'x').close()
+while True: time.sleep(1)
 ''', db], 'Uncommitted')
     assert Path(str(db)+'-journal').exists()
     subprocess.run([exe, '--recover', db], check=True, timeout=30)

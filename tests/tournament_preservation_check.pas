@@ -6,7 +6,7 @@ program tournament_preservation_check;
 uses
   {$IFDEF UNIX}cthreads,{$ENDIF} uTournamentFixture, uEngineInstallationFixture,
   Interfaces,SyncObjs,SynEdit, Forms, StrUtils, Classes, SysUtils, StdCtrls, Grids, ExtCtrls, CheckLst, Controls, FPJSON, JSONParser, uGuiDialogs,
-  uEngineRegistry, uTournamentStorage, uTournamentDialog, uTournamentGridModel, uMainForm, uRunningGame, uGameSetupTypes,
+  SQLite3Dyn, uTournamentDatabase, uEngineRegistry, uTournamentStorage, uTournamentDialog, uTournamentGridModel, uMainForm, uRunningGame, uGameSetupTypes,
   uGameOrchestrator, uGameTreeActor, uGameTreeBuilder, uDraughtsPdn, uDraughtsPosition, uDraughtsHubEngine, uDraughtsDxpEngine, uGamePosition;
 
 type
@@ -983,9 +983,9 @@ end;
 
 procedure TBenchmarkTournament.WaitForKill(Sender:TObject);
 begin
-  WriteLn('Committed');Flush(Output);
-  Sleep(30000);
-  Halt(9);
+  // The parent owns the timeout and kills us between commit and append.
+  TFileStream.Create(ParamStr(3),fmCreate).Free;
+  while True do Sleep(1000);
 end;
 
 function TBenchmarkTournament.CaptureGamePdn(AGame:TObject):string;
@@ -1567,6 +1567,30 @@ begin
  end;
 end;
 
+function SingleThreadSQLite:LongInt;cdecl;
+begin
+  Result:=0;
+end;
+
+procedure CheckSQLiteThreadSafety;
+var Original:Pointer; Problem:string;
+begin
+  // Hold a reference while simulating two incompatible dynamic libraries.
+  InitializeSQLite;
+  Original:=Pointer(sqlite3_threadsafe);
+  try
+    sqlite3_threadsafe:=nil;
+    Check(not TournamentDatabaseAvailable(Problem),'Missing SQLite threading probe accepted');
+    sqlite3_threadsafe:=@SingleThreadSQLite;
+    Check(not TournamentDatabaseAvailable(Problem),'Single-thread SQLite accepted');
+    Check(Pos('SQLITE_THREADSAFE',Problem)>0,Problem);
+  finally
+    Pointer(sqlite3_threadsafe):=Original;
+    ReleaseSQLite;
+  end;
+  Check(TournamentDatabaseAvailable(Problem),Problem);
+end;
+
 var
   Fixture, OtherFile, TestDirectory: string;
   Id: TGUID;
@@ -1575,6 +1599,7 @@ begin
   RegisterDefaultGameVariant(DraughtsVariant);
   RequireDerivedFormResource := False;
   Application.Initialize;
+  CheckSQLiteThreadSafety;
   if ParamStr(1)='--crash' then begin CheckSaveBatches(ParamStr(2),1);Halt(8);end;
   if ParamStr(1)='--reject-schema' then begin
     try
