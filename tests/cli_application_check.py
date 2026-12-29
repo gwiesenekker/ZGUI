@@ -167,9 +167,15 @@ with tempfile.TemporaryDirectory(prefix='zgui-cli-application-') as tmp:
       if time.monotonic()>end:raise AssertionError(str(q))
       time.sleep(.08)
      check(q['state'] in ('attention','stopped') and not q['games_active'],'stopped match can finalize without results')
-    reply=c.command('shutdown')
-    check(reply==dict(status='OK',command='shutdown',state='shutting_down'),'shutdown acknowledgement')
-    check(c.p.wait(timeout=8)==0,'clean exit without EOF or dialogs')
+    # Keep both original inodes alive. Atomic replacement with identical
+    # bytes must fail this check even on a filesystem with coarse timestamps.
+    publication=saved.parent/doc['pdn_file_name']
+    with saved.open('rb') as original, publication.open('rb') as games:
+     reply=c.command('shutdown')
+     check(reply==dict(status='OK',command='shutdown',state='shutting_down'),'shutdown acknowledgement')
+     check(c.p.wait(timeout=8)==0,'clean exit without EOF or dialogs')
+     for stream in (original,games):
+      check(os.path.samefile(stream.fileno(),stream.name),'shutdown rewrote finalized '+stream.name)
     c.check_tail()
     check(json.loads(saved.read_text())==doc,'shutdown preserves finalized document')
    finally:c.cleanup()

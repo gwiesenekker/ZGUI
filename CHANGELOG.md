@@ -4,6 +4,11 @@ ZGUI changes, newest first, starting from the GWDGUI 3.4 baseline.
 
 ## Unreleased
 
+- Fixed slow shutdown after large chess and draughts tournaments. ZGUI
+  leaves finalized JSON and PGN or PDN files untouched when clearing game
+  history on exit. Games still running at shutdown are captured before
+  the final save.
+
 - The status bar now shows active games separately from playing engines
   and annotators across chess and draughts. Each game counts once, including
   games between humans.

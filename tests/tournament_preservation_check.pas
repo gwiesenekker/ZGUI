@@ -81,6 +81,31 @@ begin
   Game.MarkFinished;
 end;
 
+procedure CheckShutdownCapture(const Fixture:string);
+var Dialog:TTournamentDialog;Game:TRunningGame;Data:TJSONObject;Before:Integer;
+begin
+  WriteFixture(Fixture,'Shutdown capture');
+  Dialog:=TTournamentDialog.Create(nil,DefaultGameVariant);
+  Game:=NewGame(106);
+  try
+    Dialog.LoadTournamentFromFile(Fixture);
+    Dialog.RegisterRunningGame(1,Game);
+    Dialog.BeginShutdown;
+    Before:=Dialog.TestSnapshotWrites;
+    CompleteGame(Game,'2-0');
+    Dialog.GameRemoved(Game);
+    Check(Dialog.TestSnapshotWrites=Before,'Shutdown defers saves while draining game history');
+  finally
+    Game.Free;
+    Dialog.Free;
+  end;
+  Data:=ReadTournamentDocument(Fixture);
+  try
+    Check(Data.Arrays['games'].Objects[0].Get('result','')='2-0','Final save includes game finished during shutdown');
+    Check(Pos('Game 1 result 2-0',Data.Arrays['event_log'].AsJSON)>0,'Shutdown preserves final game log');
+  finally Data.Free;end;
+end;
+
 procedure CheckCompletionIsAppliedOnce(const Fixture: string);
 var
   Dialog: TTournamentDialog;
@@ -1363,6 +1388,7 @@ begin
       CheckStartFailuresDoNotRepeat(IncludeTrailingPathDelimiter(TestDirectory)+'start-failures.json');
       CheckCaptureFailureDoesNotBlockSaving(IncludeTrailingPathDelimiter(TestDirectory) + 'capture-isolation.json');
       CheckCaptureFailureStopsCleanly(IncludeTrailingPathDelimiter(TestDirectory) + 'capture-failure.json');
+      CheckShutdownCapture(IncludeTrailingPathDelimiter(TestDirectory)+'shutdown.json');
       CheckCompletionIsAppliedOnce(Fixture);
       CheckFailedLoadIsTransactional(Fixture);
       CheckPairingChangesWaitForShutdown(Fixture, OtherFile);

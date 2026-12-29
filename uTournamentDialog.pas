@@ -88,7 +88,7 @@ type
     FAcceptedTournamentSignature: string;
     FInitialSettingsSignature, FSavedSettingsSignature: string;
     FBlackEngines: TStringList;
-    FClosing: Boolean;
+    FClosing, FShutdownFinalized: Boolean;
     FCrossTableGrid: TStringGrid;
     FCrossTableWidthsInitialized:Boolean;
     FEngineCheckList: TCheckListBox;
@@ -247,6 +247,7 @@ type
     function SettingsSignature: string;
     function PersistenceError(IncludeLog:Boolean):string;
     function PlayIdle:Boolean;
+    function Finalized(const SaveError:string):Boolean;
     procedure UpdateButtons;
     procedure UpdateCrossTable;
   protected
@@ -1141,6 +1142,11 @@ begin
    if IsPreparingInstances(FGrid.Cells[TournamentColReason,Row]) then FGrid.Cells[TournamentColReason,Row]:='';
   LeaveEngineQueue;
   LogTimerTick(nil);
+  // Snapshot before clearing FRunning. Destroy may call BeginShutdown again
+  // after the main form has removed the games and drained their runners.
+  if not FClosing and (FFileName<>'') and not FLoadingTournament then
+    FShutdownFinalized:=Finalized(PersistenceError(True)) and
+      (SettingsSignature=FSavedSettingsSignature);
   FClosing := True;
   FRunning := False;
   if FTimer <> nil then
@@ -1212,11 +1218,11 @@ begin
   BeginShutdown;
   if FInstances<>nil then FInstances.Cancel;
   FreeAndNil(FInstances);
-  StopRunningGames;
+  if not FShutdownFinalized then StopRunningGames;
   while FRunningGames.Count > 0 do
   begin
-    TTournamentRunningGame(FRunningGames[0]).Free;
-    FRunningGames.Delete(0);
+    TTournamentRunningGame(FRunningGames.Last).Free;
+    FRunningGames.Delete(FRunningGames.Count-1);
   end;
   FReservedInstallations.Free;
   FRunningGames.Free;
@@ -2212,6 +2218,11 @@ begin
   Result:=not IsRunning and not FRefereeStopPending and (FInstances=nil);
 end;
 
+function TTournamentDialog.Finalized(const SaveError:string):Boolean;
+begin
+  Result:=PlayIdle and not FLogDirty and (SaveError='') and (FFileName<>'');
+end;
+
 function TTournamentDialog.PrepareCliShutdown(out Problem:string):Boolean;
 begin
   Problem:='';
@@ -2269,7 +2280,7 @@ begin
  if Err='' then Err:=FLogSaveError;
  Result.Add('storage_pending',FLogDirty);
  Result.Add('storage_error',Err);
- Result.Add('finalized',PlayIdle and (ActiveCount=0) and not FLogDirty and (Err='') and (FFileName<>''));
+ Result.Add('finalized',(ActiveCount=0) and Finalized(Err));
  Result.Add('games_completed',Done);Result.Add('games_active',ActiveCount);Result.Add('games_pending',Pending);
  Result.Add('concurrency',FConcurrency.Maximum);
  Result.Add('adaptive_concurrency',FAdaptive.Checked);
@@ -3466,7 +3477,9 @@ procedure TTournamentDialog.GameRemoved(AGame: TObject);
 var I: Integer; Running: TTournamentRunningGame;
 begin
   if not (AGame is TRunningGame) then Exit;
-  // Capture/update first; this removal persists both notifications once.
+  // Once finalized, the dialog owns only history references (game IDs).
+  // Destroy releases them together without revisiting every finished game.
+  if FShutdownFinalized then Exit;
   GameStopped(AGame,False);
   for I := FRunningGames.Count - 1 downto 0 do
   begin
@@ -3474,9 +3487,9 @@ begin
     if Running.GameId = TRunningGame(AGame).Id then
     begin Running.Free; FRunningGames.Delete(I); end;
   end;
-  // A capture error/result is already durable row data. Removing its live game
-  // must not leave an unretryable pending reference blocking subsequent saves.
-  AutoSaveTournament;
+  // Ordinary removals save immediately. During application shutdown the
+  // destructor saves the drained results once, after all captures finish.
+  if not FClosing then AutoSaveTournament;
 end;
 
 procedure TTournamentDialog.GameStopped(AGame: TObject;SaveNow:Boolean);
