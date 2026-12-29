@@ -17,7 +17,7 @@ const
   BuildChangesKnown = False;
 {$ENDIF}
 resourcestring
-  AppReleaseVersion = '1.4';
+  AppReleaseVersion = '1.5';
 function AppBuildVersion:string;
 var ShortId:string;I:Integer;
 begin

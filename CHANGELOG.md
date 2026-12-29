@@ -2,7 +2,7 @@
 
 ZGUI changes, newest first, starting from the GWDGUI 3.4 baseline.
 
-## Unreleased
+## 1.5 — 2026-12-29
 
 - Updated the offline manual with steps for upgrading from 1.4, resuming
   interrupted tournaments and exporting games before CLI shutdown.
